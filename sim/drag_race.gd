@@ -34,6 +34,7 @@ func update(dt: float) -> void:
 	tree_t += dt
 	for l in lanes:
 		var c: VehicleSim = l["car"]
+		if l.get("remote", false): continue # esos tiempos los manda el otro jugador
 		if not l["started"]:
 			if c.x >= ROLLOUT:
 				l["started"] = true
@@ -56,10 +57,24 @@ func total(i: int) -> float: ## tiempo desde la luz verde hasta la meta
 	var l: Dictionary = lanes[i]
 	return l["reaction"] + l["times"][-1] if l["done"] else INF
 
+## Resultado de un carril para mandar por red.
+func report(i: int) -> Dictionary:
+	var l: Dictionary = lanes[i]
+	return {"reaction": l["reaction"], "times": l["times"].duplicate(), "speed": l["speed"], "foul": l["foul"], "out": l["out"], "started": l["started"], "done": l["done"]}
+
+func set_report(i: int, r: Dictionary) -> void:
+	lanes[i].merge(r, true)
+
 func winner() -> int:
 	## -1 = todavía no hay ganador
 	if lanes.size() < 2: return 0 if lanes[0]["done"] else -1
-	var bad := lanes.map(func(l): return l["foul"] or l["out"])
+	return decide(lanes[0], lanes[1])
+
+## Regla de la picada: la falta pierde; si no, gana quien cruza primero
+## contando reacción más tiempo. 0, 1, o -1 si nadie llegó.
+static func decide(a: Dictionary, b: Dictionary) -> int:
+	var bad := [a["foul"] or a["out"], b["foul"] or b["out"]]
 	if bad[0] != bad[1]: return 1 if bad[0] else 0
-	if total(0) == INF and total(1) == INF: return -1
-	return 0 if total(0) <= total(1) else 1
+	var tot := [a, b].map(func(l): return l["reaction"] + l["times"][-1] if l["done"] and not l["times"].is_empty() else INF)
+	if tot[0] == INF and tot[1] == INF: return -1
+	return 0 if tot[0] <= tot[1] else 1

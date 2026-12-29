@@ -4,6 +4,12 @@ extends Node3D
 
 var main: Node
 var rival := -1
+var online := {}       # {id, a, b, stake} cuando es contra otro jugador
+var watching := false  # espectador
+var ghosts := []       # [carril, Ghost] de los autos que llegan por red
+var sent := false
+var verdict := {}
+var _send_t := 0.0
 var career: Career
 var car: VehicleSim
 var foe: VehicleSim
@@ -23,14 +29,18 @@ var _lit := -1
 var _rng := RandomNumberGenerator.new()
 var _shake := 0.0
 var _over_dt := 0.0
+var armed := false
 
 func _ready() -> void:
 	career = main.career
 	_rng.randomize()
 	bulbs = Track.build(self)["bulbs"]
-	car = VehicleSim.new(career.vehicle_spec())
+	if not online.is_empty(): _setup_online()
+	if not watching: car = VehicleSim.new(career.vehicle_spec())
 	var cars := [car]
-	_add_view(career.car_id, career.car()["parts"], Color(0, 0, 0, 0))
+	if not watching:
+		_add_view(career.model(), career.car()["parts"], career.color())
+		views.push_front(views.pop_back()) # el propio siempre primero
 	if rival >= 0:
 		var r: Dictionary = Catalog.rivals()[rival]
 		foe = VehicleSim.new(Career.rival_spec(r))
@@ -42,8 +52,11 @@ func _ready() -> void:
 		add_child(foe_sound)
 		foe_sound.volume = 0.35
 		foe_sound.start_engine(EngineBuild.new(Catalog.car(r["car"])["engine"]).cylinders())
+	if foe and not cars.has(foe): cars.append(foe)
 	race = DragRace.new(cars)
-	main.sound.start_engine(career.build().cylinders())
+	for g in ghosts: race.lanes[g[0]]["remote"] = true
+	if not watching: main.sound.start_engine(career.build().cylinders())
+	main.net.set_where("carrera", career.profile())
 	cam = Camera3D.new()
 	cam.far = 1600
 	add_child(cam)
@@ -58,8 +71,10 @@ func _ready() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.car = car
 	hud.race = race
-	var s := EngineModel.summary(career.build())
-	hud.shift_rpm = minf(s["safe_rpm"], s["hp_rpm"] * 1.06)
+	if watching: hud.shift_rpm = car.spec["limiter"] / 1.12
+	else:
+		var s := EngineModel.summary(career.build())
+		hud.shift_rpm = minf(s["safe_rpm"], s["hp_rpm"] * 1.06)
 	ui.add_child(hud)
 	help = UI.label("", 22, UI.INK, "Medium")
 	help.position = Vector2(24, 20)
@@ -68,6 +83,45 @@ func _ready() -> void:
 	car.shift(1)
 	_update_cam(1.0)
 
+func _setup_online() -> void:
+	var net: Net = main.net
+	watching = not net.me() in [online["a"], online["b"]]
+	var ids: Array = [online["a"], online["b"]] if watching else [online["b"] if net.me() == online["a"] else online["a"]]
+	for i in ids.size():
+		var p: Dictionary = net.players.get(ids[i], {"model": "tero", "tires": "ti_street", "color": "#888888"})
+		var sim := VehicleSim.new(VehicleSim.spec_for(p["model"], {"gearbox": "gb_5", "diff": "df_373", "tires": p["tires"], "suspension": "su_std"}, VehicleSim.synth_curve(150, 5500), 0.2, 2.0, 7500))
+		var g := Ghost.new()
+		net.ghosts[ids[i]] = g
+		if watching and i == 0:
+			car = sim
+			ghosts.append([0, g])
+		else:
+			foe = sim
+			ghosts.append([1, g])
+		_add_view(p["model"], {"tires": p["tires"]}, Color(p["color"]))
+		var s := Sound.new()
+		add_child(s)
+		s.volume = 0.35
+		s.start_engine(EngineBuild.new(Catalog.car(p["model"])["engine"]).cylinders())
+		if watching and i == 0: car_sound = s
+		else: foe_sound = s
+	net.tree_go.connect(func(t0: float):
+		if race.phase != DragRace.STAGING: return
+		race.phase = DragRace.TREE
+		race.tree_t = net.now() - t0
+		if not watching: _settle())
+	net.race_over.connect(_on_verdict)
+
+func _on_verdict(v: Dictionary) -> void:
+	verdict = v
+	var mine: bool = main.net.me() == online["b"]
+	for i in 2:
+		var r: Dictionary = v["reports"][1 - i if mine else i]
+		if not r.is_empty() and (watching or i == 1): race.set_report(i, r)
+	if not over: _finish()
+
+var car_sound: Sound
+
 func _add_view(id: String, parts: Dictionary, col: Color) -> void:
 	var v := CarView.new()
 	add_child(v)
@@ -75,11 +129,20 @@ func _add_view(id: String, parts: Dictionary, col: Color) -> void:
 	views.append(v)
 
 func _start() -> void:
+	if watching: return
+	if not online.is_empty():
+		if race.phase == DragRace.STAGING and not armed:
+			armed = true
+			main.net.arm()
+		return
 	if race.phase == DragRace.STAGING:
 		race.start_tree(_rng)
 		_settle()
 
 func _unhandled_input(e: InputEvent) -> void:
+	if watching:
+		if e is InputEventKey and e.pressed and e.physical_keycode == KEY_ESCAPE: _leave()
+		return
 	if e is InputEventJoypadButton and e.pressed:
 		match e.button_index:
 			JOY_BUTTON_A: car.shift(1)
@@ -94,6 +157,11 @@ func _unhandled_input(e: InputEvent) -> void:
 		KEY_ESCAPE: _leave()
 
 func _leave() -> void:
+	if not online.is_empty():
+		if not over and not watching: main.net.forfeit()
+		if not watching and race.phase != DragRace.STAGING and not over: _store()
+		main.show_garage("En línea")
+		return
 	if not over and race.phase != DragRace.STAGING: _store()
 	main.show_garage("Picadas")
 
@@ -128,6 +196,9 @@ func _controls() -> void:
 	car.line_lock = (Input.is_physical_key_pressed(KEY_B) or Input.is_joy_button_pressed(0, JOY_BUTTON_B)) and race.phase == DragRace.STAGING
 
 func _physics_process(dt: float) -> void:
+	if not online.is_empty():
+		_physics_online(dt)
+		return
 	if not over: _controls()
 	else:
 		car.throttle = 0.0
@@ -152,6 +223,28 @@ func _physics_process(dt: float) -> void:
 	if not over and (race.phase == DragRace.FINISHED or race.lanes[0]["done"] and (foe == null or race.lanes[1]["done"]) or _over_dt > 12.0 or (car.broken and car.v < 0.5) or (race.lanes[0]["out"])):
 		_finish()
 
+func _physics_online(dt: float) -> void:
+	var net: Net = main.net
+	for g in ghosts: g[1].apply(car if g[0] == 0 else foe, net.now())
+	if race.phase >= DragRace.TREE: race.update(dt)
+	if watching: return
+	if not over: _controls()
+	else:
+		car.throttle = 0.0
+		car.brake = 0.55
+		car.steer = clampf(-car.yaw * 5.0 - car.y * 0.4, -1, 1)
+	car.advance(dt)
+	if race.phase == DragRace.STAGING: _hold()
+	_wear(dt)
+	_send_t += dt
+	if _send_t >= 0.04:
+		_send_t = 0.0
+		net.send_state(Ghost.pack(car, net.now()))
+	var l: Dictionary = race.lanes[0]
+	if not sent and race.phase >= DragRace.TREE and (l["done"] or l["out"] or (car.broken and car.v < 0.5) or race.since_green() > 45.0):
+		sent = true
+		net.send_report(race.report(0))
+
 func _wear(dt: float) -> void:
 	if car.broken or over: return
 	var b := career.build()
@@ -163,7 +256,7 @@ func _wear(dt: float) -> void:
 func _process(dt: float) -> void:
 	views[0].apply(car, Track.LANE, dt)
 	if foe: views[1].apply(foe, -Track.LANE, dt)
-	main.sound.update(car.rpm() if not car.stalled or car.engine_w > 5 else 0.0, car.throttle * (0.25 if car.cut else 1.0), dt, clampf(car.slip * 1.4, 0, 1) if car.wheel_w > 6.0 else 0.0)
+	(car_sound if watching else main.sound).update(car.rpm() if not car.stalled or car.engine_w > 5 else 0.0, car.throttle * (0.25 if car.cut else 1.0), dt, clampf(car.slip * 1.4, 0, 1) if car.wheel_w > 6.0 else 0.0)
 	if foe:
 		var d := cam.position.distance_to(views[1].position)
 		foe_sound.volume = clampf(6.0 / (6.0 + d), 0.05, 0.6)
@@ -173,8 +266,12 @@ func _process(dt: float) -> void:
 	match race.phase:
 		DragRace.STAGING:
 			help.text = "Calentá las cubiertas: mantené B y W\nCuando estés listo: Enter\n\nW acelera     S frena     A y D volante\nEspacio embrague     E sube cambio     Q baja\nC cámara     Esc volver al taller"
+			if not online.is_empty():
+				if watching: help.text = "Mirando la picada. Esc para salir"
+				elif armed: help.text = "Listo. Esperando al otro piloto..."
+				else: help.text += "\n\nContra " + main.net.name_of(online["b"] if main.net.me() == online["a"] else online["a"])
 			if car.stalled: help.text = "Se paró el motor. Tocá W para arrancar."
-		DragRace.TREE: help.text = "Mantené Espacio, subí las vueltas con W\ny soltá Espacio con la luz verde"
+		DragRace.TREE: help.text = "" if watching else "Mantené Espacio, subí las vueltas con W\ny soltá Espacio con la luz verde"
 		_: help.text = "Motor roto" if car.broken else "Se paró el motor. Tocá W para arrancar." if car.stalled else ""
 	if car.stalled and not car.broken and car.throttle > 0.3 and car.engine_w < 34.0:
 		car.stalled = false
@@ -221,6 +318,9 @@ func _store() -> void:
 func _finish() -> void:
 	over = true
 	var me: Dictionary = race.lanes[0]
+	if not online.is_empty():
+		_finish_online(me)
+		return
 	var win: bool = race.winner() == 0 and me["done"] and not me["foul"] and not me["out"]
 	var gain := 0
 	if rival < 0: gain = 60 if me["done"] else 0
@@ -230,13 +330,26 @@ func _finish() -> void:
 		career.beaten = maxi(career.beaten, rival + 1)
 	career.money += gain
 	if me["done"] and not me["foul"] and (career.best_et == 0.0 or me["times"][-1] < career.best_et): career.best_et = me["times"][-1]
-	_store()
+	if not watching: _store()
+	_slip(me, win, gain)
+
+func _finish_online(me: Dictionary) -> void:
+	var win: bool = verdict["winner"] == main.net.me()
+	var gain := 0
+	if not watching:
+		if verdict["winner"] != 0: gain = int(online["stake"]) * (1 if win else -1)
+		career.money = maxi(0, career.money + gain)
+		if me["done"] and not me["foul"] and (career.best_et == 0.0 or me["times"][-1] < career.best_et): career.best_et = me["times"][-1]
+		_store()
 	_slip(me, win, gain)
 
 func _slip(me: Dictionary, win: bool, gain: int) -> void:
 	var v := UI.panel(ui, Control.PRESET_CENTER_LEFT, Rect2(60, -260, 520, 10))
 	var title := "Pasada terminada"
-	if me["foul"]: title = "Largaste antes de tiempo"
+	if watching: title = "Ganó " + main.net.name_of(verdict["winner"]) if verdict["winner"] != 0 else "Nadie llegó a la meta"
+	elif verdict.get("why", "") != "": title = verdict["why"]
+	elif not online.is_empty() and not me["foul"] and not me["out"] and not car.broken: title = "Ganaste" if win else "Perdiste" if verdict["winner"] != 0 else "Nadie llegó a la meta"
+	elif me["foul"]: title = "Largaste antes de tiempo"
 	elif me["out"]: title = "Te fuiste de tu carril"
 	elif car.broken: title = "Rompiste el motor"
 	elif rival >= 0: title = "Ganaste" if win else "Perdiste"
@@ -248,8 +361,8 @@ func _slip(me: Dictionary, win: bool, gain: int) -> void:
 	v.add_child(g)
 	var cols := [me] + ([race.lanes[1]] if foe else [])
 	g.add_child(UI.label("", 20))
-	g.add_child(UI.label("Vos", 22, UI.YELLOW, "SemiBold"))
-	if foe: g.add_child(UI.label(Catalog.rivals()[rival]["name"], 22, UI.DIM, "SemiBold"))
+	g.add_child(UI.label("Vos" if not watching else main.net.name_of(online["a"]), 22, UI.YELLOW, "SemiBold"))
+	if foe: g.add_child(UI.label(Catalog.rivals()[rival]["name"] if online.is_empty() else main.net.name_of(online["b"] if watching or main.net.me() == online["a"] else online["a"]), 22, UI.DIM, "SemiBold"))
 	g.add_child(UI.label("Reacción", 22, UI.DIM))
 	for l in cols: g.add_child(UI.label(UI.num(l["reaction"], 3) + " s" if l["started"] else "sin salir", 24))
 	for i in DragRace.MARKS.size():
@@ -258,8 +371,9 @@ func _slip(me: Dictionary, win: bool, gain: int) -> void:
 	g.add_child(UI.label("Velocidad", 22, UI.DIM))
 	for l in cols: g.add_child(UI.label("%d km/h" % int(l["speed"]) if l["done"] else "sin dato", 24))
 	if gain > 0: v.add_child(UI.label("Cobraste %s" % UI.money(gain), 26, UI.YELLOW, "SemiBold"))
-	for d in career.build().diagnose().slice(0, 3): v.add_child(UI.label("!  " + d["text"], 20, UI.RED if d["sev"] == 2 else UI.YELLOW, "Medium", true))
+	if gain < 0: v.add_child(UI.label("Pagaste %s" % UI.money(-gain), 26, UI.RED, "SemiBold"))
+	for d in [] if watching else career.build().diagnose().slice(0, 3): v.add_child(UI.label("!  " + d["text"], 20, UI.RED if d["sev"] == 2 else UI.YELLOW, "Medium", true))
 	var h := HBoxContainer.new()
 	v.add_child(h)
-	if career.build().can_start(): h.add_child(UI.button("Correr de nuevo", func(): main.show_race(rival)))
-	h.add_child(UI.button("Volver al taller", func(): main.show_garage("Picadas"), true))
+	if online.is_empty() and career.build().can_start(): h.add_child(UI.button("Correr de nuevo", func(): main.show_race(rival)))
+	h.add_child(UI.button("Volver al taller", func(): main.show_garage("Picadas" if online.is_empty() else "En línea"), true))

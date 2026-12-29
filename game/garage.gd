@@ -3,7 +3,7 @@ extends Node3D
 ## Taller: armado interactivo del motor, rectificadora, puesta a punto,
 ## banco de pruebas, auto y picadas.
 
-const TABS := ["Motor", "Rectificadora", "Puesta a punto", "Banco", "Auto", "Picadas"]
+const TABS := ["Motor", "Rectificadora", "Puesta a punto", "Banco", "Auto", "Picadas", "En línea"]
 const STAND := Vector3(0, 1.12, 0)
 const FREE := ["rod_caps"]
 
@@ -54,6 +54,9 @@ func _ready() -> void:
 	add_child(cam)
 	_build_ui()
 	set_tab(start_tab)
+	main.net.changed.connect(_net_changed)
+	main.net.notice.connect(func(t): say(t))
+	main.net.set_where("taller", career.profile())
 
 func b() -> EngineBuild: return career.build()
 
@@ -199,14 +202,14 @@ func set_tab(t: String) -> void:
 	tab = t
 	tab_btns[t].button_pressed = true
 	selected = ""
-	var on_car := t in ["Auto", "Picadas"]
+	var on_car := t in ["Auto", "Picadas", "En línea"]
 	stand.visible = not on_car
 	get_node("Soporte").visible = not on_car
 	if on_car: _show_car()
 	elif car_view:
 		car_view.queue_free()
 		car_view = null
-	if t == "Auto" or t == "Picadas":
+	if on_car:
 		focus_goal = Vector3(0, 0.6, 0)
 		dist_goal = 6.4
 		orbit = Vector2(0.75, 0.24)
@@ -222,7 +225,7 @@ func _show_car() -> void:
 	if car_view: car_view.queue_free()
 	car_view = CarView.new()
 	add_child(car_view)
-	car_view.setup(career.car_id, career.car()["parts"])
+	car_view.setup(career.model(), career.car()["parts"], career.color())
 	car_view.mount_engine(b())
 	car_view.open_hood(tab == "Auto", false)
 
@@ -237,6 +240,7 @@ func refresh() -> void:
 		"Banco": _panel_dyno()
 		"Auto": _panel_car()
 		"Picadas": _panel_races()
+		"En línea": _panel_online()
 	if left_panel.visible: _fill_checklist()
 
 func _title(t: String, sub := "") -> void:
@@ -604,7 +608,7 @@ func _run_dyno() -> void:
 ## --- Auto ---
 
 func _panel_car() -> void:
-	var c := Catalog.car(career.car_id)
+	var c := Catalog.car(career.model())
 	_title(c["name"], "%d kg, motor %s" % [int(c["mass"]), Catalog.engine(c["engine"])["name"]])
 	var parts: Dictionary = career.car()["parts"]
 	for type in Catalog.CAR_TYPES:
@@ -619,15 +623,14 @@ func _panel_car() -> void:
 			bt.disabled = not own and career.money < p["price"]
 			side.add_child(bt)
 	_head("Otros autos")
+	for id in career.cars:
+		if id != career.car_id: side.add_child(UI.button("Trabajar en el " + career.car_name(id), func(): _use_car(id)))
 	for id in Catalog.cars():
-		if id == career.car_id: continue
 		var o := Catalog.car(id)
-		if career.cars.has(id): side.add_child(UI.button("Trabajar en el " + o["name"], func(): _use_car(id)))
-		else:
+		if not career.cars.values().any(func(k): return k["model"] == id):
 			var bt := UI.button("Comprar %s  %s" % [o["name"], UI.money(int(o["price"]))], func():
 				career.money -= int(o["price"])
-				career.add_car(id, true)
-				_use_car(id)
+				_use_car(career.add_car(id, true))
 				say("Vino con el motor desarmado y usado."))
 			bt.disabled = career.money < o["price"]
 			side.add_child(bt)
@@ -697,6 +700,91 @@ func prize(i: int) -> int:
 func _go(i: int) -> void:
 	career.save()
 	main.show_race(i)
+
+## --- En línea ---
+
+var _addr := ""
+var _chat := ""
+
+func _panel_online() -> void:
+	var net: Net = main.net
+	_title("En línea", "Salas de 2 a %d jugadores para picadas entre amigos." % Net.MAX_PLAYERS)
+	if not net.active():
+		_head("Tu nombre")
+		var nm := _line(career.player_name, "Nombre", Net.NAME_LEN, func(t): career.player_name = t)
+		nm.name = "Nombre"
+		_head("Crear una sala")
+		side.add_child(UI.label("Tu PC hace de servidor. Pasales el código a tus amigos.", 19, UI.DIM, "Medium", true))
+		side.add_child(UI.button("Crear sala", func():
+			var e := net.host(career.profile())
+			if e != "": say(e, true)
+			refresh(), true))
+		_head("Entrar a una sala")
+		var ad := _line(_addr, "Código o dirección IP", 60, func(t): _addr = t)
+		ad.name = "Codigo"
+		side.add_child(UI.button("Entrar", func():
+			var e := net.join(_addr, career.profile())
+			say(e if e != "" else "Conectando...", e != "")
+			refresh()))
+		return
+	if net.is_host():
+		_head("Código de la sala")
+		for q in net.codes():
+			var h := HBoxContainer.new()
+			var l := UI.label(q[1], 26, UI.INK, "Bold")
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(l)
+			h.add_child(UI.button("Copiar", func():
+				DisplayServer.clipboard_set(q[1])
+				say("Código copiado.")))
+			side.add_child(UI.label(q[0], 18, UI.DIM))
+			side.add_child(h)
+		side.add_child(UI.label(net.port_status, 18, UI.DIM, "Medium", true))
+	elif not net.ready_in_room:
+		side.add_child(UI.label("Conectando...", 22, UI.YELLOW))
+	_head("Jugadores")
+	for id in net.players:
+		var p: Dictionary = net.players[id]
+		var me: bool = id == net.me()
+		side.add_child(UI.label(p["name"] + (" (vos)" if me else ""), 23, UI.INK, "SemiBold"))
+		side.add_child(UI.label("%s, %s. %s" % [Catalog.car(p["model"])["name"], "%d cv" % int(p["hp"]) if p["ok"] else "motor sin terminar", {"taller": "En el taller", "carrera": "Corriendo", "mapa": "En la ruta"}.get(p["where"], "")], 18, UI.DIM, "Medium", true))
+		if me: continue
+		var can: bool = p["ok"] and p["where"] != "carrera" and b().can_start() and net.race.is_empty()
+		var hh := HFlowContainer.new()
+		for stake in [0, 200, 1000]:
+			var bt := UI.button("Desafiar" if stake == 0 else "Por " + UI.money(stake), func():
+				net.challenge(id, stake)
+				say("Desafío enviado a %s." % p["name"]))
+			bt.disabled = not can or career.money < stake
+			hh.add_child(bt)
+		side.add_child(hh)
+	_head("Charla")
+	for m in net.chat_log.slice(-7): side.add_child(UI.label(m, 18, UI.INK, "Medium", true))
+	var ln := _line(_chat, "Escribí y apretá Enter", Net.CHAT_LEN, func(t): _chat = t)
+	ln.text_submitted.connect(func(t):
+		_chat = ""
+		net.say(t))
+	side.add_child(UI.button("Salir de la sala", func():
+		net.leave()
+		refresh()))
+
+func _line(text: String, hint: String, maxlen: int, cb: Callable) -> LineEdit:
+	var l := LineEdit.new()
+	l.text = text
+	l.placeholder_text = hint
+	l.max_length = maxlen
+	l.text_changed.connect(cb)
+	side.add_child(l)
+	return l
+
+func _net_changed() -> void:
+	if tab != "En línea": return
+	var typing := get_viewport().gui_get_focus_owner() is LineEdit
+	refresh()
+	if typing and main.net.active():
+		for l: LineEdit in side.find_children("*", "LineEdit", true, false):
+			l.grab_focus()
+			l.caret_column = l.text.length()
 
 ## --- Cámara y clics ---
 

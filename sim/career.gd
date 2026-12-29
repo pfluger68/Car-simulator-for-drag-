@@ -6,8 +6,9 @@ static var path := "user://partida.json"  # las pruebas usan otro archivo
 const HELPER_COST := 12
 
 var money := 1900
-var car_id := "tero"
-var cars := {}        # car_id -> {"parts": {tipo: id}, "engine": EngineBuild}
+var car_id := "tero" # auto en uso: clave de "cars", no el modelo
+var cars := {}        # clave -> {"model", "parts": {tipo: id}, "engine": EngineBuild, "color", "body"}
+var player_name := "Piloto"
 var inventory: Array = []
 var beaten := 0
 var best_et := 0.0
@@ -15,26 +16,39 @@ var assist := true
 
 func car() -> Dictionary: return cars[car_id]
 func build() -> EngineBuild: return cars[car_id]["engine"]
+func model(id := car_id) -> String: return cars[id]["model"]
+func car_name(id := car_id) -> String: return Catalog.car(model(id))["name"]
+func color(id := car_id) -> Color: return Color(cars[id]["color"])
 
 static func fresh() -> Career:
 	var c := Career.new()
 	c.add_car("tero", true)
 	return c
 
-func add_car(id: String, disassembled: bool) -> void:
+func new_key(id: String) -> String:
+	var key := id
+	var n := 2
+	while cars.has(key):
+		key = "%s_%d" % [id, n]
+		n += 1
+	return key
+
+func add_car(id: String, disassembled: bool) -> String:
 	## Los autos se compran con un motor usado y desarmado.
+	var key := new_key(id)
 	var eng: String = Catalog.car(id)["engine"]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(id) + (0 if id == "tero" else randi())
 	var block := EngineBuild.new_item("block_std", eng, 0.0, rng.randf_range(0.10, 0.14))
 	var b := EngineBuild.new(eng, block)
-	cars[id] = {"parts": {"gearbox": "gb_4", "diff": "df_373" if id != "carancho" else "df_323", "tires": "ti_street", "suspension": "su_std"}, "engine": b}
+	cars[key] = {"model": id, "color": Catalog.car(id)["color"], "body": 1.0, "parts": {"gearbox": "gb_4", "diff": "df_373" if id != "carancho" else "df_323", "tires": "ti_street", "suspension": "su_std"}, "engine": b}
 	if disassembled:
 		for p in ["crank_cast", "caps_std", "cam_208", "ts_std", "tc_std", "op_std", "pan_std", "head_std", "vt_std", "vc_std", "in_std", "carb_1", "ex_std", "di_points", "wp_std", "da_std", "fw_std", "cl_std"]:
 			var it := EngineBuild.new_item(p, eng)
 			if p == "crank_cast": it["wear"] = 0.06
 			if p == "head_std": it["warp"] = rng.randf_range(0.08, 0.14)
 			inventory.append(it)
+	return key
 
 func available(type: String, engine_id: String) -> Array:
 	return inventory.filter(func(i): return i["type"] == type and i["engine"] == engine_id)
@@ -109,7 +123,12 @@ func machine_cost(job: String) -> int:
 func vehicle_spec() -> Dictionary:
 	var b := build()
 	var safe := EngineModel.safe_rpm(b)
-	return VehicleSim.spec_for(car_id, car()["parts"], EngineModel.curve(b), EngineModel.inertia(b), Catalog.part(b.items["clutch"]["id"])["grip"], minf(safe * 1.12, 9200.0))
+	return VehicleSim.spec_for(model(), car()["parts"], EngineModel.curve(b), EngineModel.inertia(b), Catalog.part(b.items["clutch"]["id"])["grip"], minf(safe * 1.12, 9200.0))
+
+## Lo que ven los demás jugadores de la sala.
+func profile() -> Dictionary:
+	var ok := build().can_start()
+	return {"name": player_name, "model": model(), "color": cars[car_id]["color"], "tires": car()["parts"]["tires"], "hp": EngineModel.summary(build())["hp"] if ok else 0.0, "ok": ok, "money": money}
 
 static func rival_spec(r: Dictionary) -> Dictionary:
 	var s := VehicleSim.spec_for(r["car"], {"gearbox": "gb_4c" if r["skill"] > 0.7 else "gb_4", "diff": "df_373" if r["hp"] < 400 else "df_411", "tires": "ti_street", "suspension": "su_drag" if r["skill"] > 0.7 else "su_std"},
@@ -118,9 +137,10 @@ static func rival_spec(r: Dictionary) -> Dictionary:
 	return s
 
 func save() -> void:
-	var out := {"version": 1, "money": money, "car_id": car_id, "inventory": inventory, "beaten": beaten, "best_et": best_et, "assist": assist, "cars": {}}
+	var out := {"version": 1, "money": money, "car_id": car_id, "inventory": inventory, "beaten": beaten, "best_et": best_et, "assist": assist, "player_name": player_name, "cars": {}}
 	for id in cars:
-		out["cars"][id] = {"parts": cars[id]["parts"], "engine": cars[id]["engine"].to_dict()}
+		out["cars"][id] = cars[id].duplicate()
+		out["cars"][id]["engine"] = cars[id]["engine"].to_dict()
 	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	f.store_string(JSON.stringify(out))
 	f.close()
@@ -137,8 +157,11 @@ static func load_saved() -> Career:
 	c.beaten = int(d["beaten"])
 	c.best_et = d["best_et"]
 	c.assist = d["assist"]
+	c.player_name = d.get("player_name", "Piloto")
 	for id in d["cars"]:
-		c.cars[id] = {"parts": d["cars"][id]["parts"], "engine": EngineBuild.from_dict(d["cars"][id]["engine"])}
+		var k: Dictionary = d["cars"][id]
+		var mod: String = k.get("model", id) # las partidas viejas usaban el modelo como clave
+		c.cars[id] = {"model": mod, "color": k.get("color", Catalog.car(mod)["color"]), "body": k.get("body", 1.0), "parts": k["parts"], "engine": EngineBuild.from_dict(k["engine"])}
 	return c
 
 ## Arma todo lo que se pueda siguiendo el procedimiento. Lo usan las pruebas y

@@ -4,11 +4,16 @@ extends Node3D
 var career: Career
 var screen: Node
 var sound: Sound
+var net: Net
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	sound = Sound.new()
 	add_child(sound)
+	net = Net.new()
+	net.name = "Net"
+	net.main = self
+	add_child(net)
 	show_menu()
 
 func _notification(what: int) -> void:
@@ -23,6 +28,7 @@ func _swap(n: Node) -> void:
 	add_child(n)
 
 func show_menu() -> void:
+	net.leave()
 	var m := MainMenu.new()
 	m.main = self
 	_swap(m)
@@ -32,6 +38,12 @@ func show_garage(tab := "Motor") -> void:
 	g.main = self
 	g.start_tab = tab
 	_swap(g)
+
+func show_net_race(info: Dictionary) -> void:
+	var r := RaceScreen.new()
+	r.main = self
+	r.online = info
+	_swap(r)
 
 func show_race(rival := -1) -> void:
 	var r := RaceScreen.new()

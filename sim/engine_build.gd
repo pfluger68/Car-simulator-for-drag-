@@ -13,6 +13,9 @@ const ADJUSTS := {
 	"plug_gap": {"label": "Luz de bujías", "unit": "mm", "min": 0.4, "max": 1.4, "step": 0.05, "slot": "spark_plugs_0"},
 }
 
+const TORQUE_TOL := 0.10     # tolerancia de apriete: ±10 %
+const RELAXATION := 0.86     # torque que queda cuando la junta se asienta
+
 var engine_id := ""
 var items := {}      # tipo -> pieza (Dictionary) usada por ese juego
 var installed := {}  # id de lugar -> {"bolts": [Nm], "faults": int, "stretched": int}
@@ -202,7 +205,7 @@ func next_bolt(slot_id: String) -> Dictionary:
 	order.sort_custom(func(a, b): return [bolt_rank(slot_id, a), a] < [bolt_rank(slot_id, b), b])
 	for f in stages:
 		for i in order:
-			if installed[slot_id]["bolts"][i] < s["spec"] * f * 0.93:
+			if installed[slot_id]["bolts"][i] < s["spec"] * f * (1.0 - TORQUE_TOL):
 				return {"bolt": i, "nm": round(s["spec"] * f)}
 	return {}
 
@@ -216,12 +219,14 @@ func clamp_quality(slot_id: String) -> float:
 	var st: Dictionary = installed[slot_id]
 	var low := 1.0
 	var sum := 0.0
+	var over := 0
 	for t in st["bolts"]:
-		var r := clampf(t / s["spec"], 0.0, 1.0)
+		var r := clampf(t / (s["spec"] * (1.0 - TORQUE_TOL)), 0.0, 1.0)
+		if t > s["spec"] * (1.0 + TORQUE_TOL): over += 1
 		sum += r
 		low = minf(low, r)
 	var q: float = 0.5 * low + 0.5 * sum / s["bolts"]
-	return clampf(q - 0.025 * st["faults"] - 0.12 * st["stretched"], 0.0, 1.0)
+	return clampf(q - 0.025 * st["faults"] - 0.12 * st["stretched"] - 0.015 * over, 0.0, 1.0)
 
 func type_quality(type: String) -> float:
 	var q := 1.0
@@ -229,6 +234,20 @@ func type_quality(type: String) -> float:
 		if s["type"] == type:
 			q = minf(q, clamp_quality(s["id"]))
 	return q
+
+## Las juntas comunes se asientan la primera vez que el motor trabaja y los
+## tornillos de la tapa pierden tensión. Las multilámina no lo necesitan.
+func heat_cycle() -> void:
+	if not item_part("head_gasket").get("retorque", false): return
+	for s in _slots:
+		if s["type"] != "head" or not installed.has(s["id"]): continue
+		var st: Dictionary = installed[s["id"]]
+		if st.get("settled", false): continue
+		st["settled"] = true
+		st["bolts"] = st["bolts"].map(func(t): return t * RELAXATION)
+
+func needs_retorque(slot_id: String) -> bool:
+	return installed.has(slot_id) and installed[slot_id].get("settled", false) and not next_bolt(slot_id).is_empty()
 
 ## --- Mediciones (mm) ---
 
@@ -277,7 +296,7 @@ func next_step() -> Dictionary:
 		if installed.has(id):
 			var nb := next_bolt(id)
 			if not nb.is_empty():
-				return {"kind": "bolt", "slot": id, "bolt": nb["bolt"], "nm": nb["nm"], "text": "Apretá %s a %d Nm" % [s["label"].to_lower(), int(nb["nm"])]}
+				return {"kind": "bolt", "slot": id, "bolt": nb["bolt"], "nm": nb["nm"], "text": ("Reapretá %s a %d Nm, la junta ya se asentó" if needs_retorque(id) else "Apretá %s a %d Nm") % [s["label"].to_lower(), int(nb["nm"])]}
 			if id == "rings" and not installed.has("piston_0") and ring_gap() < ring_gap_spec()[0]:
 				return {"kind": "adjust", "slot": id, "adjust": "ring_gap", "text": "Abrí la luz de los aros a %.2f mm antes de poner los pistones" % suggested("ring_gap")}
 		elif missing_needs(id).is_empty():
@@ -327,9 +346,11 @@ func diagnose() -> Array:
 			out.append({"sev": 1, "text": "Apriete deficiente en %s (%d %%)." % [t[1], int(q * 100)]})
 	if head_warp() > MAX_WARP:
 		out.append({"sev": 1, "text": "Tapa de cilindros alabeada (%.2f mm, máximo 0,05): la junta va a terminar soplando." % head_warp()})
+	if _slots.any(func(s): return needs_retorque(s["id"])):
+		out.append({"sev": 1, "text": "La junta se asentó con el calor: hay que reapretar la tapa de cilindros."})
 	var k := EngineModel.knock(self)
 	if k > 0.0:
-		out.append({"sev": 1, "text": "Pistonea: bajá el avance, usá mejor nafta o menos compresión."})
+		out.append({"sev": 1, "text": "Pistonea: bajá el avance, o bajá la compresión con una junta más gruesa."})
 	var jr: float = adjust["jet"] / EngineModel.ideal_jet(self)
 	if jr < 0.94: out.append({"sev": 1, "text": "Bujías blancas: mezcla pobre, subí los chicleres."})
 	elif jr > 1.07: out.append({"sev": 1, "text": "Bujías negras: mezcla rica, bajá los chicleres."})

@@ -215,6 +215,7 @@ func _update_cam(dt: float) -> void:
 	cam.fov = lerpf(cam.fov, 52.0 + clampf(car.v / 60.0, 0, 1) * 20.0, 1.0 - exp(-dt * 4.0))
 
 func _store() -> void:
+	career.build().heat_cycle()
 	career.save()
 
 func _finish() -> void:

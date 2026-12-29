@@ -321,7 +321,8 @@ func _panel_engine() -> void:
 		var p := b().item_part(type)
 		side.add_child(UI.label(_item_name(b().items[type]), 20, UI.DIM, "Medium", true))
 		if s["bolts"] > 0:
-			UI.row(side, "Torque final", "%d Nm" % int(s["spec"]))
+			UI.row(side, "Torque final", "%d Nm (±10 %%)" % int(s["spec"]))
+			if b().needs_retorque(id): side.add_child(UI.label("El motor ya trabajó y la junta se asentó. Reapretá en frío, en el mismo orden.", 19, UI.YELLOW, "Medium", true))
 			if s["type"] == "head": side.add_child(UI.label("En dos etapas, del centro hacia afuera.", 18, UI.DIM, "Medium", true))
 			var q := b().clamp_quality(id)
 			UI.row(side, "Calidad del apriete", "%d %%" % int(q * 100), UI.GREEN if q > 0.9 else UI.YELLOW)
@@ -591,6 +592,7 @@ func _run_dyno() -> void:
 		view.position = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.0006
 		main.sound.update(rpm, 1.0, dt)
 	main.sound.stop_engine()
+	b().heat_cycle()
 	view.position = Vector3.ZERO
 	busy = false
 	if broke:

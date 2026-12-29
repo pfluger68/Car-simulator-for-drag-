@@ -202,7 +202,7 @@ func refresh_bolts(id: String) -> void:
 		var f: float = build.installed[id]["bolts"][i] / s["spec"]
 		var col := Color(0, 0, 0, 0)
 		if f > 1.3: col = Color("d23b2a")
-		elif f >= 0.93: col = Color("4fae5a")
+		elif f >= 1.0 - EngineBuild.TORQUE_TOL: col = Color("4fae5a")
 		elif f > 0.05: col = Color("e0b23a")
 		bolts[id][i].material_override = Geo.mat("steel", col) if col.a > 0.0 else Geo.mat("steel")
 

@@ -42,7 +42,7 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 - **Roturas**: un armado o ajuste malo gasta o rompe aros, cojinetes, válvulas, junta o bielas.
 - **Auto**: embrague, caja, patinamiento y temperatura de cubiertas, transferencia de peso y aerodinámica.
 
-El orden de armado y los límites de planitud se contrastaron con *Ajuste de Motores* (INACAP).
+El orden de armado y los límites de planitud se contrastaron con *Ajuste de Motores* (INACAP). La tolerancia de torque, el reapriete de la tapa y los rangos de torques y luces, con el manual de armado de FRACO.
 
 Son modelos simplificados, con valores verosímiles. No sirven como manual para un motor real.
 

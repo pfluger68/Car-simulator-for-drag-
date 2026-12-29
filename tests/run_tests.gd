@@ -82,6 +82,23 @@ func test_assembly() -> void:
 	near(eb.clamp_quality("head_0"), 0.99, 1.0, "apriete de tapa perfecto")
 	var loose := EngineBuild.from_dict(JSON.parse_string(JSON.stringify(eb.to_dict())))
 	near(EngineModel.summary(loose)["hp"], EngineModel.summary(eb)["hp"] - 0.01, EngineModel.summary(eb)["hp"] + 0.01, "guardar y cargar")
+	ok(loose.next_step()["kind"] == "done", "armado terminado antes de arrancar")
+	loose.heat_cycle()
+	ok(loose.needs_retorque("head_0") and loose.next_step()["kind"] == "bolt", "la junta común pide reapriete")
+	while loose.next_step()["kind"] == "bolt": loose.tighten("head_0", loose.next_step()["bolt"], loose.next_step()["nm"])
+	loose.heat_cycle()
+	ok(loose.next_step()["kind"] == "done" and loose.clamp_quality("head_0") > 0.99, "el reapriete se hace una sola vez")
+	loose.items["head_gasket"]["id"] = "hg_mls"
+	loose.installed["head_0"].erase("settled")
+	loose.heat_cycle()
+	ok(not loose.needs_retorque("head_0"), "la multilámina no se reaprieta")
+	var cr := loose.compression()
+	loose.items["head_gasket"]["id"] = "hg_over"
+	ok(loose.compression() < cr - 0.5, "la junta gruesa baja la compresión")
+	loose.items["head_gasket"]["id"] = "hg_std"
+	loose.installed["main_cap_0"]["bolts"].fill(95.0 * 0.92)
+	ok(loose.clamp_quality("main_cap_0") == 1.0, "8 % menos de torque está en tolerancia")
+	loose.installed["main_cap_0"]["bolts"].fill(95.0)
 	loose.items["head"]["warp"] = 0.12
 	ok(EngineModel.summary(loose)["hp"] < EngineModel.summary(eb)["hp"] - 1.0, "tapa alabeada pierde potencia")
 	ok(loose.diagnose().any(func(d): return "alabeada" in d["text"]), "el diagnóstico avisa del alabeo")

@@ -53,8 +53,9 @@
     {"id": "oil_synth", "name": "Filtro y aceite sintético 10W-40", "price": 62, "friction": 0.94, "film": 1.12}
   ],
   "head_gasket": [
-    {"id": "hg_std", "name": "Junta de tapa común 1,5 mm", "price": 26, "thickness": 1.5, "seal": 1.0, "single_use": true},
-    {"id": "hg_thin", "name": "Junta de tapa fina 1,0 mm", "price": 48, "thickness": 1.0, "seal": 1.05, "single_use": true},
+    {"id": "hg_std", "name": "Junta de tapa común 1,5 mm", "price": 26, "thickness": 1.5, "seal": 1.0, "single_use": true, "retorque": true},
+    {"id": "hg_over", "name": "Junta de tapa de sobremedida 2,0 mm", "price": 34, "thickness": 2.0, "seal": 0.97, "single_use": true, "retorque": true},
+    {"id": "hg_thin", "name": "Junta de tapa fina 1,0 mm", "price": 48, "thickness": 1.0, "seal": 1.05, "single_use": true, "retorque": true},
     {"id": "hg_mls", "name": "Junta de tapa multilámina 1,0 mm", "price": 125, "thickness": 1.0, "seal": 1.7, "single_use": true}
   ],
   "head": [

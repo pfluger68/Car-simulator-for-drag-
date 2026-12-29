@@ -188,3 +188,97 @@ func pista() -> void:
 	ok(main.screen is Garage, "está en el taller")
 	var again := Career.load_saved()
 	ok(again != null and again.beaten == 1 and again.build().can_start(), "la partida se guardó")
+
+func mundo() -> void:
+	main.career = Career.fresh()
+	var c: Career = main.career
+	c.money = 60000
+	main.show_garage()
+	await frames(3)
+	ok(await press("Salir a la ruta"), "sale a la ruta")
+	var w: WorldScreen = main.screen
+	ok(not w.own, "sin motor armado sale en la camioneta")
+	for i in 30: await physics_frame
+	var from := w.car.pos
+	key(KEY_W, true)
+	for i in 420: await physics_frame
+	key(KEY_W, false)
+	ok(w.car.pos.distance_to(from) > 12.0, "avanza con W: %.0f m" % w.car.pos.distance_to(from))
+	key(KEY_S, true)
+	for i in 600:
+		await physics_frame
+		if w.car.v < -1.0: break
+	ok(w.car.v < -1.0, "S frena y después da marcha atrás")
+	key(KEY_S, false)
+	key(KEY_M, true)
+	key(KEY_M, false)
+	await frames(3)
+	ok(w.big_map != null, "abre el mapa")
+	await click(w.big_map.to_px(Vector2(0, 0)))
+	ok(w.hud.goal.length() < 40.0, "marca un destino")
+	key(KEY_M, true)
+	key(KEY_M, false)
+	await frames(3)
+	ok(w.big_map == null, "cierra el mapa")
+	# Recorre todos los lugares y mira cada auto
+	var seen := 0
+	var bought := 0
+	for q in w.map.pois:
+		if not Finds.ODDS.has(q["kind"]): continue
+		w.car.pos = q["pos"] + Vector2(0, 0)
+		w.car.v = 0.0
+		w._scan()
+		if not q["id"] in c.world["known"]: ok(false, "no descubre " + q["name"])
+		if q["kind"] in ["granja", "casa"] and seen > 14: continue
+		var n := Finds.at(q, c).size()
+		while not w.to_build.is_empty(): w._mount_find(w.to_build.pop_front())
+		if w.finds[q["id"]].size() != n: ok(false, "faltan autos en " + q["name"])
+		seen += n
+		if bought < 2 and n > 0:
+			var e: Dictionary = w.finds[q["id"]][0]
+			w.car.pos = e["f"]["pos"] + Vector2(sin(e["f"]["rot"]), cos(e["f"]["rot"])) * 4.6
+			for i in 40: await physics_frame
+			w._scan()
+			ok(w.target.has("f"), "se puede ver el auto: " + w.prompt.text)
+			key(KEY_F, true)
+			key(KEY_F, false)
+			await frames(3)
+			ok(w.panel != null, "abre la ficha")
+			var p0: int = w.target["f"]["price"]
+			ok(await press("Regatear"), "regatea")
+			ok(w.target["f"]["price"] <= p0 and find_button("Regatear") == null, "una sola vez, de %d a %d" % [p0, w.target["f"]["price"]])
+			var cars := c.cars.size()
+			ok(await press("Comprar y mandarlo"), "compra")
+			ok(c.cars.size() == cars + 1 and w.panel == null, "lo lleva la grúa")
+			bought += 1
+	print("%d autos vistos" % seen)
+	ok(bought == 2 and seen > 25, "hay autos en el mapa")
+	w.car.pos = Vector2(3900, -3900)
+	key(KEY_ESCAPE, true)
+	key(KEY_ESCAPE, false)
+	await frames(3)
+	ok(await press("Volver al camino"), "vuelve al camino")
+	ok(w.map.nearest_road(w.car.pos)["on"], "queda sobre un camino")
+	key(KEY_ESCAPE, true)
+	key(KEY_ESCAPE, false)
+	await frames(3)
+	ok(await press("Volver al taller"), "vuelve en grúa")
+	ok(main.screen is Garage, "está en el taller")
+	var g: Garage = main.screen
+	g._use_car(c.cars.keys()[-1])
+	g.set_tab("Auto")
+	await frames(3)
+	ok(await press("Restaurar la carrocería"), "restaura la chapa")
+	ok(c.car()["body"] == 1.0, "queda como nueva")
+	var m := c.money
+	ok(await press("Vender este auto") and c.money == m, "pide confirmación")
+	ok(await press("¿Seguro?") and c.money > m, "vende")
+	ok(c.cars.size() == 2, "sale del taller")
+	c.save()
+	var again := Career.load_saved()
+	ok(again.world["known"].size() > 10 and again.cars.size() == 2, "se guarda lo descubierto")
+	main.show_menu()
+	await frames(3)
+	ok(await press("Partida nueva") and main.screen is MainMenu, "partida nueva avisa antes de borrar")
+	ok(await press("Se borra la partida") and main.screen is Garage, "y empieza de cero")
+	ok(main.career.cars.size() == 1, "con un solo auto")

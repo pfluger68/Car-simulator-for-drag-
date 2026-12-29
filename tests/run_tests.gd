@@ -1,6 +1,6 @@
 extends SceneTree
 ## godot --headless --path . -s tests/run_tests.gd -- [parte]
-## Partes independientes: armado, tero, nandu, carancho, rivales, roturas. Sin
+## Partes independientes: armado, tero, nandu, carancho, rivales, roturas, mapa, manejo. Sin
 ## argumento corre todas; tests/run.sh las lanza en paralelo.
 
 var fails := 0
@@ -58,11 +58,13 @@ func run_quarter(spec: Dictionary, shift_rpm: float, skill := 0.95) -> Dictionar
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
-	for part in (args if args.size() else PackedStringArray(["armado", "tero", "nandu", "carancho", "rivales", "roturas"])):
+	for part in (args if args.size() else PackedStringArray(["armado", "tero", "nandu", "carancho", "rivales", "roturas", "mapa", "manejo"])):
 		match part:
 			"armado": test_assembly()
 			"rivales": test_rivals()
 			"roturas": test_bad_build()
+			"mapa": test_world()
+			"manejo": test_driving()
 			_: test_power(part)
 	print("%d comprobaciones, %d fallas" % [checks, fails])
 	quit(1 if fails or checks == 0 else 0)
@@ -176,3 +178,181 @@ func test_bad_build() -> void:
 	for i in 4: bad.installed["rod_cap_%d" % i]["bolts"].fill(10.0)
 	for k in 150: EngineModel.apply_damage(bad, EngineModel.damage_rates(bad, 5000, 1.0), 0.1)
 	ok(bad.health["rods"] <= 0.0, "bielas flojas rompen el motor en una pasada")
+
+func test_world() -> void:
+	print("== mapa ==")
+	var t := Time.get_ticks_msec()
+	var m := WorldMap.get_map()
+	print("generado en %d ms: %d calles y rutas, %d lugares, %d edificios" % [Time.get_ticks_msec() - t, m.roads.size(), m.pois.size(), m.solids.size()])
+	var kinds := {}
+	for q in m.pois: kinds[q["kind"]] = kinds.get(q["kind"], 0) + 1
+	print(kinds)
+	for k in WorldMap.KINDS: ok(kinds.get(k, 0) >= 1, "hay al menos un lugar: " + k)
+	ok(m.pois.size() >= 18, "hay bastante para explorar")
+	# Las rutas unen los pueblos y nada las tapa
+	var km := 0.0
+	for r in m.roads:
+		var pts: PackedVector2Array = r["pts"]
+		for i in pts.size() - 1:
+			if r["kind"] == "ruta": km += pts[i].distance_to(pts[i + 1]) / 1000.0
+			if r["kind"] == "tierra" and i > pts.size() - 4: continue
+			var hit: bool = m.push_out(pts[i], 1.0, [])["hit"]
+			if hit:
+				ok(false, "algo tapa %s en %s" % [r["kind"], pts[i]])
+				break
+		if r["kind"] == "ruta":
+			var worst := 0.0
+			for i in pts.size() - 1: worst = maxf(worst, absf(m.height(pts[i + 1]) - m.height(pts[i])) / pts[i].distance_to(pts[i + 1]))
+			ok(worst < 0.08, "pendiente de ruta razonable: %.3f" % worst)
+	print("%.1f km de ruta" % km)
+	near(km, 10, 30, "kilómetros de ruta")
+	for q in m.pois:
+		var flat := absf(m.height(q["pos"]) - m.height(q["pos"] + Vector2(q["r"] * 0.7, 0)))
+		ok(flat < 2.5, q["name"] + " está en terreno parejo: %.2f" % flat)
+		for s in m.car_spots(q): ok(not m.push_out(s[0], 1.2, [])["hit"], "%s: auto a la vista en %s" % [q["name"], s[0]])
+	for id in Catalog.cars():
+		var cv := CarView.new()
+		cv.c = Catalog.car(id)
+		cv.body = cv.c["body"]
+		cv.L = cv.body["length"]
+		var fu: float = cv.body["front_axle"] / cv.L
+		for u in [fu, fu + cv.c["wheelbase"] / cv.L]:
+			var room: float = cv.top_y(u) - (2.0 * cv.c["wheel_r"] + 0.038) - 0.012
+			ok(room > 0.0, "%s: la rueda entra bajo la chapa (%.3f)" % [id, room])
+		cv.free()
+	print("== autos encontrados ==")
+	var count := {}
+	var c := Career.fresh()
+	c.money = 99999999
+	var bought := 0
+	for turn in 30:
+		c.world["day"] = turn * Finds.ROTATION + 0.1
+		for q in m.pois:
+			var list := Finds.at(q, c)
+			for f in list:
+				count[f["class"]] = count.get(f["class"], 0) + 1
+				ok(f["price"] > 0, "precio positivo")
+				if bought < 40 and turn % 3 == 0:
+					bought += 1
+					var before := c.cars.size()
+					ok(Finds.buy(f, c) == "", "se compra")
+					ok(c.cars.size() == before + 1, "queda en el taller")
+					ok(Finds.buy(f, c) != "", "no se compra dos veces")
+					var b: EngineBuild = c.cars[c.cars.keys()[-1]]["engine"]
+					ok(b.can_start() == (f["engine"] == "andando"), "%s motor %s: %s" % [f["model"], f["engine"], b.diagnose().map(func(d): return d["text"])])
+	print(count)
+	ok(count["comun"] > count["clasico"] and count["clasico"] > count["coleccion"] * 0.8 and count["coleccion"] > count["alta"], "los mejores son más raros")
+	var saved: Variant = JSON.parse_string(JSON.stringify(c.world))
+	ok(saved["bought"].size() == bought, "lo comprado se guarda")
+	# Restaurar y vender: da ganancia, pero comprar y vender sin tocar nada no
+	var bad := 0
+	var good := 0
+	for i in 200:
+		var f := Finds.make("granja", "x:%d" % i)
+		if f.is_empty(): continue
+		var k := Career.fresh()
+		k.money = 100000
+		k.car_id = k.add_found(f)
+		var paid: int = f["price"] + 120
+		if k.sell_price(k.car_id) > paid: bad += 1
+		var rc := k.restore_cost()
+		k.restore_body()
+		if k.sell_price(k.car_id) > paid + rc: good += 1
+	print("reventa directa con ganancia %d, restaurado con ganancia %d de 200" % [bad, good])
+	ok(good > bad * 2, "conviene restaurar")
+	for car in ["huemul"]:
+		var k := Career.fresh()
+		k.money = 999999
+		k.car_id = k.add_car(car, true)
+		k.machine("bore")
+		k.machine("crank")
+		k.machine("head")
+		var n := 0
+		while k.build().next_step()["kind"] != "done" and n < 900:
+			var e := k.do_step(STOCK)
+			if e != "":
+				ok(false, "V12: " + e)
+				break
+			n += 1
+		var s := EngineModel.summary(k.build())
+		print("V12: %.0f cv a %d, %.1f L" % [s["hp"], s["hp_rpm"], s["liters"]])
+		near(s["hp"], 200, 340, "potencia del V12 de serie")
+
+func drive(sim: RoadSim, secs: float) -> void:
+	for i in int(secs * 60): sim.advance(1.0 / 60)
+
+func test_driving() -> void:
+	print("== manejo ==")
+	var m := WorldMap.get_map()
+	var spec := VehicleSim.spec_for("churrinche", {"gearbox": "gb_4", "diff": "df_373", "tires": "ti_street", "suspension": "su_std"}, VehicleSim.synth_curve(140, 4600), 0.24, 1.6, 5200)
+	var mk := func(p: Vector2, yaw: float) -> RoadSim:
+		var s := RoadSim.new(spec)
+		s.map = m
+		s.pos = p
+		s.yaw = yaw
+		s.gear = 1
+		return s
+	var pts: PackedVector2Array = m.roads.filter(func(r): return r["kind"] == "ruta")[0]["pts"]
+	var dir := pts[60] - pts[58]
+	var a: RoadSim = mk.call(pts[58], atan2(dir.x, dir.y))
+	drive(a, 2.0)
+	ok(absf(a.v) < 0.8, "sin acelerar no sale andando: %.2f m/s" % a.v)
+	# Sigue la ruta solo durante 60 s
+	a.throttle = 0.8
+	var idx := 58
+	var off := 0.0
+	var top := 0.0
+	for i in 60 * 60:
+		while idx < pts.size() - 3 and a.pos.distance_to(pts[idx]) < 14.0 + a.v * 0.5: idx += 1
+		var to := pts[idx] - a.pos
+		a.steer = clampf(angle_difference(a.yaw, atan2(to.x, to.y)) * 4.0, -1, 1)
+		a.throttle = 0.8 if a.v < 28.0 else 0.0
+		a.advance(1.0 / 60)
+		off = maxf(off, m.road_distance(a.pos))
+		top = maxf(top, a.v)
+		if idx >= pts.size() - 12: break
+	print("ruta: %.0f m recorridos, máxima %.0f km/h, desvío %.1f m, marcha %d" % [a.x, top * 3.6, off, a.gear])
+	ok(a.x > 1100.0 and off < 4.5, "se puede seguir la ruta")
+	ok(a.gear >= 3, "la caja automática sube cambios")
+	a.brake = 1.0
+	a.throttle = 0.0
+	var x0 := a.x
+	var v0 := a.v
+	drive(a, 8.0)
+	ok(a.v == 0.0, "frena y queda quieto")
+	near((a.x - x0) / (v0 * v0 / (2 * 9.81 * 0.9)), 0.8, 1.8, "distancia de frenado")
+	a.brake = 0.0
+	a.gear = 0
+	a.shift(-1)
+	a.throttle = 0.5
+	drive(a, 3.0)
+	ok(a.v < -1.0, "marcha atrás: %.1f m/s" % a.v)
+	# Viraje a fondo a 80 km/h: desliza, pero no se vuelve loco
+	var b: RoadSim = mk.call(pts[58], atan2(dir.x, dir.y))
+	b.v = 22.0
+	b.wheel_w = 22.0 / spec["r"]
+	b.gear = 3
+	b.engine_w = b.wheel_w * b.ratio()
+	b.steer = 1.0
+	var lat := 0.0
+	for i in 120:
+		var v_old := b.forward() * b.v + b.left() * b.vy
+		b.advance(1.0 / 60)
+		lat = maxf(lat, ((b.forward() * b.v + b.left() * b.vy) - v_old).length() * 60.0)
+	ok(is_finite(b.v) and absf(b.yaw_rate) < 3.0, "estable en curva: %.2f rad/s" % b.yaw_rate)
+	print("curva a fondo: aceleración máxima %.1f m/s2, agarre %.2f" % [lat, spec["mu"]])
+	ok(lat > 5.0 and lat < spec["mu"] * 9.81 * 1.15, "la aceleración no supera el agarre")
+	# Contra una pared no la atraviesa
+	var w: Dictionary = m.solids.filter(func(s): return s["kind"] == "edificio")[0]
+	var c: RoadSim = mk.call(w["c"] + Vector2(0, -60), 0.0)
+	c.v = 30.0
+	c.throttle = 1.0
+	var struck := 0.0
+	for i in 360:
+		c.advance(1.0 / 60)
+		struck = maxf(struck, c.bump)
+	ok(struck > 1.0, "choca: %.1f m/s" % struck)
+	ok(not m.push_out(c.pos, 0.6, [])["hit"], "no queda adentro del edificio")
+	var t := Time.get_ticks_usec()
+	drive(a, 5.0)
+	print("cuesta %.2f ms por cuadro" % ((Time.get_ticks_usec() - t) / 300.0 / 1000.0))

@@ -11,7 +11,7 @@ signal tree_go(t0: float)
 signal race_over(verdict: Dictionary)
 signal roam_state(id: int, p: PackedFloat32Array)
 
-const PROTO := 2
+const PROTO := 3
 const PORT := 47710
 const MAX_PLAYERS := 8
 const NAME_LEN := 18
@@ -200,7 +200,8 @@ static func clean_profile(p: Variant) -> Dictionary:
 		"tires": ti if ti is String and Catalog.part(ti).get("type", "") == "tires" else "ti_street",
 		"color": co if co is String and Color.html_is_valid(co) else "#999999",
 		"hp": clean_num(p.get("hp"), 0, 2000), "money": int(clean_num(p.get("money"), 0, 1e9)),
-		"ok": p.get("ok") is bool and p["ok"], "where": p["where"] if p.get("where") in ["taller", "carrera", "mapa"] else "taller"}
+		"ok": p.get("ok") is bool and p["ok"], "where": p["where"] if p.get("where") in ["taller", "carrera", "mapa"] else "taller",
+		"ride": p["ride"] if p.get("ride") is String and Catalog.cars().has(p["ride"]) else ""}
 
 static func clean_report(r: Variant) -> Dictionary:
 	if not r is Dictionary: return {}
@@ -419,7 +420,7 @@ func send_roam(p: PackedFloat32Array) -> void:
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 2)
 func _roam(p: Variant) -> void:
-	if p is PackedFloat32Array: roam_state.emit(multiplayer.get_remote_sender_id(), p)
+	if p is PackedFloat32Array and Roam.valid(p): roam_state.emit(multiplayer.get_remote_sender_id(), p)
 
 func send_report(r: Dictionary) -> void:
 	if is_host(): _handle_report(1, r)

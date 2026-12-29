@@ -110,6 +110,10 @@ func _build_ui() -> void:
 	h.add_child(gap)
 	money = UI.label("", 28, UI.YELLOW, "Bold")
 	h.add_child(money)
+	h.add_child(UI.button("Salir a la ruta", func():
+		if busy: return
+		career.save()
+		main.show_world(), true))
 	h.add_child(UI.button("Guardar y salir", func():
 		if busy: return
 		career.save()
@@ -225,7 +229,7 @@ func _show_car() -> void:
 	if car_view: car_view.queue_free()
 	car_view = CarView.new()
 	add_child(car_view)
-	car_view.setup(career.model(), career.car()["parts"], career.color())
+	car_view.setup(career.model(), career.car()["parts"], career.color(), career.car()["body"])
 	car_view.mount_engine(b())
 	car_view.open_hood(tab == "Auto", false)
 
@@ -622,10 +626,39 @@ func _panel_car() -> void:
 			bt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			bt.disabled = not own and career.money < p["price"]
 			side.add_child(bt)
+	var state: float = career.car()["body"]
+	_head("Chapa y pintura")
+	UI.row(side, "Estado", "%d %%" % int(round(state * 100)), UI.GREEN if state > 0.9 else UI.YELLOW if state > 0.5 else UI.RED)
+	if state < 0.995:
+		var rb := UI.button("Restaurar la carrocería  %s" % UI.money(career.restore_cost()), func():
+			if career.restore_body():
+				main.sound.fx("ratchet")
+				_show_car()
+				refresh())
+		rb.disabled = career.money < career.restore_cost()
+		side.add_child(rb)
+	else:
+		var hf := HFlowContainer.new()
+		for col in Finds.COLORS:
+			var cb := UI.button("  ", func():
+				career.money -= 120
+				career.car()["color"] = col
+				_show_car()
+				refresh())
+			cb.add_theme_stylebox_override("normal", UI.sb(Color(col), UI.LINE, 9))
+			cb.add_theme_stylebox_override("hover", UI.sb(Color(col).lightened(0.2), UI.INK, 9))
+			cb.disabled = career.money < 120
+			hf.add_child(cb)
+		side.add_child(UI.label("Pintar de otro color cuesta %s" % UI.money(120), 18, UI.DIM))
+		side.add_child(hf)
+	if career.cars.size() > 1:
+		side.add_child(UI.confirm("Vender este auto  %s" % UI.money(career.sell_price(career.car_id)), "¿Seguro? Tocá otra vez para venderlo", func():
+			career.sell_car(career.car_id)
+			_use_car(career.car_id)))
 	_head("Otros autos")
 	for id in career.cars:
 		if id != career.car_id: side.add_child(UI.button("Trabajar en el " + career.car_name(id), func(): _use_car(id)))
-	for id in Catalog.cars():
+	for id in Catalog.cars().keys().filter(func(k): return Catalog.car(k).get("shop", false)):
 		var o := Catalog.car(id)
 		if not career.cars.values().any(func(k): return k["model"] == id):
 			var bt := UI.button("Comprar %s  %s" % [o["name"], UI.money(int(o["price"]))], func():

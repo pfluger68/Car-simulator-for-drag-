@@ -9,6 +9,7 @@ var money := 1900
 var car_id := "tero" # auto en uso: clave de "cars", no el modelo
 var cars := {}        # clave -> {"model", "parts": {tipo: id}, "engine": EngineBuild, "color", "body"}
 var player_name := "Piloto"
+var world := {"day": 0.3, "known": ["taller", "pista"], "bought": [], "haggled": []}
 var inventory: Array = []
 var beaten := 0
 var best_et := 0.0
@@ -87,6 +88,80 @@ func take_off(slot_id: String) -> String:
 		b.refresh_health()
 	return r["error"]
 
+## --- Autos encontrados, restauración y venta ---
+
+## Motor ya montado, con un desgaste parejo de 0 (nuevo) a 1 (fundido).
+static func used_engine(engine_id: String, wear: float, tuned: bool, rng: RandomNumberGenerator) -> EngineBuild:
+	var block := EngineBuild.new_item("block_std", engine_id, 0.0, 0.01 + 0.12 * wear)
+	var b := EngineBuild.new(engine_id, block)
+	for s in b.slots():
+		var type := b.set_type(s["id"])
+		if not b.items.has(type):
+			var opts: Array = Catalog.parts()[type]
+			var p: Dictionary = opts[0]
+			if tuned and opts.size() > 1 and rng.randf() < 0.6 and type != "head_gasket": p = opts[1]
+			if type == "valvetrain" and p["max_lift"] < b.item_part("cam")["lift"]: p = opts[1]
+			var it := EngineBuild.new_item(p["id"], engine_id)
+			it["wear"] = 0.06 * wear if type == "crank" else wear if type in ["rings", "main_bearings", "rod_bearings", "valvetrain", "head_gasket", "pistons"] else 0.0
+			if type == "head": it["warp"] = 0.11 * wear
+			b.items[type] = it
+		var bolts := []
+		bolts.resize(s["bolts"])
+		bolts.fill(s["spec"])
+		b.installed[s["id"]] = {"bolts": bolts, "faults": 0, "stretched": 0, "settled": true}
+	for a in ["ring_gap", "lash", "advance", "jet", "plug_gap"]: b.adjust[a] = b.suggested(a)
+	b.refresh_health()
+	return b
+
+func add_found(f: Dictionary) -> String:
+	var key := new_key(f["model"])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(f["seed"])
+	var eng: String = Catalog.car(f["model"])["engine"]
+	var b := used_engine(eng, f["wear"], f["tuned"], rng)
+	if f["engine"] == "desarmado":
+		## Las piezas vienen sueltas en cajones y faltan algunas.
+		for type in b.items.keys():
+			if type == "block": continue
+			var p := Catalog.part(b.items[type]["id"])
+			if not p.get("single_use", false) and not type in ["rings", "main_bearings", "rod_bearings", "oil_filter", "spark_plugs"] and rng.randf() < 0.85: inventory.append(b.items[type])
+		b = EngineBuild.new(eng, b.items["block"])
+	cars[key] = {"model": f["model"], "color": f["color"], "body": f["body"], "engine": b,
+		"parts": {"gearbox": "gb_4c" if f["tuned"] else "gb_4", "diff": "df_373", "tires": "ti_street", "suspension": "su_std"}}
+	return key
+
+static func value_of(model_id: String, body: float, wear: float, engine_ok: bool, tuned := false) -> int:
+	var c := Catalog.car(model_id)
+	var v: float = c["price"] * (0.28 + 0.72 * clampf(body, 0, 1))
+	var eng: float = 1500.0 * Catalog.engine(c["engine"])["price_mult"]
+	v += eng * (0.45 * (1.0 - 0.7 * wear) if engine_ok else 0.1) * (1.5 if tuned else 1.0)
+	return int(v)
+
+func car_value(id: String) -> int:
+	var c: Dictionary = cars[id]
+	var b: EngineBuild = c["engine"]
+	var worst := 0.0
+	for h in b.health.values(): worst = maxf(worst, 1.0 - h)
+	return value_of(c["model"], c["body"], worst, b.can_start())
+
+func sell_price(id: String) -> int: return int(car_value(id) * 0.8)
+
+func sell_car(id: String) -> bool:
+	if cars.size() < 2 or not cars.has(id): return false
+	money += sell_price(id)
+	cars.erase(id)
+	if car_id == id: car_id = cars.keys()[0]
+	return true
+
+func restore_cost(id := car_id) -> int:
+	return int(Catalog.car(model(id))["price"] * 0.42 * (1.0 - cars[id]["body"])) + 40
+
+func restore_body() -> bool:
+	if car()["body"] >= 0.995 or money < restore_cost(): return false
+	money -= restore_cost()
+	car()["body"] = 1.0
+	return true
+
 ## Rectificadora. Devuelve "" o el motivo del rechazo.
 func machine(job: String) -> String:
 	var b := build()
@@ -137,7 +212,7 @@ static func rival_spec(r: Dictionary) -> Dictionary:
 	return s
 
 func save() -> void:
-	var out := {"version": 1, "money": money, "car_id": car_id, "inventory": inventory, "beaten": beaten, "best_et": best_et, "assist": assist, "player_name": player_name, "cars": {}}
+	var out := {"version": 1, "money": money, "car_id": car_id, "inventory": inventory, "beaten": beaten, "best_et": best_et, "assist": assist, "player_name": player_name, "world": world, "cars": {}}
 	for id in cars:
 		out["cars"][id] = cars[id].duplicate()
 		out["cars"][id]["engine"] = cars[id]["engine"].to_dict()
@@ -157,6 +232,7 @@ static func load_saved() -> Career:
 	c.beaten = int(d["beaten"])
 	c.best_et = d["best_et"]
 	c.assist = d["assist"]
+	c.world.merge(d.get("world", {}), true)
 	c.player_name = d.get("player_name", "Piloto")
 	for id in d["cars"]:
 		var k: Dictionary = d["cars"][id]

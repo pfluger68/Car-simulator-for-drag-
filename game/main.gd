@@ -45,6 +45,11 @@ func show_net_race(info: Dictionary) -> void:
 	r.online = info
 	_swap(r)
 
+func show_world() -> void:
+	var w := WorldScreen.new()
+	w.main = self
+	_swap(w)
+
 func show_race(rival := -1) -> void:
 	var r := RaceScreen.new()
 	r.main = self

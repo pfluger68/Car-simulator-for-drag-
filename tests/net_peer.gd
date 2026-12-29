@@ -37,6 +37,8 @@ func run() -> void:
 		net._where.rpc_id(1, 42)
 		net._where.rpc_id(1, c.profile())
 		net._state.rpc(PackedFloat32Array([NAN, 1]))
+		net._roam.rpc(PackedFloat32Array([0, 1, INF, 0, 0, 0, 0, 0, 0, 0]))
+		net._roam.rpc("basura")
 		net._verdict.rpc({"winner": net.me()})
 	if role == "host": net.challenge(ids["Beto<b>"], 200)
 	if role == "b":
@@ -78,6 +80,17 @@ func run() -> void:
 	await create_timer(0.5).timeout
 	main.show_garage("En línea")
 	await create_timer(1.0).timeout
+	# Los tres salen al mapa y se ven
+	main.show_world()
+	var w: WorldScreen = main.screen
+	key(KEY_W, true)
+	ok(await wait(func(): return w.others.size() == 2 and w.others.values().all(func(o): return o["view"] != null and o["view"].position.length() > 100.0), 12), "se ven los tres en el mapa")
+	await create_timer(3.0).timeout
+	key(KEY_W, false)
+	ok(w.others.values().all(func(o): return absf(o["view"].position.y - w.map.height(o["pos"])) < 1.0), "apoyados en el suelo")
+	await create_timer(1.5).timeout
+	main.show_garage("En línea")
+	await create_timer(1.5).timeout
 	# Segunda vuelta: Beto se desconecta en plena carrera
 	if role == "host": net.challenge(ids["Beto<b>"], 1000)
 	if role == "b":

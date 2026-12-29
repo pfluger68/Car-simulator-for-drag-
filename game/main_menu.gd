@@ -39,15 +39,12 @@ func _ready() -> void:
 		opts.add_child(UI.button("Continuar (%s)" % UI.money(saved.money), func():
 			main.career = saved
 			main.show_garage(), true))
-	var fresh: Button
-	fresh = UI.button("Partida nueva", func():
-		if saved and fresh.text == "Partida nueva":
-			fresh.text = "Se borra la partida guardada. ¿Empezar?"
-			return
+	var start := func():
 		main.career = Career.fresh()
 		main.career.save()
-		main.show_garage(), saved == null)
-	opts.add_child(fresh)
+		main.show_garage()
+	if saved: opts.add_child(UI.confirm("Partida nueva", "Se borra la partida guardada. ¿Empezar?", start))
+	else: opts.add_child(UI.button("Partida nueva", start, true))
 	opts.add_child(UI.button("Salir", func(): get_tree().quit()))
 
 func _process(dt: float) -> void:

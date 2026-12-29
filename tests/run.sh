@@ -5,10 +5,10 @@ G=${GODOT:-godot}
 T=$(mktemp -d); S=0; P=""
 "$G" --headless --path . --import >"$T/import" 2>&1
 grep -A2 -E "SCRIPT ERROR|Parse Error" "$T/import" && S=1
-for p in armado tero nandu carancho rivales roturas; do
+for p in armado tero nandu carancho rivales roturas mapa manejo; do
   "$G" --headless --path . -s tests/run_tests.gd -- $p >"$T/$p" 2>&1 & P="$P $!:$p"
 done
-for p in taller varios pista; do
+for p in taller varios pista mundo; do
   timeout 100 "$G" --headless --fixed-fps 60 --path . -s tests/play.gd -- "$T" $p >"$T/$p" 2>&1 & P="$P $!:$p"
 done
 for q in $P; do wait "${q%%:*}" || S=1; grep -v -e '^Godot' -e '^$' "$T/${q#*:}"; grep -q "SCRIPT ERROR" "$T/${q#*:}" && S=1; done

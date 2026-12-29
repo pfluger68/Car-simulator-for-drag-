@@ -74,6 +74,16 @@ static func button(text: String, cb: Callable, primary := false) -> Button:
 		b.add_theme_font_override("font", font("Bold"))
 	return b
 
+## Botón que pide un segundo clic antes de hacer algo que no se deshace.
+static func confirm(text: String, ask: String, cb: Callable) -> Button:
+	var b := button(text, func(): pass)
+	b.pressed.connect(func():
+		if b.has_meta("sure"): cb.call()
+		else:
+			b.set_meta("sure", true)
+			b.text = ask)
+	return b
+
 static func panel(parent: Control, preset: int, rect: Rect2) -> VBoxContainer:
 	## rect: posición relativa al ancla y tamaño (0 = estirar)
 	var p := PanelContainer.new()

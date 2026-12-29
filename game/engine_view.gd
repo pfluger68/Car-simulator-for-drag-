@@ -2,7 +2,7 @@ class_name EngineView
 extends Node3D
 ## Dibuja un EngineBuild en 3D. Eje del cigüeñal = Z, frente del motor = +Z.
 
-const THROWS := {4: [0, 180, 180, 0], 6: [0, 120, 240, 240, 120, 0], 8: [0, 90, 270, 180]}
+const THROWS := {4: [0, 180, 180, 0], 6: [0, 120, 240, 240, 120, 0], 8: [0, 90, 270, 180], 12: [0, 120, 240, 240, 120, 0]}
 
 var build: EngineBuild
 var nodes := {}       # slot -> Node3D

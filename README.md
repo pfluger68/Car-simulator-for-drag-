@@ -1,6 +1,6 @@
 # Taller y Picada
 
-Simulador de armado de motores y picadas de 400 m para PC, hecho en Godot 4.8.
+Simulador para PC de armado de motores, picadas de 400 m y búsqueda de autos en un mapa abierto, hecho en Godot 4.8.
 Los autos, motores, marcas y sonidos son originales: todo se genera por código.
 
 ## Jugar
@@ -35,6 +35,33 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 | Iniciar la largada | Enter | Start |
 | Cámara | C | |
 
+| Mapa abierto | Teclado | Joystick |
+|---|---|---|
+| Acelerar / frenar y marcha atrás | W / S | Gatillos |
+| Volante | A y D | Stick izquierdo |
+| Freno de mano | Espacio | B |
+| Ver un auto, entrar a un lugar | F | A |
+| Mapa / pausa | M / Esc | Back / Start |
+| Caja manual o automática | T, con E y Q | |
+| Mirar alrededor | Arrastrar con clic derecho | |
+
+### Mapa abierto
+
+**Salir a la ruta** está arriba a la derecha en el taller. Si tu auto no arranca, salís en una camioneta prestada.
+Hay tres pueblos, rutas, caminos de ripio y 67 lugares: granjas, casas abandonadas, desarmaderos, corralones de grúas, estancias y una concesionaria de clásicos.
+Los autos cambian cada tres días de juego. Los de colección y alta gama aparecen sobre todo en las estancias, que están lejos del asfalto.
+Se puede regatear una vez por auto. La grúa lo lleva a tu taller, donde se restaura, se pinta, se modifica o se vende.
+
+### En línea
+
+1. Uno entra a la pestaña **En línea** y toca **Crear sala**.
+2. Le pasa el código a sus amigos (hasta 8 jugadores en total).
+3. En la sala se desafían a picadas, con o sin apuesta, y se ven en el mapa abierto.
+
+Quien crea la sala hace de servidor. El juego intenta abrir solo el puerto UDP 47710 del router (UPnP) y lo cierra al salir.
+Si el router no lo permite, hay que abrirlo a mano. Todos necesitan la misma versión del juego.
+La búsqueda de autos es de cada uno: si uno compra un auto, los demás lo siguen viendo en venta.
+
 ## Qué se simula
 
 - **Armado**: orden de montaje, torque por tornillo y en etapas, luces de bancada, biela, pistón y aros, sobremedidas y submedidas.
@@ -52,12 +79,14 @@ Son modelos simplificados, con valores verosímiles. No sirven como manual para 
 |---|---|
 | `data/` | Motores, piezas, autos y rivales en JSON |
 | `sim/` | Reglas y física, sin gráficos |
-| `game/` | Taller, pista, interfaz, modelos 3D y sonido |
-| `tests/` | `GODOT=/ruta/a/godot tests/run.sh` corre todo en paralelo |
+| `net/` | Salas en línea |
+| `game/` | Taller, pista, mapa abierto, interfaz, modelos 3D y sonido |
+| `tests/` | `GODOT=/ruta/a/godot tests/run.sh` corre todo en paralelo; `tests/net.sh` conecta tres copias del juego |
 
 ## Próximas etapas
 
-1. Picadas en línea por salas de 2 a 8 jugadores.
-2. Mapa abierto grande para buscar autos abandonados y repuestos.
+1. Tránsito y gente en los pueblos, noche con luces.
+2. Repuestos sueltos en los desarmaderos y encargos.
+3. Más autos y motores.
 
 Tipografía: Barlow Condensed, licencia SIL OFL (`assets/fonts/OFL.txt`).

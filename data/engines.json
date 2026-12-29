@@ -16,5 +16,11 @@
     "bore": 101.0, "stroke": 84.5, "chamber_cc": 72.0, "deck_cc": 4.5,
     "price_mult": 2.1, "paint": "#9a5426", "redline_ref": 5200,
     "torque": {"main": 108, "rod": 62, "head": 95}, "inertia": 0.27
+  },
+  "andino_v12": {
+    "name": "Andino 5.0 V12", "banks": [-45, 45], "per_bank": 6,
+    "bore": 84.0, "stroke": 75.0, "chamber_cc": 43.0, "deck_cc": 2.5,
+    "price_mult": 3.8, "paint": "#4a4d50", "redline_ref": 6400,
+    "torque": {"main": 85, "rod": 48, "head": 80}, "inertia": 0.25
   }
 }

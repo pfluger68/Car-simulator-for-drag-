@@ -21,7 +21,10 @@ var smoke: Array[GPUParticles3D] = []
 var brake_mat: StandardMaterial3D
 var hull: Node3D
 
-func setup(id: String, p_parts: Dictionary, color := Color(0, 0, 0, 0)) -> void:
+var cond := 1.0 # estado de la chapa
+
+func setup(id: String, p_parts: Dictionary, color := Color(0, 0, 0, 0), p_cond := 1.0) -> void:
+	cond = p_cond
 	car_id = id
 	parts = p_parts
 	c = Catalog.car(id)
@@ -44,6 +47,59 @@ static func paint(col: Color) -> StandardMaterial3D:
 	m.clearcoat = 0.8
 	m.clearcoat_roughness = 0.14
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+## Pintura gastada: se apaga, y el óxido sale en manchas que empiezan abajo.
+const WORN := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 col : source_color; uniform float bad; uniform float seed;
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+varying vec3 p;
+void vertex() { p = VERTEX; }
+void fragment() {
+	vec2 q = vec2(p.z + p.x * 0.6, p.y + p.x * 0.35) + seed;
+	float a = texture(noise, q * 0.32).r;
+	float b = texture(noise, q.yx * 1.7).r;
+	float r = a * 0.58 + b * 0.42;
+	float low = 1.0 - smoothstep(0.22, 0.95, p.y);
+	float t = 0.87 - bad * 0.24 - low * bad * 0.24;
+	float rust = smoothstep(t, t + 0.045, r);
+	float edge = smoothstep(t - 0.07, t, r) * (1.0 - rust);
+	vec3 old = mix(col, vec3(dot(col, vec3(0.35)) + 0.12), bad * 0.45) * (0.82 + 0.3 * b);
+	old = mix(old, vec3(0.24, 0.17, 0.10), low * bad * 0.55 * (0.4 + b)); // barro y polvo
+	old *= 1.0 - edge * 0.35;
+	vec3 ox = mix(vec3(0.075, 0.03, 0.014), vec3(0.23, 0.085, 0.03), b);
+	ALBEDO = mix(old, ox, rust);
+	ROUGHNESS = mix(mix(0.35, 0.85, bad), 0.97, rust);
+	METALLIC = 0.0;
+	CLEARCOAT = 0.7 * max(0.0, 1.0 - bad * 2.2) * (1.0 - rust);
+	CLEARCOAT_ROUGHNESS = 0.2;
+}
+"""
+static var _worn: Shader
+static var _worn_noise: NoiseTexture2D
+
+static func worn_paint(col: Color, state: float) -> Material:
+	if state > 0.93: return paint(col)
+	if _worn == null:
+		_worn = Shader.new()
+		_worn.code = WORN
+		var n := FastNoiseLite.new()
+		n.frequency = 0.014
+		n.fractal_octaves = 5
+		_worn_noise = NoiseTexture2D.new()
+		_worn_noise.width = 512
+		_worn_noise.height = 512
+		_worn_noise.seamless = true
+		_worn_noise.generate_mipmaps = true
+		_worn_noise.noise = n
+	var m := ShaderMaterial.new()
+	m.shader = _worn
+	m.set_shader_parameter("col", col)
+	m.set_shader_parameter("bad", 1.0 - state)
+	m.set_shader_parameter("seed", fmod(state * 137.0, 10.0))
+	m.set_shader_parameter("noise", _worn_noise)
 	return m
 
 static func _curve(pts: Array, u: float) -> float:
@@ -111,7 +167,7 @@ func _surface(smooth := true) -> SurfaceTool:
 	return st
 
 func _build(col: Color) -> void:
-	var pm := paint(col)
+	var pm := worn_paint(col, cond)
 	var dark := Geo.mat("black")
 	var chrome := Geo.mat("chrome")
 	var rubber := Geo.mat("rubber")
@@ -132,7 +188,7 @@ func _build(col: Color) -> void:
 			var u1: float = us[i + 1]
 			if u1 - u0 < 0.0004: continue
 			for k in ACROSS - 1:
-				if k >= 11 and u0 > body["hood"] + 0.004 and u1 < body["deck"] - 0.004: continue # hueco del habitáculo
+				if k >= 11 and u0 > body["hood"] + 0.004 and u1 < (0.978 if c.get("style", "") == "pickup" else body["deck"] - 0.004): continue # hueco del habitáculo
 				var st := hood if k >= 11 and u0 >= hood_u0 - 0.0005 and u1 <= hood_u1 + 0.0005 else shell
 				_quad(st, skin(u0, k, side), skin(u1, k, side), skin(u1, k + 1, side), skin(u0, k + 1, side), side)
 	_finish(shell, pm, hull)
@@ -246,6 +302,14 @@ func _underbody(dark: Material) -> void:
 			var m: StandardMaterial3D = dark.duplicate()
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			_finish(st, m, hull)
+	if c.get("style", "") == "pickup": # caja de carga
+		var z0: float = L / 2 - body["deck"] * L
+		var z1 := -L / 2 + 0.06
+		var inner := (W - 0.09) * 2.0
+		hull.add_child(Geo.inst(Geo.bx(inner, 0.03, z0 - z1), dark, Geo.at(0, 0.62, (z0 + z1) / 2)))
+		for s in [-1.0, 1.0]: hull.add_child(Geo.inst(Geo.bx(0.02, 0.3, z0 - z1), dark, Geo.at(s * inner * 0.49, 0.76, (z0 + z1) / 2)))
+		hull.add_child(Geo.inst(Geo.bx(inner, 0.3, 0.03), dark, Geo.at(0, 0.76, z1)))
+		hull.add_child(Geo.inst(Geo.bx(inner, 0.5, 0.03), dark, Geo.at(0, 0.74, z0)))
 	# Interior
 	var seat := Geo.mat("rubber", Color("2a2522"))
 	var sz := L / 2 - lerpf(body["roof_a"], body["roof_b"], 0.35) * L
@@ -276,7 +340,7 @@ func _details(pm: Material, dark: Material, chrome: Material, rubber: Material) 
 	lens.emission_enabled = true
 	lens.emission = Color("ffe9bd")
 	lens.emission_energy_multiplier = 0.25
-	var twin := car_id != "tero"
+	var twin: bool = c["twin"]
 	for s in [-1.0, 1.0]:
 		for k in (2 if twin else 1):
 			var x: float = s * (hl * 0.74 - k * 0.165)
@@ -293,9 +357,9 @@ func _details(pm: Material, dark: Material, chrome: Material, rubber: Material) 
 	brake_mat.emission_energy_multiplier = 0.25
 	var ty: float = body["tail"] - 0.15
 	for s in [-1.0, 1.0]:
-		if car_id == "carancho":
+		if c["tail"] == "triple":
 			for k in 3: hull.add_child(Geo.inst(Geo.rbox(0.09, 0.1, 0.03, 0.012, 0.006), brake_mat, Geo.at(s * (hl * 0.80 - k * 0.11), ty, -L / 2 - 0.0)))
-		elif car_id == "tero":
+		elif c["tail"] == "round":
 			for k in 2: hull.add_child(Geo.inst(Geo.cyl(0.055, 0.03), brake_mat, Geo.at(s * (hl * 0.76 - k * 0.13), ty, -L / 2, Vector3(90, 0, 0))))
 		else: hull.add_child(Geo.inst(Geo.rbox(0.13, 0.19, 0.03, 0.02, 0.006), brake_mat, Geo.at(s * hl * 0.80, ty - 0.02, -L / 2)))
 	hull.add_child(Geo.inst(Geo.rbox(0.38, 0.11, 0.012, 0.01, 0.003), Geo.mat("ceramic"), Geo.at(0, ty - 0.02, -L / 2 - 0.006)))
@@ -303,7 +367,7 @@ func _details(pm: Material, dark: Material, chrome: Material, rubber: Material) 
 	var du0: float = body["hood"] + 0.025
 	var du1 := lerpf(body["roof_a"], body["roof_b"], 0.62)
 	for s in [-1.0, 1.0]:
-		for u in ([du0, du1] if car_id != "nandu" else [du0, du1, body["roof_b"] + 0.045]):
+		for u in ([du0, du1] if c.get("doors", 2) != 4 else [du0, du1, body["roof_b"] + 0.045]):
 			var pts := []
 			for k in 8: pts.append(skin(u, k, s) + Vector3(s * 0.0005, 0, 0))
 			hull.add_child(Geo.inst(Geo.tube(pts, 0.0032, 6, 2), dark))
@@ -319,7 +383,7 @@ func _details(pm: Material, dark: Material, chrome: Material, rubber: Material) 
 	# Escape
 	hull.add_child(Geo.inst(Geo.tube([Vector3(-W * 0.55, 0.23, -L / 2 + 0.5), Vector3(-W * 0.55, 0.235, -L / 2 - 0.05)], 0.028), chrome))
 	# Franjas del Carancho
-	if car_id == "carancho":
+	if c.get("stripes", false):
 		var sm := paint(Color("e9e4d6"))
 		for s in [-1.0, 1.0]:
 			var st := _surface()

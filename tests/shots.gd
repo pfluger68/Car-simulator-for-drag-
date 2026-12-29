@@ -1,6 +1,6 @@
 extends "res://tests/play.gd"
 ## Una foto por escena, adelantando la simulación a mano (sirve sin placa de video).
-## godot --path . -s tests/shots.gd -- carpeta taller|banco|auto|quemada|carrera|planilla
+## godot --path . -s tests/shots.gd -- carpeta taller|banco|auto|quemada|carrera|planilla|mundo_<lugar>
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
 	out = a[0]
@@ -34,6 +34,8 @@ func run() -> void:
 				g.dyno = {"curve": EngineModel.curve(c.build()), "max": 7500.0}
 				g.refresh()
 			for i in 40: g._process(0.1)
+		var id when id.begins_with("mundo_"):
+			await _world_shot(c, id.trim_prefix("mundo_"))
 		_:
 			main.show_race(5 if v8 else 0)
 			var r: RaceScreen = main.screen
@@ -63,3 +65,46 @@ func run() -> void:
 	for i in 4: await process_frame
 	root.get_texture().get_image().save_png("%s/%s.png" % [out, a[1]])
 	quit()
+
+func _world_shot(c: Career, what: String) -> void:
+	var m := WorldMap.get_map()
+	var pts: PackedVector2Array = m.roads.filter(func(r): return r["kind"] == "ruta")[1]["pts"]
+	var at := pts[90]
+	var yaw := atan2(pts[92].x - pts[90].x, pts[92].y - pts[90].y)
+	var town: Dictionary = WorldMap.TOWNS[1]
+	if what == "pueblo":
+		at = town["pos"] + Vector2(0, WorldMap.BLOCK * 0.5)
+		yaw = PI / 2
+		c.world["day"] = 0.12
+	elif not m.poi(what).is_empty():
+		var q := m.poi(what)
+		var spots := m.car_spots(q)
+		at = WorldMap.to_world(q, Vector2(4, q["r"] * 0.35))
+		yaw = q["rot"] + PI
+		if not spots.is_empty(): yaw = atan2(spots[0][0].x - at.x, spots[0][0].y - at.y)
+	c.world.merge({"x": at.x, "z": at.y, "yaw": yaw}, true)
+	c.world["known"] = m.pois.map(func(q): return q["id"])
+	main.show_world()
+	var w: WorldScreen = main.screen
+	w.set_physics_process(false)
+	w.set_process(false)
+	if what == "mapa": w._toggle_map()
+	for i in 200:
+		w.world.update(w.car.pos, 1.0)
+		OS.delay_msec(5)
+	w._scan()
+	while not w.to_build.is_empty(): w._mount_find(w.to_build.pop_front())
+	for i in 30: w._process(0.05)
+	if what in ["desarmadero_1", "estancia_0", "clasicos"]: # cámara al ras y ficha del primer auto
+		w.target = w.finds[what][0]
+		w.car.pos = w.target["f"]["pos"] + Vector2(sin(w.target["f"]["rot"]), cos(w.target["f"]["rot"])) * 5.6
+		w.car.yaw = w.target["f"]["rot"] + PI * 0.8
+		w.orbit = Vector2(-0.9, -0.1)
+		w.orbit_idle = -99.0
+		for i in 60: w._process(0.05)
+		w._scan()
+		w.open_find(w.target)
+		w.orbit = Vector2.ZERO
+		for i in 60: w._process(0.05)
+	w.toast_t = 0.0
+	w._process(0.01)

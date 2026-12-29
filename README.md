@@ -10,7 +10,7 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 
 ### Orden recomendado para el primer motor
 
-1. **Rectificadora**: rectificá los cilindros y el cigüeñal, que vienen gastados.
+1. **Rectificadora**: rectificá los cilindros y el cigüeñal, que vienen gastados, y cepillá la tapa.
 2. **Motor**: seguí la guía amarilla. Clic en la pieza marcada para colocarla y clic en cada tornillo para apretarlo. La medida que conviene comprar aparece resaltada.
 3. **Puesta a punto**: luz de válvulas, avance, chicleres y bujías.
 4. **Banco**: medí par y potencia.
@@ -41,6 +41,8 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 - **Motor**: llenado según leva y caudales, compresión, avance, mezcla, detonación, fricción, flotación de válvulas y presión de aceite.
 - **Roturas**: un armado o ajuste malo gasta o rompe aros, cojinetes, válvulas, junta o bielas.
 - **Auto**: embrague, caja, patinamiento y temperatura de cubiertas, transferencia de peso y aerodinámica.
+
+El orden de armado y los límites de planitud se contrastaron con *Ajuste de Motores* (INACAP).
 
 Son modelos simplificados, con valores verosímiles. No sirven como manual para un motor real.
 

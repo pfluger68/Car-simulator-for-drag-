@@ -65,6 +65,7 @@ static func sealing(b: EngineBuild) -> float:
 	s -= maxf(0.0, b.piston_clearance() - 0.09) * 0.9
 	s -= (1.0 - b.health["rings"]) * 0.3 + (1.0 - b.health["valves"]) * 0.25 + (1.0 - b.health["gasket"]) * 0.4
 	s -= (1.0 - b.type_quality("head")) * 0.45
+	s -= maxf(0.0, b.head_warp() - EngineBuild.MAX_WARP) * 0.9
 	if b.adjust["lash"] < 0.2: s -= (0.2 - b.adjust["lash"]) * 1.2
 	return clampf(s, 0.0, 1.0)
 
@@ -148,6 +149,7 @@ static func damage_rates(b: EngineBuild, rpm: float, load: float, accel_g := 0.0
 	if b.main_clearance() < 0.022 or b.rod_clearance() < 0.022: d["bearings"] += 0.05
 	var seal: float = _p(b, "head_gasket", "seal", 1.0) * b.type_quality("head")
 	d["gasket"] += maxf(0.0, tq / spec_tq * (1.0 + k * 0.4) - seal * 1.42) * 0.09 + (1.0 - b.type_quality("head")) * 0.05 * load
+	d["gasket"] += maxf(0.0, b.head_warp() - EngineBuild.MAX_WARP) * 0.06 * load
 	var strength := minf(_p(b, "pistons", "strength", 1.0), _p(b, "crank", "strength", 1.0) * 1.15)
 	d["rods"] += pow(over, 2) * 6.0 + maxf(0.0, tq / spec_tq / strength - 1.45) * 0.08
 	d["rods"] += (1.0 - b.type_quality("rod_caps")) * 0.16 * (0.2 + load) * rpm / 5000.0

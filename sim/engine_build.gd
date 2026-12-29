@@ -250,6 +250,11 @@ func _journal(type: String, base: float) -> float:
 	if not items.has(type) or not items.has("crank"): return -1.0
 	return base + items["crank"]["wear"] + items["crank"]["size"] - items[type]["size"] + items[type]["wear"] * 0.08
 
+const MAX_WARP := 0.05 # alabeo máximo del plano de la tapa
+
+func head_warp() -> float:
+	return float(items["head"].get("warp", 0.0)) if items.has("head") else 0.0
+
 func displacement() -> float: ## litros
 	var b := bore() / 1000.0
 	return PI / 4.0 * b * b * def()["stroke"] / 1000.0 * cylinders() * 1000.0
@@ -320,6 +325,8 @@ func diagnose() -> Array:
 		var q := type_quality(t[0])
 		if q < 0.9:
 			out.append({"sev": 1, "text": "Apriete deficiente en %s (%d %%)." % [t[1], int(q * 100)]})
+	if head_warp() > MAX_WARP:
+		out.append({"sev": 1, "text": "Tapa de cilindros alabeada (%.2f mm, máximo 0,05): la junta va a terminar soplando." % head_warp()})
 	var k := EngineModel.knock(self)
 	if k > 0.0:
 		out.append({"sev": 1, "text": "Pistonea: bajá el avance, usá mejor nafta o menos compresión."})

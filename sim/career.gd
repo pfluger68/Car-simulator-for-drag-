@@ -33,6 +33,7 @@ func add_car(id: String, disassembled: bool) -> void:
 		for p in ["crank_cast", "caps_std", "cam_208", "ts_std", "tc_std", "op_std", "pan_std", "head_std", "vt_std", "vc_std", "in_std", "carb_1", "ex_std", "di_points", "wp_std", "da_std", "fw_std", "cl_std"]:
 			var it := EngineBuild.new_item(p, eng)
 			if p == "crank_cast": it["wear"] = 0.06
+			if p == "head_std": it["warp"] = rng.randf_range(0.08, 0.14)
 			inventory.append(it)
 
 func available(type: String, engine_id: String) -> Array:
@@ -94,6 +95,7 @@ func machine(job: String) -> String:
 			if h.is_empty(): return "La tapa de cilindros tiene que estar fuera del motor."
 			if h["skim"] >= 1.5: return "La tapa ya no admite más cepillado."
 			h["skim"] += 0.5
+			h["warp"] = 0.0
 	money -= cost
 	return ""
 

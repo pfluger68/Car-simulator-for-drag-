@@ -27,6 +27,7 @@ func assembled(car: String, race: bool) -> Career:
 		c.inventory = c.inventory.filter(func(i): return not RACE.has(i["type"]))
 	ok(c.machine("bore") == "", "rectificar cilindros")
 	if not race: ok(c.machine("crank") == "", "rectificar cigüeñal")
+	if not race: ok(c.machine("head") == "", "cepillar tapa")
 	var n := 0
 	while c.build().next_step()["kind"] != "done" and n < 900:
 		var e := c.do_step(RACE if race else STOCK)
@@ -81,6 +82,11 @@ func test_assembly() -> void:
 	near(eb.clamp_quality("head_0"), 0.99, 1.0, "apriete de tapa perfecto")
 	var loose := EngineBuild.from_dict(JSON.parse_string(JSON.stringify(eb.to_dict())))
 	near(EngineModel.summary(loose)["hp"], EngineModel.summary(eb)["hp"] - 0.01, EngineModel.summary(eb)["hp"] + 0.01, "guardar y cargar")
+	loose.items["head"]["warp"] = 0.12
+	ok(EngineModel.summary(loose)["hp"] < EngineModel.summary(eb)["hp"] - 1.0, "tapa alabeada pierde potencia")
+	ok(loose.diagnose().any(func(d): return "alabeada" in d["text"]), "el diagnóstico avisa del alabeo")
+	loose.items["head"].erase("warp")
+	ok(loose.head_warp() == 0.0, "las partidas viejas siguen abriendo")
 	loose.installed["head_0"]["bolts"].fill(20.0)
 	ok(EngineModel.summary(loose)["hp"] < EngineModel.summary(eb)["hp"] * 0.85, "tapa floja pierde potencia")
 	loose = EngineBuild.from_dict(JSON.parse_string(JSON.stringify(eb.to_dict())))

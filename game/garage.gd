@@ -149,6 +149,7 @@ func _build_ui() -> void:
 	hover = UI.label("", 19, UI.INK)
 	hover.add_theme_stylebox_override("normal", UI.sb(UI.BG, UI.LINE, 5))
 	hover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hover.visible = false
 	ui.add_child(hover)
 
 func _build_tools() -> void:
@@ -329,7 +330,9 @@ func _panel_engine() -> void:
 		if type == "rings" and not b().has_slot("piston_0"):
 			_slider("ring_gap")
 			UI.row(side, "Medida recomendada", "%s a %s mm" % [UI.num(b().ring_gap_spec()[0]), UI.num(b().ring_gap_spec()[1])])
+		_tip(s["type"])
 	else:
+		_tip(s["type"])
 		var miss := b().missing_needs(id)
 		if not miss.is_empty():
 			side.add_child(UI.label("Antes hay que poner:", 20, UI.DIM))
@@ -346,6 +349,23 @@ func _item_name(it: Dictionary) -> String:
 	if it["used"]: n += " (usada, no sirve)"
 	elif it["wear"] > 0.3 and it["type"] not in ["crank", "block"]: n += " (gastado %d %%)" % int(it["wear"] * 100)
 	return n
+
+## Por qué se hace cada cosa. Sigue el orden de armado habitual de taller.
+const TIPS := {
+	"main_bearings": "Limpios y secos por detrás, sin tapar los orificios de aceite.",
+	"crank": "Se apoya sobre una película de aceite y tiene que girar libre con la mano.",
+	"main_caps": "Se aprietan de a poco. Después de cada tapa, el cigüeñal tiene que seguir girando.",
+	"rings": "Las puntas van desfasadas 120° para que no se escape la compresión por una misma línea.",
+	"pistons": "Entran con una faja para aros y con aceite en el cilindro.",
+	"timing_set": "Las marcas de los dos engranajes van enfrentadas. Si no coinciden, las válvulas abren a destiempo.",
+	"head_gasket": "Se usa una sola vez: cuando se aplasta ya no vuelve a sellar.",
+	"head": "Antes de ponerla, controlá la planitud con regla y láminas: 0,05 mm como máximo.",
+	"valvetrain": "Después de colocarlo hay que dar luz a las válvulas en Puesta a punto.",
+	"oil_pan": "Es lo último de abajo: revisá antes que todas las bielas tengan torque.",
+}
+
+func _tip(type: String) -> void:
+	if career.assist and TIPS.has(type): side.add_child(UI.label(TIPS[type], 19, UI.DIM, "Medium", true))
 
 func _describe(p: Dictionary) -> void:
 	for k in [["duration", "Duración a 0,050\"", "°", 0], ["lift", "Alzada de válvula", " mm", 1], ["max_lift", "Alzada máxima admitida", " mm", 1], ["flow", "Caudal", "×", 2], ["strength", "Resistencia", "×", 2], ["thickness", "Espesor", " mm", 1], ["max_rpm", "Régimen máximo", " rpm", 0], ["grip", "Capacidad", "×", 2], ["seal", "Sellado", "×", 2], ["load", "Carga admitida", "×", 1], ["ratio", "Relación final", "", 2], ["mu", "Agarre", "", 2], ["shift", "Tiempo de cambio", " s", 2], ["transfer", "Transferencia de peso", "×", 2]]:
@@ -390,6 +410,11 @@ func _measures() -> void:
 	var cr: Dictionary = b().items.get("crank", career.find_loose("crank"))
 	if not cr.is_empty():
 		UI.row(side, "Desgaste del cigüeñal", UI.num(cr["wear"]) + " mm", UI.RED if cr["wear"] > 0.04 else UI.GREEN)
+	var hd: Dictionary = b().items.get("head", career.find_loose("head"))
+	if not hd.is_empty():
+		var warp: float = hd.get("warp", 0.0)
+		UI.row(side, "Alabeo de la tapa", UI.num(warp) + " mm", UI.RED if warp > EngineBuild.MAX_WARP else UI.GREEN)
+		if warp > EngineBuild.MAX_WARP and not b().items.has("head"): side.add_child(UI.label("La tapa necesita cepillado en la rectificadora.", 19, UI.YELLOW, "Medium", true))
 	for m in [["Luz de bancada", b().main_clearance(), 0.025, 0.07], ["Luz de biela", b().rod_clearance(), 0.025, 0.07], ["Luz de pistón", b().piston_clearance(), 0.03, 0.10], ["Luz de aros", b().ring_gap(), b().ring_gap_spec()[0] - 0.02, b().ring_gap_spec()[1] + 0.1]]:
 		if m[1] > -0.9 and not (m[1] == -1.0): UI.row(side, m[0], UI.num(m[1], 3) + " mm", UI.GREEN if m[1] >= m[2] and m[1] <= m[3] else UI.RED)
 	if b().compression() > 0: UI.row(side, "Relación de compresión", UI.num(b().compression(), 1) + " : 1")

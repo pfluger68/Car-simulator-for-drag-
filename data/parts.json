@@ -1,0 +1,130 @@
+{
+  "block": [
+    {"id": "block_std", "name": "Block de fundición", "price": 420, "desc": "El corazón del motor. Antes de armar, medí los cilindros."}
+  ],
+  "main_bearings": [
+    {"id": "mb_std", "name": "Cojinetes de bancada trimetálicos", "price": 48, "load": 1.0, "sizes": [0, 0.25, 0.5]},
+    {"id": "mb_race", "name": "Cojinetes de bancada de competición", "price": 130, "load": 1.7, "sizes": [0, 0.25, 0.5]}
+  ],
+  "crank": [
+    {"id": "crank_cast", "name": "Cigüeñal de fundición nodular", "price": 260, "strength": 1.0},
+    {"id": "crank_forged", "name": "Cigüeñal forjado y nitrurado", "price": 880, "strength": 1.6}
+  ],
+  "main_caps": [
+    {"id": "caps_std", "name": "Tapas de bancada originales", "price": 60, "strength": 1.0},
+    {"id": "caps_steel", "name": "Tapas de bancada de acero", "price": 240, "strength": 1.5}
+  ],
+  "cam": [
+    {"id": "cam_208", "name": "Árbol de levas 208° original", "price": 120, "duration": 208, "lift": 10.2},
+    {"id": "cam_222", "name": "Árbol de levas 222° calle fuerte", "price": 210, "duration": 222, "lift": 11.4},
+    {"id": "cam_238", "name": "Árbol de levas 238° picada", "price": 320, "duration": 238, "lift": 12.8},
+    {"id": "cam_254", "name": "Árbol de levas 254° competición", "price": 460, "duration": 254, "lift": 14.4}
+  ],
+  "rod_bearings": [
+    {"id": "rb_std", "name": "Cojinetes de biela trimetálicos", "price": 42, "load": 1.0, "sizes": [0, 0.25, 0.5]},
+    {"id": "rb_race", "name": "Cojinetes de biela de competición", "price": 115, "load": 1.7, "sizes": [0, 0.25, 0.5]}
+  ],
+  "rings": [
+    {"id": "rings_std", "name": "Aros de fundición", "price": 45, "seal": 0.965, "sizes": [0, 0.5, 1.0]},
+    {"id": "rings_moly", "name": "Aros con molibdeno", "price": 105, "seal": 0.99, "sizes": [0, 0.5, 1.0]}
+  ],
+  "pistons": [
+    {"id": "pist_std", "name": "Pistones de fundición y bielas originales", "price": 180, "dome": -2.0, "strength": 1.0, "speed": 18.5, "mass": 1.0, "sizes": [0, 0.5, 1.0]},
+    {"id": "pist_dome", "name": "Pistones hipereutécticos y bielas reforzadas", "price": 420, "dome": 3.0, "strength": 1.35, "speed": 21.5, "mass": 0.95, "sizes": [0, 0.5, 1.0]},
+    {"id": "pist_forged", "name": "Pistones forjados y bielas de perfil H", "price": 980, "dome": 7.5, "strength": 2.0, "speed": 25.5, "mass": 0.86, "sizes": [0, 0.5, 1.0]}
+  ],
+  "timing_set": [
+    {"id": "ts_std", "name": "Distribución a cadena simple", "price": 55, "scatter": 1.5},
+    {"id": "ts_double", "name": "Distribución a cadena doble", "price": 140, "scatter": 0.3}
+  ],
+  "timing_cover": [
+    {"id": "tc_std", "name": "Tapa de distribución con retén", "price": 38}
+  ],
+  "oil_pump": [
+    {"id": "op_std", "name": "Bomba de aceite original", "price": 60, "flow": 1.0, "drag": 0.0},
+    {"id": "op_high", "name": "Bomba de aceite de alto caudal", "price": 135, "flow": 1.3, "drag": 0.03}
+  ],
+  "oil_pan": [
+    {"id": "pan_std", "name": "Cárter original con junta", "price": 50, "surge": 1.0},
+    {"id": "pan_deep", "name": "Cárter profundo con rompeolas", "price": 190, "surge": 0.3}
+  ],
+  "oil_filter": [
+    {"id": "oil_mineral", "name": "Filtro y aceite mineral 20W-50", "price": 28, "friction": 1.0, "film": 1.0},
+    {"id": "oil_synth", "name": "Filtro y aceite sintético 10W-40", "price": 62, "friction": 0.94, "film": 1.12}
+  ],
+  "head_gasket": [
+    {"id": "hg_std", "name": "Junta de tapa común 1,5 mm", "price": 26, "thickness": 1.5, "seal": 1.0, "single_use": true},
+    {"id": "hg_thin", "name": "Junta de tapa fina 1,0 mm", "price": 48, "thickness": 1.0, "seal": 1.05, "single_use": true},
+    {"id": "hg_mls", "name": "Junta de tapa multilámina 1,0 mm", "price": 125, "thickness": 1.0, "seal": 1.7, "single_use": true}
+  ],
+  "head": [
+    {"id": "head_std", "name": "Tapa de cilindros de fundición", "price": 290, "flow": 1.0, "alu": false},
+    {"id": "head_ported", "name": "Tapa de fundición trabajada", "price": 640, "flow": 1.27, "alu": false},
+    {"id": "head_alu", "name": "Tapa de aluminio de alto flujo", "price": 1450, "flow": 1.6, "alu": true}
+  ],
+  "valvetrain": [
+    {"id": "vt_std", "name": "Botadores, varillas y balancines originales", "price": 95, "float_rpm": 1.03, "max_lift": 11.8},
+    {"id": "vt_sport", "name": "Tren de válvulas con resortes dobles", "price": 280, "float_rpm": 1.28, "max_lift": 13.2},
+    {"id": "vt_race", "name": "Tren de válvulas a rodillos", "price": 690, "float_rpm": 1.56, "max_lift": 15.5}
+  ],
+  "valve_cover": [
+    {"id": "vc_std", "name": "Tapa de válvulas estampada", "price": 25, "color": "#1d1f22"},
+    {"id": "vc_chrome", "name": "Tapa de válvulas cromada", "price": 70, "color": "#d9dde0"}
+  ],
+  "intake": [
+    {"id": "in_std", "name": "Múltiple de admisión original", "price": 80, "flow": 1.0},
+    {"id": "in_single", "name": "Múltiple de admisión de plano simple", "price": 310, "flow": 1.5}
+  ],
+  "carb": [
+    {"id": "carb_1", "name": "Carburador de una boca", "price": 90, "flow": 1.0},
+    {"id": "carb_2", "name": "Carburador de dos bocas", "price": 210, "flow": 1.35},
+    {"id": "carb_4", "name": "Carburador de cuatro bocas", "price": 480, "flow": 1.8}
+  ],
+  "header": [
+    {"id": "ex_std", "name": "Múltiple de escape de fundición", "price": 70, "flow": 1.0},
+    {"id": "ex_tubular", "name": "Escape tubular de caños iguales", "price": 330, "flow": 1.55}
+  ],
+  "spark_plugs": [
+    {"id": "sp_std", "name": "Bujías de grado térmico medio", "price": 14, "heat": 1.0},
+    {"id": "sp_cold", "name": "Bujías frías de competición", "price": 40, "heat": 1.12}
+  ],
+  "distributor": [
+    {"id": "di_points", "name": "Distribuidor a platinos", "price": 75, "max_rpm": 5800},
+    {"id": "di_elec", "name": "Encendido electrónico", "price": 220, "max_rpm": 8600}
+  ],
+  "water_pump": [
+    {"id": "wp_std", "name": "Bomba de agua", "price": 45, "drag": 0.02}
+  ],
+  "damper": [
+    {"id": "da_std", "name": "Polea con antivibrador", "price": 55}
+  ],
+  "flywheel": [
+    {"id": "fw_std", "name": "Volante motor de fundición", "price": 85, "inertia": 1.0},
+    {"id": "fw_light", "name": "Volante motor de acero aliviado", "price": 260, "inertia": 0.62}
+  ],
+  "clutch": [
+    {"id": "cl_std", "name": "Embrague original", "price": 90, "grip": 1.35},
+    {"id": "cl_sport", "name": "Embrague cerámico", "price": 280, "grip": 2.1},
+    {"id": "cl_race", "name": "Embrague bidisco", "price": 720, "grip": 3.4}
+  ],
+  "gearbox": [
+    {"id": "gb_4", "name": "Caja de 4 marchas", "price": 260, "ratios": [3.1, 1.95, 1.33, 1.0], "shift": 0.34},
+    {"id": "gb_4c", "name": "Caja de 4 marchas de relación cerrada", "price": 740, "ratios": [2.5, 1.75, 1.28, 1.0], "shift": 0.22},
+    {"id": "gb_5", "name": "Caja de 5 marchas a crabots", "price": 1650, "ratios": [2.75, 1.95, 1.5, 1.2, 1.0], "shift": 0.1}
+  ],
+  "diff": [
+    {"id": "df_323", "name": "Diferencial 3,23", "price": 150, "ratio": 3.23},
+    {"id": "df_373", "name": "Diferencial 3,73", "price": 190, "ratio": 3.73},
+    {"id": "df_411", "name": "Diferencial 4,11", "price": 230, "ratio": 4.11},
+    {"id": "df_456", "name": "Diferencial 4,56", "price": 270, "ratio": 4.56}
+  ],
+  "tires": [
+    {"id": "ti_street", "name": "Cubiertas de calle", "price": 140, "mu": 0.92, "heat": 0.05, "width": 0.185},
+    {"id": "ti_semi", "name": "Cubiertas semislick", "price": 420, "mu": 1.18, "heat": 0.14, "width": 0.225},
+    {"id": "ti_slick", "name": "Slicks de picada", "price": 980, "mu": 1.62, "heat": 0.3, "width": 0.275}
+  ],
+  "suspension": [
+    {"id": "su_std", "name": "Suspensión original", "price": 120, "transfer": 0.85},
+    {"id": "su_drag", "name": "Suspensión de picada", "price": 640, "transfer": 1.12}
+  ]
+}

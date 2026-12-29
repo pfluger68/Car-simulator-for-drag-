@@ -1,0 +1,10 @@
+[
+  {"name": "Beto del Taller", "car": "tero", "hp": 78, "rpm": 5000, "tire": 0.85, "skill": 0.35, "prize": 250},
+  {"name": "La Turca", "car": "tero", "hp": 98, "rpm": 5400, "tire": 0.95, "skill": 0.55, "prize": 420},
+  {"name": "Chelo Ruta 9", "car": "nandu", "hp": 135, "rpm": 4700, "tire": 1.0, "skill": 0.6, "prize": 650},
+  {"name": "Mirta Bulones", "car": "tero", "hp": 150, "rpm": 6600, "tire": 1.15, "skill": 0.75, "prize": 950},
+  {"name": "El Ruso Pampero", "car": "nandu", "hp": 235, "rpm": 5600, "tire": 1.25, "skill": 0.75, "prize": 1500},
+  {"name": "Toti Doble Cadena", "car": "carancho", "hp": 310, "rpm": 5400, "tire": 1.3, "skill": 0.8, "prize": 2200},
+  {"name": "Susana Slick", "car": "carancho", "hp": 420, "rpm": 6200, "tire": 1.55, "skill": 0.88, "prize": 3400},
+  {"name": "El Carancho Mayor", "car": "carancho", "hp": 530, "rpm": 6900, "tire": 1.7, "skill": 0.95, "prize": 6000}
+]

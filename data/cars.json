@@ -1,0 +1,8 @@
+{
+  "tero": {"name": "Tero Cupé", "price": 1200, "mass": 890, "front": 0.55, "wheelbase": 2.36, "cg": 0.52, "cda": 0.72, "wheel_r": 0.29, "engine": "chingolo_l4", "color": "#c9b458",
+    "body": {"length": 4.0, "width": 1.6, "height": 1.32, "front_axle": 0.78, "hood": 0.33, "roof_a": 0.47, "roof_b": 0.70, "deck": 0.90, "belt": 0.80, "nose": 0.66, "tail": 0.74}},
+  "nandu": {"name": "Ñandú Sedán", "price": 2100, "mass": 1180, "front": 0.55, "wheelbase": 2.72, "cg": 0.55, "cda": 0.86, "wheel_r": 0.315, "engine": "pampero_l6", "color": "#3f6f86",
+    "body": {"length": 4.65, "width": 1.76, "height": 1.42, "front_axle": 0.86, "hood": 0.31, "roof_a": 0.43, "roof_b": 0.70, "deck": 0.80, "belt": 0.88, "nose": 0.74, "tail": 0.80}},
+  "carancho": {"name": "Carancho 5.4", "price": 4200, "mass": 1390, "front": 0.56, "wheelbase": 2.78, "cg": 0.52, "cda": 0.84, "wheel_r": 0.335, "engine": "quebracho_v8", "color": "#a3271f",
+    "body": {"length": 4.8, "width": 1.88, "height": 1.32, "front_axle": 0.92, "hood": 0.38, "roof_a": 0.51, "roof_b": 0.72, "deck": 0.90, "belt": 0.86, "nose": 0.72, "tail": 0.84}}
+}

@@ -1,0 +1,264 @@
+class_name RaceScreen
+extends Node3D
+## Una pasada de 400 m, sola o contra un rival.
+
+var main: Node
+var rival := -1
+var career: Career
+var car: VehicleSim
+var foe: VehicleSim
+var ai: DriverAI
+var race: DragRace
+var views: Array[CarView] = []
+var hud: RaceHud
+var ui: Control
+var help: Label
+var cam: Camera3D
+var cam_mode := 0
+var bulbs: Array
+var foe_sound: Sound
+var over := false
+var end_t := 0.0
+var _lit := -1
+var _rng := RandomNumberGenerator.new()
+var _shake := 0.0
+var _over_dt := 0.0
+
+func _ready() -> void:
+	career = main.career
+	_rng.randomize()
+	bulbs = Track.build(self)["bulbs"]
+	car = VehicleSim.new(career.vehicle_spec())
+	var cars := [car]
+	_add_view(career.car_id, career.car()["parts"], Color(0, 0, 0, 0))
+	if rival >= 0:
+		var r: Dictionary = Catalog.rivals()[rival]
+		foe = VehicleSim.new(Career.rival_spec(r))
+		foe.tire_temp = 0.55
+		ai = DriverAI.new(foe, r["skill"], r["rpm"] * 1.04, _rng)
+		cars.append(foe)
+		_add_view(r["car"], {"tires": "ti_slick" if r["tire"] > 1.4 else "ti_semi" if r["tire"] > 1.1 else "ti_street"}, Color.from_hsv(fmod(rival * 0.37 + 0.08, 1.0), 0.55, 0.5))
+		foe_sound = Sound.new()
+		add_child(foe_sound)
+		foe_sound.volume = 0.35
+		foe_sound.start_engine(EngineBuild.new(Catalog.car(r["car"])["engine"]).cylinders())
+	race = DragRace.new(cars)
+	main.sound.start_engine(career.build().cylinders())
+	cam = Camera3D.new()
+	cam.far = 1600
+	add_child(cam)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	ui = Control.new()
+	ui.theme = UI.theme()
+	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(ui)
+	hud = RaceHud.new()
+	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.car = car
+	hud.race = race
+	var s := EngineModel.summary(career.build())
+	hud.shift_rpm = minf(s["safe_rpm"], s["hp_rpm"] * 1.06)
+	ui.add_child(hud)
+	help = UI.label("", 22, UI.INK, "Medium")
+	help.position = Vector2(24, 20)
+	help.add_theme_stylebox_override("normal", UI.sb(UI.BG, UI.LINE, 10))
+	ui.add_child(help)
+	car.shift(1)
+	_update_cam(1.0)
+
+func _add_view(id: String, parts: Dictionary, col: Color) -> void:
+	var v := CarView.new()
+	add_child(v)
+	v.setup(id, parts, col)
+	views.append(v)
+
+func _start() -> void:
+	if race.phase == DragRace.STAGING:
+		race.start_tree(_rng)
+		_settle()
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton and e.pressed:
+		match e.button_index:
+			JOY_BUTTON_A: car.shift(1)
+			JOY_BUTTON_X: if car.gear > 1 or car.v < 1.0: car.shift(-1)
+			JOY_BUTTON_START: _start()
+	if not (e is InputEventKey and e.pressed and not e.echo): return
+	match e.physical_keycode:
+		KEY_E, KEY_SHIFT: car.shift(1)
+		KEY_Q, KEY_CTRL: if car.gear > 1 or car.v < 1.0: car.shift(-1)
+		KEY_C: cam_mode = (cam_mode + 1) % 3
+		KEY_ENTER, KEY_KP_ENTER: _start()
+		KEY_ESCAPE: _leave()
+
+func _leave() -> void:
+	if not over and race.phase != DragRace.STAGING: _store()
+	main.show_garage("Picadas")
+
+func _hold() -> void:
+	car.x = 0.0
+	car.v = 0.0
+	car.y = 0.0
+	car.yaw = 0.0
+
+func _settle() -> void:
+	_hold()
+	car.wheel_w = 0.0
+	car.accel = 0.0
+	car.transfer = 0.0
+
+func _axis(a: JoyAxis) -> float:
+	var v := Input.get_joy_axis(0, a)
+	return v if v > 0.05 else 0.0
+
+func _controls() -> void:
+	var k := func(a: int, c: int) -> float: return 1.0 if Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(c) else 0.0
+	var gas := maxf(k.call(KEY_W, KEY_UP), _axis(JOY_AXIS_TRIGGER_RIGHT))
+	# Con la guía encendida, el teclado dosifica el acelerador cuando patina
+	if career.assist and race.phase == DragRace.RUN and car.slip > 0.22: gas = minf(gas, clampf(1.0 - (car.slip - 0.22) * 2.0, 0.3, 1.0))
+	car.throttle = move_toward(car.throttle, gas, 0.09)
+	car.brake = maxf(k.call(KEY_S, KEY_DOWN), _axis(JOY_AXIS_TRIGGER_LEFT))
+	var stick := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
+	car.steer = move_toward(car.steer, clampf(k.call(KEY_A, KEY_LEFT) - k.call(KEY_D, KEY_RIGHT) - (stick if absf(stick) > 0.12 else 0.0), -1, 1), 0.06)
+	car.clutch = 1.0 if Input.is_physical_key_pressed(KEY_SPACE) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER) else move_toward(car.clutch, 0.0, 0.03)
+	# Con el embrague pisado, el freno de largada sostiene el auto en la línea
+	if race.phase == DragRace.TREE and car.clutch > 0.9: car.brake = 1.0
+	car.line_lock = (Input.is_physical_key_pressed(KEY_B) or Input.is_joy_button_pressed(0, JOY_BUTTON_B)) and race.phase == DragRace.STAGING
+
+func _physics_process(dt: float) -> void:
+	if not over: _controls()
+	else:
+		car.throttle = 0.0
+		car.brake = 0.55
+		car.steer = clampf(-car.yaw * 5.0 - car.y * 0.4, -1, 1)
+		if foe:
+			foe.throttle = 0.0
+			foe.brake = 0.55
+	car.advance(dt)
+	if race.phase == DragRace.STAGING: _hold()
+	if foe:
+		if not over and not race.lanes[1]["done"]: ai.update(dt, race.since_green())
+		elif not over:
+			foe.throttle = 0.0
+			foe.brake = 0.4
+		foe.advance(dt)
+		if race.phase < DragRace.TREE: foe.x = 0.0
+	race.update(dt)
+	_wear(dt)
+	# Si el rival ya llegó, se espera un poco al jugador
+	if foe and race.lanes[1]["done"] and not race.lanes[0]["done"]: _over_dt += dt
+	if not over and (race.phase == DragRace.FINISHED or race.lanes[0]["done"] and (foe == null or race.lanes[1]["done"]) or _over_dt > 12.0 or (car.broken and car.v < 0.5) or (race.lanes[0]["out"])):
+		_finish()
+
+func _wear(dt: float) -> void:
+	if car.broken or over: return
+	var b := career.build()
+	EngineModel.apply_damage(b, EngineModel.damage_rates(b, car.rpm(), car.throttle if not car.cut else 0.2, car.accel / 9.81), dt)
+	if b.health.values().any(func(v): return v <= 0.0):
+		car.broken = true
+		main.sound.fx("break")
+
+func _process(dt: float) -> void:
+	views[0].apply(car, Track.LANE, dt)
+	if foe: views[1].apply(foe, -Track.LANE, dt)
+	main.sound.update(car.rpm() if not car.stalled or car.engine_w > 5 else 0.0, car.throttle * (0.25 if car.cut else 1.0), dt, clampf(car.slip * 1.4, 0, 1) if car.wheel_w > 6.0 else 0.0)
+	if foe:
+		var d := cam.position.distance_to(views[1].position)
+		foe_sound.volume = clampf(6.0 / (6.0 + d), 0.05, 0.6)
+		foe_sound.update(foe.rpm(), foe.throttle, dt, clampf(foe.slip, 0, 0.6))
+	_lights()
+	_update_cam(dt)
+	match race.phase:
+		DragRace.STAGING:
+			help.text = "Calentá las cubiertas: mantené B y W\nCuando estés listo: Enter\n\nW acelera     S frena     A y D volante\nEspacio embrague     E sube cambio     Q baja\nC cámara     Esc volver al taller"
+			if car.stalled: help.text = "Se paró el motor. Tocá W para arrancar."
+		DragRace.TREE: help.text = "Mantené Espacio, subí las vueltas con W\ny soltá Espacio con la luz verde"
+		_: help.text = "Motor roto" if car.broken else "Se paró el motor. Tocá W para arrancar." if car.stalled else ""
+	if car.stalled and not car.broken and car.throttle > 0.3 and car.engine_w < 34.0:
+		car.stalled = false
+		car.engine_w = 105.0
+	help.visible = help.text != "" and not over
+
+func _lights() -> void:
+	var g := race.since_green() >= 0.0 and race.phase >= DragRace.TREE
+	var st := race.ambers() + (10 if g else 0) + (100 if race.lanes[0]["foul"] else 0)
+	if st == _lit: return
+	if race.ambers() > 0: main.sound.fx("beep")
+	elif g and _lit < 10: main.sound.fx("go")
+	_lit = st
+	for i in 3: bulbs[i].emission_energy_multiplier = 5.0 if race.ambers() > i else 0.0
+	bulbs[3].emission_energy_multiplier = 5.0 if g and not race.lanes[0]["foul"] else 0.0
+	bulbs[4].emission_energy_multiplier = 5.0 if race.lanes[0]["foul"] else 0.0
+
+func _update_cam(dt: float) -> void:
+	var p := views[0].position
+	var g := clampf(car.accel / 9.81, -1, 1.5)
+	_shake = lerpf(_shake, clampf(car.v / 60.0, 0, 1) * 0.012 + (0.01 if car.slip > 0.4 else 0.0), 0.1)
+	var j := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), 0) * _shake
+	var goal: Vector3
+	var look: Vector3
+	match cam_mode:
+		0:
+			goal = p + Vector3(-0.9, 1.75, -5.6 - g * 0.7)
+			look = p + Vector3(-0.35, 0.95, 6)
+		1:
+			goal = p + Basis(Vector3.UP, car.yaw) * Vector3(0, 1.12, 0.55)
+			look = goal + Basis(Vector3.UP, car.yaw) * Vector3(0, -0.03 + g * 0.02, 10)
+		2:
+			goal = p + Vector3(5.2, 0.8, 4.2)
+			look = p + Vector3(-1.2, 0.6, 0)
+	cam.position = goal if cam_mode == 1 else Vector3(lerpf(cam.position.x, goal.x, 1.0 - exp(-dt * 8.0)), lerpf(cam.position.y, goal.y, 1.0 - exp(-dt * 8.0)), goal.z)
+	cam.look_at(look)
+	cam.position += j
+	cam.fov = lerpf(cam.fov, 52.0 + clampf(car.v / 60.0, 0, 1) * 20.0, 1.0 - exp(-dt * 4.0))
+
+func _store() -> void:
+	career.save()
+
+func _finish() -> void:
+	over = true
+	var me: Dictionary = race.lanes[0]
+	var win: bool = race.winner() == 0 and me["done"] and not me["foul"] and not me["out"]
+	var gain := 0
+	if rival < 0: gain = 60 if me["done"] else 0
+	elif win:
+		var pr: int = Catalog.rivals()[rival]["prize"]
+		gain = pr if rival >= career.beaten else int(pr * 0.35)
+		career.beaten = maxi(career.beaten, rival + 1)
+	career.money += gain
+	if me["done"] and not me["foul"] and (career.best_et == 0.0 or me["times"][-1] < career.best_et): career.best_et = me["times"][-1]
+	_store()
+	_slip(me, win, gain)
+
+func _slip(me: Dictionary, win: bool, gain: int) -> void:
+	var v := UI.panel(ui, Control.PRESET_CENTER_LEFT, Rect2(60, -260, 520, 10))
+	var title := "Pasada terminada"
+	if me["foul"]: title = "Largaste antes de tiempo"
+	elif me["out"]: title = "Te fuiste de tu carril"
+	elif car.broken: title = "Rompiste el motor"
+	elif rival >= 0: title = "Ganaste" if win else "Perdiste"
+	elif not me["done"]: title = "No llegaste a la meta"
+	v.add_child(UI.label(title, 44, UI.GREEN if win else UI.INK, "Bold"))
+	var g := GridContainer.new()
+	g.columns = 3 if foe else 2
+	g.add_theme_constant_override("h_separation", 34)
+	v.add_child(g)
+	var cols := [me] + ([race.lanes[1]] if foe else [])
+	g.add_child(UI.label("", 20))
+	g.add_child(UI.label("Vos", 22, UI.YELLOW, "SemiBold"))
+	if foe: g.add_child(UI.label(Catalog.rivals()[rival]["name"], 22, UI.DIM, "SemiBold"))
+	g.add_child(UI.label("Reacción", 22, UI.DIM))
+	for l in cols: g.add_child(UI.label(UI.num(l["reaction"], 3) + " s" if l["started"] else "sin salir", 24))
+	for i in DragRace.MARKS.size():
+		g.add_child(UI.label(DragRace.MARK_NAMES[i], 22, UI.DIM))
+		for l in cols: g.add_child(UI.label(UI.num(l["times"][i], 3 if i < 4 else 2) + " s" if l["times"].size() > i else "sin tiempo", 24 if i < 4 else 30, UI.INK, "Medium" if i < 4 else "Bold"))
+	g.add_child(UI.label("Velocidad", 22, UI.DIM))
+	for l in cols: g.add_child(UI.label("%d km/h" % int(l["speed"]) if l["done"] else "sin dato", 24))
+	if gain > 0: v.add_child(UI.label("Cobraste %s" % UI.money(gain), 26, UI.YELLOW, "SemiBold"))
+	for d in career.build().diagnose().slice(0, 3): v.add_child(UI.label("!  " + d["text"], 20, UI.RED if d["sev"] == 2 else UI.YELLOW, "Medium", true))
+	var h := HBoxContainer.new()
+	v.add_child(h)
+	if career.build().can_start(): h.add_child(UI.button("Correr de nuevo", func(): main.show_race(rival)))
+	h.add_child(UI.button("Volver al taller", func(): main.show_garage("Picadas"), true))

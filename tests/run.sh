@@ -1,0 +1,15 @@
+#!/bin/sh
+# Corre todas las pruebas en paralelo. Uso: GODOT=/ruta/a/godot tests/run.sh
+cd "$(dirname "$0")/.." || exit 1
+G=${GODOT:-godot}
+T=$(mktemp -d); S=0; P=""
+"$G" --headless --path . --import >"$T/import" 2>&1
+grep -A2 -E "SCRIPT ERROR|Parse Error" "$T/import" && S=1
+for p in armado tero nandu carancho rivales roturas; do
+  "$G" --headless --path . -s tests/run_tests.gd -- $p >"$T/$p" 2>&1 & P="$P $!:$p"
+done
+for p in taller varios pista; do
+  timeout 100 "$G" --headless --fixed-fps 60 --path . -s tests/play.gd -- "$T" $p >"$T/$p" 2>&1 & P="$P $!:$p"
+done
+for q in $P; do wait "${q%%:*}" || S=1; grep -v -e '^Godot' -e '^$' "$T/${q#*:}"; grep -q "SCRIPT ERROR" "$T/${q#*:}" && S=1; done
+rm -r "$T"; [ $S = 0 ] && echo "TODO BIEN" || echo "HAY FALLAS"; exit $S

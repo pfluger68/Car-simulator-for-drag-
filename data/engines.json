@@ -1,0 +1,20 @@
+{
+  "chingolo_l4": {
+    "name": "Chingolo 2.0 L4", "banks": [0], "per_bank": 4,
+    "bore": 86.0, "stroke": 86.5, "chamber_cc": 54.0, "deck_cc": 3.0,
+    "price_mult": 1.0, "paint": "#34474f", "redline_ref": 5600,
+    "torque": {"main": 95, "rod": 55, "head": 88}, "inertia": 0.16
+  },
+  "pampero_l6": {
+    "name": "Pampero 3.7 L6", "banks": [0], "per_bank": 6,
+    "bore": 94.0, "stroke": 89.0, "chamber_cc": 66.0, "deck_cc": 4.0,
+    "price_mult": 1.45, "paint": "#6e2a22", "redline_ref": 5000,
+    "torque": {"main": 100, "rod": 50, "head": 100}, "inertia": 0.24
+  },
+  "quebracho_v8": {
+    "name": "Quebracho 5.4 V8", "banks": [-45, 45], "per_bank": 4,
+    "bore": 101.0, "stroke": 84.5, "chamber_cc": 72.0, "deck_cc": 4.5,
+    "price_mult": 2.1, "paint": "#9a5426", "redline_ref": 5200,
+    "torque": {"main": 108, "rod": 62, "head": 95}, "inertia": 0.27
+  }
+}

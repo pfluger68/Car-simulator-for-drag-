@@ -112,7 +112,7 @@ func _init(m: WorldMap) -> void:
 			_add(c, 2.5, limit, n, rng, true)
 
 func _add(center: PackedVector2Array, offset: float, limit: Callable, count: int, rng: RandomNumberGenerator, town: bool) -> void:
-	var models := ["tero", "nandu", "benteveo", "churrinche", "tero", "nandu", "churrinche", "aguilucho"]
+	var models := ["tero", "nandu", "benteveo", "churrinche", "tero", "picaflor", "hornero", "calandria", "aguilucho"]
 	for dir in 2:
 		var c := center.duplicate()
 		if dir == 1: c.reverse()

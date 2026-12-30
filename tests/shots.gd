@@ -131,8 +131,9 @@ func _world_shot(c: Career, what: String) -> void:
 		var r: CarBake = null
 		for i in w.rides: if w.traffic.cars[i]["model"] == "colectivo" or r == null: r = w.rides[i]
 		print("vehículos ", w.rides.size(), " personas ", w.crowd.multimesh.visible_instance_count)
-		w.cam.position = r.position + r.basis * Vector3(6.5, 2.0, 9.5)
-		w.cam.look_at(r.position + Vector3(0, 1.2, 0))
+		w.beam.visible = false # así se ve sólo la luz del tránsito
+		w.cam.position = r.position + r.basis * Vector3(9.0, 5.5, 12.0)
+		w.cam.look_at(r.position + r.basis * Vector3(0, 0.8, 5.0))
 		w.toast.visible = false
 		return
 	w.toast_t = 0.0

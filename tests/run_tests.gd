@@ -262,7 +262,7 @@ func test_world() -> void:
 		if k.sell_price(k.car_id) > paid + rc: good += 1
 	print("reventa directa con ganancia %d, restaurado con ganancia %d de 200" % [bad, good])
 	ok(good > bad * 2, "conviene restaurar")
-	for car in ["huemul"]:
+	for car in ["huemul", "picaflor", "calandria", "bagual"]:
 		var k := Career.fresh()
 		k.money = 999999
 		k.car_id = k.add_car(car, true)
@@ -273,12 +273,14 @@ func test_world() -> void:
 		while k.build().next_step()["kind"] != "done" and n < 900:
 			var e := k.do_step(STOCK)
 			if e != "":
-				ok(false, "V12: " + e)
+				ok(false, car + ": " + e)
 				break
 			n += 1
 		var s := EngineModel.summary(k.build())
-		print("V12: %.0f cv a %d, %.1f L" % [s["hp"], s["hp_rpm"], s["liters"]])
-		near(s["hp"], 200, 340, "potencia del V12 de serie")
+		print("%s: %.0f cv a %d, %.1f L, compresión %.1f" % [car, s["hp"], s["hp_rpm"], s["liters"], s["cr"]])
+		var want: Array = {"huemul": [200, 340], "picaflor": [55, 80], "calandria": [105, 150], "bagual": [220, 300]}[car]
+		near(s["hp"], want[0], want[1], "potencia de serie de " + car)
+		ok(EngineModel.knock(k.build()) < 0.5, "de serie casi no detona")
 
 func drive(sim: RoadSim, secs: float) -> void:
 	for i in int(secs * 60): sim.advance(1.0 / 60)

@@ -115,7 +115,7 @@ static func glow(col: Color, base: Color) -> StandardMaterial3D:
 
 ## Arma de antemano todos los modelos, para que no haya tirones al manejar.
 static func warm() -> void:
-	for m in ["tero", "nandu", "benteveo", "churrinche", "aguilucho", "colectivo", "camion"]: _bake(m)
+	for m in ["tero", "nandu", "benteveo", "churrinche", "aguilucho", "picaflor", "hornero", "calandria", "colectivo", "camion"]: _bake(m)
 
 func setup(model: String, color: Color) -> void:
 	var d := _bake(model)

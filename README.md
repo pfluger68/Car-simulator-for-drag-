@@ -50,6 +50,8 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 
 ### Mapa abierto
 
+Hay 16 autos y 7 motores inventados, de un 1.4 de cuatro cilindros a un V12.
+
 **Salir a la ruta** está arriba a la derecha en el taller. Si tu auto no arranca, salís en una camioneta prestada.
 Hay tres pueblos, rutas, caminos de ripio y 67 lugares: granjas, casas abandonadas, desarmaderos, corralones de grúas, estancias y una concesionaria de clásicos.
 Los autos cambian cada tres días de juego. Los de colección y alta gama aparecen sobre todo en las estancias, que están lejos del asfalto.
@@ -91,7 +93,8 @@ Son modelos simplificados, con valores verosímiles. No sirven como manual para 
 
 ## Próximas etapas
 
-1. Más autos y motores.
-2. Interiores para recorrer y lluvia.
+1. Lluvia y piso mojado.
+2. Más mapa y más lugares.
+3. Más piezas de motor, como turbo e inyección.
 
 Tipografía: Barlow Condensed, licencia SIL OFL (`assets/fonts/OFL.txt`).

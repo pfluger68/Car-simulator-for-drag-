@@ -75,6 +75,7 @@ static func buy(f: Dictionary, career: Career) -> String:
 ## --- Repuestos sueltos ---
 
 const LOOSE := ["crank", "main_caps", "cam", "pistons", "timing_set", "oil_pump", "oil_pan", "head", "valvetrain", "valve_cover", "intake", "carb", "header", "distributor", "flywheel", "clutch", "water_pump", "damper", "gearbox", "diff", "tires", "suspension"]
+const COMMON := {"chingolo_l4": 0.24, "picaflor_l4": 0.16, "pampero_l6": 0.22, "quebracho_v8": 0.17, "yacare_v6": 0.12, "toro_v8": 0.06, "andino_v12": 0.03}
 const WHERE := {"pila": 0.55, "granero": 0.5, "tapera": 0.4}
 
 static func random_part(rng: RandomNumberGenerator) -> Dictionary:
@@ -85,7 +86,10 @@ static func random_part(rng: RandomNumberGenerator) -> Dictionary:
 	var engine := ""
 	if not type in Catalog.CAR_TYPES:
 		var r := rng.randf()
-		engine = "chingolo_l4" if r < 0.36 else "pampero_l6" if r < 0.68 else "quebracho_v8" if r < 0.95 else "andino_v12"
+		for e in COMMON:
+			engine = e
+			r -= COMMON[e]
+			if r <= 0.0: break
 	return EngineBuild.new_item(opts[mini(k, opts.size() - 1)]["id"], engine)
 
 static func search_id(solid: int, career: Career) -> String: return "r:%d:%d" % [int(float(career.world["day"]) / ROTATION), solid]

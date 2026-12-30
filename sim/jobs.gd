@@ -1,6 +1,7 @@
 class_name Jobs
 ## Encargos: fletes entre lugares, repuestos pedidos y autos a medida.
 
+const HP := {"chingolo_l4": 105, "picaflor_l4": 78, "pampero_l6": 175, "yacare_v6": 150, "quebracho_v8": 255, "toro_v8": 310}
 const PER_DAY := 5
 const LIMIT := 3
 const CLIENTS := ["Mirta", "el Chueco", "don Anselmo", "Graciela", "el Turco Amado", "Rosana", "los Pereyra", "Nito", "la Negra Sosa", "el profesor Vidal", "Celeste", "el Colorado"]
@@ -38,7 +39,7 @@ static func make(day: int, i: int) -> Dictionary:
 			var hp := 0
 			var value := Career.value_of(model, 0.95, 0.1, true) * 1.18
 			if rng.randf() < 0.5:
-				hp = int(round({"chingolo_l4": 105, "pampero_l6": 175, "quebracho_v8": 255}[Catalog.car(model)["engine"]] * rng.randf_range(1.0, 1.15) / 5.0)) * 5
+				hp = int(round(HP[Catalog.car(model)["engine"]] * rng.randf_range(1.0, 1.15) / 5.0)) * 5
 				value += 900.0
 			j.merge({"kind": "auto", "model": model, "hp": hp, "body": 0.9, "pay": int(value / 10.0) * 10, "until": day + 8})
 	return j

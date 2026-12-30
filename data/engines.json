@@ -22,5 +22,23 @@
     "bore": 84.0, "stroke": 75.0, "chamber_cc": 43.0, "deck_cc": 2.5,
     "price_mult": 3.8, "paint": "#4a4d50", "redline_ref": 6400,
     "torque": {"main": 85, "rod": 48, "head": 80}, "inertia": 0.25
+  },
+  "picaflor_l4": {
+    "name": "Picaflor 1.4 L4", "banks": [0], "per_bank": 4,
+    "bore": 76.0, "stroke": 77.0, "chamber_cc": 36.5, "deck_cc": 2.4,
+    "price_mult": 0.75, "paint": "#5a6a3a", "redline_ref": 6000,
+    "torque": {"main": 70, "rod": 38, "head": 65}, "inertia": 0.11
+  },
+  "yacare_v6": {
+    "name": "Yacaré 3.0 V6", "banks": [-30, 30], "per_bank": 3,
+    "bore": 92.0, "stroke": 75.0, "chamber_cc": 53.0, "deck_cc": 3.2,
+    "price_mult": 1.6, "paint": "#2f5a4c", "redline_ref": 5900,
+    "torque": {"main": 92, "rod": 46, "head": 85}, "inertia": 0.18
+  },
+  "toro_v8": {
+    "name": "Toro 7.0 V8", "banks": [-45, 45], "per_bank": 4,
+    "bore": 108.0, "stroke": 95.5, "chamber_cc": 92.0, "deck_cc": 6.0,
+    "price_mult": 2.7, "paint": "#24507a", "redline_ref": 4900,
+    "torque": {"main": 135, "rod": 68, "head": 112}, "inertia": 0.36
   }
 }

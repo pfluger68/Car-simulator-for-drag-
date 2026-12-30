@@ -5,6 +5,8 @@ const BAY := Vector3(3.1, 0, 0.3)   # centro del elevador
 const STAND := Vector3(-3.4, 1.12, -0.6)
 const HALF := Vector2(8.0, 6.5)
 const TALL := 4.6
+const EAST := 16.4 # hasta dónde llega la nave de los otros dos elevadores
+const OTHERS := [Vector3(8.6, 0, 0.3), Vector3(13.0, 0, 0.3)]
 
 static func build(w: Node3D) -> void:
 	var we := WorldEnvironment.new()
@@ -24,37 +26,47 @@ static func build(w: Node3D) -> void:
 	var low := Geo.tex("revoque", 0.35, Color("4e6a6e"), 0.5, 0.65)
 	var steel := CarMat.worn("chassis", 0.15)
 	var hx := HALF.x
+	var full := hx + EAST
+	var mx := (EAST - hx) / 2
 	var hz := HALF.y
-	put.call(Geo.bx(hx * 2, 0.1, hz * 2), floor_m, 0, -0.05, 0)
+	put.call(Geo.bx(full, 0.1, hz * 2), floor_m, mx, -0.05, 0)
 	# Pared del fondo: ladrillo con ventanal
-	put.call(Geo.bx(hx * 2, 2.1, 0.25), brick, 0, 1.05, -hz - 0.12)
-	put.call(Geo.bx(hx * 2, 0.75, 0.25), brick, 0, TALL - 0.37, -hz - 0.12)
-	for x in [-hx + 0.4, -2.6, 2.6, hx - 0.4]: put.call(Geo.bx(0.8, 1.75, 0.25), brick, x, 2.97, -hz - 0.12)
-	for c in [[-4.7 - 0.4, 4.2], [0.0, 4.4], [4.7 + 0.4, 4.2]]: _window(w, Vector3(c[0], 2.97, -hz - 0.06), c[1], 1.75, 0.0)
+	put.call(Geo.bx(full, 2.1, 0.25), brick, mx, 1.05, -hz - 0.12)
+	put.call(Geo.bx(full, 0.75, 0.25), brick, mx, TALL - 0.37, -hz - 0.12)
+	for x in [-hx + 0.4, -2.6, 2.6, hx - 0.4, 12.2, EAST - 0.2]: put.call(Geo.bx(0.8, 1.75, 0.25), brick, x, 2.97, -hz - 0.12)
+	for c in [[-4.7 - 0.4, 4.2], [0.0, 4.4], [4.7 + 0.4, 4.2], [9.9, 3.8], [14.4, 3.7]]: _window(w, Vector3(c[0], 2.97, -hz - 0.06), c[1], 1.75, 0.0)
 	# Lateral izquierdo con ventanas, derecho liso con pintura de taller
 	put.call(Geo.bx(0.25, 2.1, hz * 2), brick, -hx - 0.12, 1.05, 0)
 	put.call(Geo.bx(0.25, 0.75, hz * 2), brick, -hx - 0.12, TALL - 0.37, 0)
 	for z in [-hz + 0.5, 0.0, hz - 0.5]: put.call(Geo.bx(0.25, 1.75, 1.0), brick, -hx - 0.12, 2.97, z)
 	for z in [-3.2, 3.2]: _window(w, Vector3(-hx - 0.06, 2.97, z), 5.0, 1.75, PI / 2)
-	put.call(Geo.bx(0.2, TALL - 1.3, hz * 2), wall, hx + 0.1, 1.3 + (TALL - 1.3) / 2, 0)
-	put.call(Geo.bx(0.23, 1.3, hz * 2), low, hx + 0.1, 0.65, 0)
-	put.call(Geo.bx(0.24, 0.05, hz * 2), Geo.mat("plastic", Color("d9b13c")), hx + 0.1, 1.32, 0)
+	put.call(Geo.bx(0.2, TALL - 1.3, hz * 2), wall, EAST + 0.1, 1.3 + (TALL - 1.3) / 2, 0)
+	put.call(Geo.bx(0.23, 1.3, hz * 2), low, EAST + 0.1, 0.65, 0)
+	put.call(Geo.bx(0.24, 0.05, hz * 2), Geo.mat("plastic", Color("d9b13c")), EAST + 0.1, 1.32, 0)
 	# Frente con portón
 	put.call(Geo.bx(6.4, TALL, 0.2), wall, -4.8, TALL / 2, hz + 0.1)
 	put.call(Geo.bx(2.6, TALL, 0.2), wall, 6.7, TALL / 2, hz + 0.1)
+	put.call(Geo.bx(EAST - 8.0, TALL, 0.2), wall, (EAST + 8.0) / 2, TALL / 2, hz + 0.1)
 	put.call(Geo.bx(7.0, 1.1, 0.2), wall, 2.0, TALL - 0.55, hz + 0.1)
 	for i in 17: put.call(Geo.box(7.0, 0.205, 0.05, 0.012), CarMat.worn("alu", 0.25), 2.0, 0.1 + i * 0.207, hz + 0.06)
 	for s in [-1.0, 1.0]:
-		put.call(Geo.bx(hx * 2 + 0.4, 0.45, 0.2), wall, 0, TALL + 0.2, s * (hz + 0.1))
-		put.call(Geo.bx(0.2, 0.45, hz * 2), wall, s * (hx + 0.1), TALL + 0.2, 0)
+		put.call(Geo.bx(full + 0.4, 0.45, 0.2), wall, mx, TALL + 0.2, s * (hz + 0.1))
+		put.call(Geo.bx(0.2, 0.45, hz * 2), wall, EAST + 0.1 if s > 0 else -hx - 0.1, TALL + 0.2, 0)
 	# Techo de chapa con cabriadas
-	put.call(Geo.bx(hx * 2, 0.06, hz * 2), Geo.tex("metal", 0.4, Color("5e6264"), 0.4), 0, TALL + 0.35, 0)
-	for i in 40: put.call(Geo.cyl(0.02, hz * 2, -1.0, 8), CarMat.worn("alu", 0.35), -hx + 0.2 + i * 0.4, TALL + 0.31, 0, Vector3(90, 0, 0))
+	put.call(Geo.bx(full, 0.06, hz * 2), Geo.tex("metal", 0.4, Color("5e6264"), 0.4), mx, TALL + 0.35, 0)
+	for i in 61: put.call(Geo.cyl(0.02, hz * 2, -1.0, 8), CarMat.worn("alu", 0.35), -hx + 0.2 + i * 0.4, TALL + 0.31, 0, Vector3(90, 0, 0))
 	for i in 5:
 		var z := -5.2 + i * 2.6
-		put.call(Geo.box(hx * 2, 0.10, 0.06, 0.004), steel, 0, TALL + 0.22, z)
-		put.call(Geo.box(hx * 2, 0.07, 0.06, 0.004), steel, 0, TALL - 0.25, z)
-		for k in 16: put.call(Geo.box(0.035, 0.56, 0.035, 0.002), steel, -hx + 0.5 + k, TALL - 0.02, z, Vector3(0, 0, 32 if k % 2 else -32))
+		put.call(Geo.box(full, 0.10, 0.06, 0.004), steel, mx, TALL + 0.22, z)
+		put.call(Geo.box(full, 0.07, 0.06, 0.004), steel, mx, TALL - 0.25, z)
+		for k in 24: put.call(Geo.box(0.035, 0.56, 0.035, 0.002), steel, -hx + 0.5 + k, TALL - 0.02, z, Vector3(0, 0, 32 if k % 2 else -32))
+	# Columnas donde estaba la medianera, bandas pintadas y cajoneras de la otra nave
+	for z in [-hz + 0.3, hz - 0.3]:
+		for q in [[0.18, 0.02, 0.0], [0.02, 0.2, 0.09], [0.02, 0.2, -0.09]]: put.call(Geo.box(q[0], TALL - 0.25, q[1], 0.003), steel, 10.8 + q[2], (TALL - 0.25) / 2, z)
+	var paint := Geo.mat("plastic", Color("c9a227"))
+	for x in [5.85, 10.8, 15.1]: put.call(Geo.box(0.09, 0.003, 7.0, 0.001), paint, x, 0.002, 0.3)
+	_chest(w, Vector3(8.6, 0, -6.05), 1.25)
+	_chest(w, Vector3(13.2, 0, -6.05), 0.95)
 	# Banco, tablero y herramientas
 	var wood := Geo.tex("madera", 0.7, Color("c9b79f"), 0.7)
 	put.call(Geo.box(4.8, 0.08, 0.8, 0.01), wood, -4.6, 0.92, -6.0)
@@ -85,10 +97,10 @@ static func build(w: Node3D) -> void:
 	for c in [[0.35, 1.25, 0.0], [1.75, 0.95, 0.0]]: _chest(w, Vector3(c[0], 0, -6.05), c[1])
 	_chest(w, Vector3(0.45, 0, -0.9), 0.75, 1.9)
 	# Compresor, estante, gomas, tambores
-	put.call(Geo.cyl(0.24, 1.05), CarMat.paint(Color("27507a"), {"fade": 0.3, "dirt": 0.3}), 7.3, 0.62, -5.75, Vector3(90, 0, 0))
-	put.call(Geo.box(0.32, 0.26, 0.42, 0.02), CarMat.worn("cast", 0.2), 7.3, 1.0, -5.75)
-	for i in 3: for s in [-1.0, 1.0]: put.call(Geo.box(0.04, 2.0, 0.04, 0.003), steel, 7.75 + 0.0 * s, 1.0, -3.6 + i * 1.3)
-	for y in [0.35, 0.95, 1.55, 2.0]: put.call(Geo.box(0.5, 0.03, 2.8, 0.004), steel, 7.65, y, -2.3)
+	put.call(Geo.cyl(0.24, 1.05), CarMat.paint(Color("27507a"), {"fade": 0.3, "dirt": 0.3}), 15.7, 0.62, -5.75, Vector3(90, 0, 0))
+	put.call(Geo.box(0.32, 0.26, 0.42, 0.02), CarMat.worn("cast", 0.2), 15.7, 1.0, -5.75)
+	for i in 3: for s in [-1.0, 1.0]: put.call(Geo.box(0.04, 2.0, 0.04, 0.003), steel, 16.15 + 0.0 * s, 1.0, -3.6 + i * 1.3)
+	for y in [0.35, 0.95, 1.55, 2.0]: put.call(Geo.box(0.5, 0.03, 2.8, 0.004), steel, 16.05, y, -2.3)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
 	for y in [0.365, 0.965, 1.565]:
@@ -96,18 +108,18 @@ static func build(w: Node3D) -> void:
 		while z < -1.1:
 			var bw := rng.randf_range(0.16, 0.34)
 			var bh := rng.randf_range(0.10, 0.30)
-			put.call(Geo.box(0.32, bh, bw, 0.006), [Geo.tex("madera", 1.2, Color("d8c09a"), 0.2), Geo.mat("plastic", Color("31506b")), CarMat.worn("tank", 0.2), Geo.mat("plastic", Color("8c2b20"))][rng.randi() % 4], 7.62, y + bh / 2, z + bw / 2)
+			put.call(Geo.box(0.32, bh, bw, 0.006), [Geo.tex("madera", 1.2, Color("d8c09a"), 0.2), Geo.mat("plastic", Color("31506b")), CarMat.worn("tank", 0.2), Geo.mat("plastic", Color("8c2b20"))][rng.randi() % 4], 16.02, y + bh / 2, z + bw / 2)
 			z += bw + rng.randf_range(0.02, 0.1)
-	for p in [[7.35, 3.4, 4], [7.35, 4.2, 5], [6.6, 5.6, 4], [-7.3, 5.3, 4], [-6.6, 5.7, 3]]:
+	for p in [[15.75, 3.4, 4], [15.75, 4.2, 5], [15.0, 5.6, 4], [-7.3, 5.3, 4], [-6.6, 5.7, 3]]:
 		for k in p[2]: for q in CarView.wheel({"id": "ti_street", "rim": "ri_chapa", "wear": 0.5}, Transform3D.IDENTITY, 0.19, 0.31).slice(0, 1 if k < p[2] - 1 or int(p[2]) != 5 else 2):
 			q.transform = Geo.at(p[0] + sin(k * 7.0 + p[0]) * 0.02, 0.1 + k * 0.19, p[1], Vector3(0, k * 40, 90)) * q.transform
 			w.add_child(q)
 	for i in 3: put.call(Geo.lathe([Vector2(0.0001, 0), Vector2(0.285, 0), Vector2(0.285, 0.27), Vector2(0.295, 0.29), Vector2(0.285, 0.31), Vector2(0.285, 0.57), Vector2(0.295, 0.59), Vector2(0.285, 0.61), Vector2(0.285, 0.87), Vector2(0.27, 0.87), Vector2(0.27, 0.85), Vector2(0.0001, 0.85)], 40), CarMat.paint([Color("27507a"), Color("8a2018"), Color("3d5a34")][i], {"rust": 0.12, "fade": 0.5, "dirt": 0.4, "seed": i * 1.7}), [-7.4, -7.4, -6.75][i], 0, [2.6, 3.3, 2.9][i])
 	# Extintor y carteles
-	put.call(Geo.cyl(0.075, 0.45), CarMat.paint(Color("b5170f")), 7.85, 1.2, 1.2)
-	put.call(Geo.box(0.02, 0.8, 1.6, 0.004), Geo.mat("plastic", Color("e6dfca")), 7.98, 2.6, 1.2)
-	put.call(Geo.box(0.022, 0.14, 1.4, 0.002), Geo.mat("plastic", Color("a3271f")), 7.98, 2.78, 1.2)
-	for i in 3: put.call(Geo.box(0.022, 0.05, 1.1 - i * 0.2, 0.002), Geo.mat("plastic", Color("2b2f36")), 7.98, 2.56 - i * 0.11, 1.2)
+	put.call(Geo.cyl(0.075, 0.45), CarMat.paint(Color("b5170f")), 16.25, 1.2, 1.2)
+	put.call(Geo.box(0.02, 0.8, 1.6, 0.004), Geo.mat("plastic", Color("e6dfca")), 16.38, 2.6, 1.2)
+	put.call(Geo.box(0.022, 0.14, 1.4, 0.002), Geo.mat("plastic", Color("a3271f")), 16.38, 2.78, 1.2)
+	for i in 3: put.call(Geo.box(0.022, 0.05, 1.1 - i * 0.2, 0.002), Geo.mat("plastic", Color("2b2f36")), 16.38, 2.56 - i * 0.11, 1.2)
 	# Tubos de luz
 	var tube := StandardMaterial3D.new()
 	tube.albedo_color = Color.WHITE
@@ -115,10 +127,10 @@ static func build(w: Node3D) -> void:
 	tube.emission = Color("fff4e2")
 	tube.emission_energy_multiplier = 6.0
 	for z in [-3.9, -1.3, 1.3, 3.9]:
-		for x in [-5.0, -1.7, 1.75, 4.45]:
+		for x in [-5.0, -1.7, 1.75, 4.45, 7.2, 9.9, 12.0, 14.6]:
 			put.call(Geo.box(0.2, 0.06, 1.7, 0.01), CarMat.worn("alu"), x, 4.02, z)
 			for s in [-1.0, 1.0]: put.call(Geo.cyl(0.016, 1.6, -1.0, 10), tube, x + s * 0.05, 3.975, z, Vector3(90, 0, 0))
-	for l in [[BAY.x, BAY.z, 7.5, true], [STAND.x, STAND.z, 7.0, true], [-0.2, 3.9, 3.0, false], [0.6, -4.6, 3.0, false]]:
+	for l in [[BAY.x, BAY.z, 7.5, true], [STAND.x, STAND.z, 7.0, true], [-0.2, 3.9, 3.0, false], [0.6, -4.6, 3.0, false], [8.6, 0.3, 5.5, false], [13.0, 0.3, 5.5, false]]:
 		var o := SpotLight3D.new()
 		o.position = Vector3(l[0], 4.0, l[1])
 		o.rotation_degrees.x = -90
@@ -141,17 +153,20 @@ static func build(w: Node3D) -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 30.0
 	w.add_child(sun)
-	var rp := ReflectionProbe.new()
-	rp.position = Vector3(0, 1.5, 0)
-	rp.size = Vector3(hx * 2, 9.4, hz * 2)
-	rp.interior = true
-	rp.box_projection = true
-	rp.max_distance = 40.0
-	rp.cull_mask = 1
-	rp.ambient_mode = ReflectionProbe.AMBIENT_COLOR
-	rp.ambient_color = Color("cbc6bb")
-	rp.ambient_color_energy = 0.42
-	w.add_child(rp)
+	# Una sonda de reflejos por nave: el margen de más es para que el borde no tome el color del cielo
+	for q in [[-hx - 1.0, 8.6, 0.0], [4.8, EAST + 1.0, 10.8]]:
+		var rp := ReflectionProbe.new()
+		rp.position = Vector3((q[0] + q[1]) / 2, 1.5, 0)
+		rp.origin_offset = Vector3(q[2] - rp.position.x, 0, 0)
+		rp.size = Vector3(q[1] - q[0], 9.4, hz * 2 + 2.0)
+		rp.interior = true
+		rp.box_projection = true
+		rp.max_distance = 40.0
+		rp.cull_mask = 1
+		rp.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+		rp.ambient_color = Color("cbc6bb")
+		rp.ambient_color_energy = 0.42
+		w.add_child(rp)
 
 static func _window(w: Node3D, at: Vector3, wide: float, tall: float, ry: float) -> void:
 	var n := Node3D.new()

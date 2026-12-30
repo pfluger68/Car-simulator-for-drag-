@@ -14,31 +14,55 @@
   "quebracho_v8": {
     "name": "Quebracho 5.4 V8", "banks": [-45, 45], "per_bank": 4,
     "bore": 101.0, "stroke": 84.5, "chamber_cc": 72.0, "deck_cc": 4.5,
-    "price_mult": 2.1, "paint": "#9a5426", "redline_ref": 5200,
+    "price_mult": 2.1, "paint": "#8a3f1c", "redline_ref": 5200,
     "torque": {"main": 108, "rod": 62, "head": 95}, "inertia": 0.27
   },
   "andino_v12": {
-    "name": "Andino 5.0 V12", "banks": [-45, 45], "per_bank": 6,
+    "name": "Andino 5.0 V12", "dohc": true, "sport": 0.5, "banks": [-45, 45], "per_bank": 6,
     "bore": 84.0, "stroke": 75.0, "chamber_cc": 43.0, "deck_cc": 2.5,
     "price_mult": 3.8, "paint": "#4a4d50", "redline_ref": 6400,
-    "torque": {"main": 85, "rod": 48, "head": 80}, "inertia": 0.25
+    "torque": {"main": 85, "rod": 48, "head": 80, "cam": 14}, "inertia": 0.25
   },
   "picaflor_l4": {
-    "name": "Picaflor 1.4 L4", "banks": [0], "per_bank": 4,
+    "name": "Picaflor 1.4 L4", "dohc": true, "banks": [0], "per_bank": 4,
     "bore": 76.0, "stroke": 77.0, "chamber_cc": 36.5, "deck_cc": 2.4,
     "price_mult": 0.75, "paint": "#5a6a3a", "redline_ref": 6000,
-    "torque": {"main": 70, "rod": 38, "head": 65}, "inertia": 0.11
+    "torque": {"main": 70, "rod": 38, "head": 65, "cam": 12}, "inertia": 0.11
   },
   "yacare_v6": {
-    "name": "Yacaré 3.0 V6", "banks": [-30, 30], "per_bank": 3,
+    "name": "Yacaré 3.0 V6", "dohc": true, "sport": 0.15, "banks": [-30, 30], "per_bank": 3,
     "bore": 92.0, "stroke": 75.0, "chamber_cc": 53.0, "deck_cc": 3.2,
     "price_mult": 1.6, "paint": "#2f5a4c", "redline_ref": 5900,
-    "torque": {"main": 92, "rod": 46, "head": 85}, "inertia": 0.18
+    "torque": {"main": 92, "rod": 46, "head": 85, "cam": 14}, "inertia": 0.18
   },
   "toro_v8": {
-    "name": "Toro 7.0 V8", "banks": [-45, 45], "per_bank": 4,
+    "name": "Urunday 7.0 V8", "banks": [-45, 45], "per_bank": 4,
     "bore": 108.0, "stroke": 95.5, "chamber_cc": 92.0, "deck_cc": 6.0,
-    "price_mult": 2.7, "paint": "#24507a", "redline_ref": 4900,
+    "price_mult": 2.7, "paint": "#1f4468", "redline_ref": 4900,
     "torque": {"main": 135, "rod": 68, "head": 112}, "inertia": 0.36
+  },
+  "algarrobo_l4": {
+    "name": "Algarrobo 1.6 L4", "dohc": true, "sport": 0.45, "banks": [0], "per_bank": 4,
+    "bore": 81.0, "stroke": 77.0, "chamber_cc": 38.8, "deck_cc": 2.6,
+    "price_mult": 0.95, "paint": "#3a3d42", "redline_ref": 6700,
+    "torque": {"main": 72, "rod": 42, "head": 70, "cam": 12}, "inertia": 0.12
+  },
+  "carpincho_l4t": {
+    "name": "Carpincho 2.0 Turbo L4", "dohc": true, "sport": 0.4, "turbo": true, "banks": [0], "per_bank": 4,
+    "bore": 86.0, "stroke": 86.0, "chamber_cc": 56.0, "deck_cc": 3.2,
+    "price_mult": 1.55, "paint": "#4d5157", "redline_ref": 6300,
+    "torque": {"main": 88, "rod": 52, "head": 92, "cam": 14}, "inertia": 0.17
+  },
+  "nandubay_l6t": {
+    "name": "Ñandubay 3.0 Turbo L6", "dohc": true, "sport": 0.35, "turbo": true, "banks": [0], "per_bank": 6,
+    "bore": 86.0, "stroke": 86.0, "chamber_cc": 56.0, "deck_cc": 3.2,
+    "price_mult": 2.6, "paint": "#2c2f33", "redline_ref": 6400,
+    "torque": {"main": 98, "rod": 56, "head": 96, "cam": 14}, "inertia": 0.23
+  },
+  "lapacho_v10": {
+    "name": "Lapacho 5.2 V10", "dohc": true, "sport": 1.0, "banks": [-45, 45], "per_bank": 5,
+    "bore": 84.5, "stroke": 92.8, "chamber_cc": 52.0, "deck_cc": 3.2,
+    "price_mult": 4.2, "paint": "#5b5f63", "redline_ref": 7100,
+    "torque": {"main": 92, "rod": 54, "head": 88, "cam": 14}, "inertia": 0.24
   }
 }

@@ -29,6 +29,29 @@ STYLE = {  # moderno: ópticas y paragolpes integrados. clasico: cromados y faro
     'bagual':    dict(kind='clasico', front='doble', llanta='estrella', rc=.12, crease=1.3, flare=1.0, domo=1),
     'yaguarete': dict(kind='clasico', front='redondo', llanta='rayos', rc=.28, crease=.3, flare=1.6),
     'puma':      dict(kind='moderno', front='fino', llanta='doble', rc=.34, crease=1.0, flare=1.6, cola='tira', splitter=1, aleron=1),
+    # --- Inspirados en Asia ---
+    'chimango':  dict(kind='clasico', era=80, cola='banda', front='escamoteable', llanta='estrella', rc=.10, crease=1.3, flare=.6),
+    'tordo':     dict(kind='clasico', era=80, cola='banda', front='escamoteable', llanta='estrella', rc=.10, crease=1.3, flare=.5, toma=1, lama=1, aleron=1),
+    'cardenal':  dict(kind='clasico', era=80, front='rect', llanta='chapa', rc=.09, crease=1.1, flare=1.0, techo=1),
+    'halcon':    dict(kind='clasico', era=80, cola='banda', front='rect', llanta='multi', rc=.09, crease=1.4, flare=1.5, aleron=2),
+    'martineta': dict(kind='moderno', front='oval', llanta='multi', rc=.30, crease=.8, flare=1.3, cola='envolvente', aleron=2, domo=1),
+    'gavilan':   dict(kind='moderno', front='oval', llanta='doble', rc=.40, crease=.3, flare=1.9, cola='alta', aleron=2),
+    'golondrina':dict(kind='moderno', front='oval', llanta='rayos', rc=.38, crease=.2, flare=1.1, cola='envolvente'),
+    'quirquincho':dict(kind='moderno', front='led', llanta='doble', rc=.32, crease=1.5, flare=1.9, cola='barras', splitter=1, aleron=1),
+    # --- Inspirados en Europa ---
+    'cascarudo': dict(kind='clasico', front='redondo', llanta='plato', rc=.42, crease=0, flare=2.4, panza=1),
+    'tatu':      dict(kind='clasico', front='redondo', llanta='chapa', rc=.07, crease=.5, flare=.5, alto=.17, vestido=1, recto=1, cuadrado=1, negro=1),
+    'ratona':    dict(kind='clasico', front='redondo', llanta='plato', rc=.30, crease=.1, flare=1.0, panza=.6),
+    'garza':     dict(kind='clasico', front='redondo', llanta='rayos', rc=.30, crease=.2, flare=2.0, domo=1),
+    'lobizon':   dict(kind='clasico', era=80, cola='banda', front='escamoteable', llanta='doble', rc=.14, crease=1.0, flare=1.7, toma=1, lama=1, aleron=2),
+    'huron':     dict(kind='clasico', era=80, front='rect', llanta='multi', rc=.12, crease=1.0, flare=1.1, techo=1),
+    'coipo':     dict(kind='moderno', front='led', llanta='multi', rc=.32, crease=1.2, flare=1.2, cola='tira', alto=.09, vestido=1, techo=1),
+    'aguara':    dict(kind='moderno', front='led', llanta='doble', rc=.36, crease=1.6, flare=2.0, cola='tira', splitter=1, toma=1, lama=1, aleron=1),
+    # --- Inspirados en Norteamérica ---
+    'potrillo':  dict(kind='clasico', front='redondo', llanta='estrella', rc=.10, crease=1.3, flare=1.0, domo=1, toma=.6),
+    'chaja':     dict(kind='clasico', front='doble', llanta='plato', rc=.12, crease=1.2, flare=.6, aletas=1),
+    'nacurutu':  dict(kind='moderno', front='musculo', llanta='multi', rc=.24, crease=1.5, flare=1.9, cola='tira', splitter=1, domo=1, aleron=1),
+    'tobiano':   dict(kind='moderno', front='musculo', llanta='multi', rc=.18, crease=1.0, flare=1.2, cola='alta', alto=.14, pickup=1, vestido=1),
 }
 
 sm = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
@@ -38,7 +61,7 @@ class Body:
     def __init__(s, id, c):
         s.id, s.c, s.st = id, c, STYLE[id]; b = s.b = c['body']; s.mod = s.st['kind'] == 'moderno'
         s.L, s.W, s.R = b['length'], b['width'] / 2, c['wheel_r']; s.fz = s.L / 2 - b['front_axle']; s.rz = s.fz - c['wheelbase']
-        s.Ra = s.R + (.034 if s.mod else .046); s.flare = s.st.get('flare', .7); s.cr = s.st['crease']
+        s.up = s.st.get('alto', 0); s.Ra = s.R + (.034 if s.mod else .046) + s.up * .22; s.flare = s.st.get('flare', .7); s.cr = s.st['crease']
         s.Z = lambda u: s.L / 2 - u * s.L
         s.outline(); s.top(); s.band(); s.cabin(); s.grids()
 
@@ -72,6 +95,8 @@ class Body:
                (Z(b['hood'] * .55), b['nose'] + (b['belt'] - b['nose']) * (.62 if s.mod else .56)), (Z(b['hood'] * .2), b['nose'] + (b['belt'] - b['nose']) * (.18 if s.mod else .2) - nd * .1), (L/2, b['nose'] - nd), (L/2 + .3, b['nose'] - nd * 3)]
         if b['deck'] > .94: pts = [q for i, q in enumerate(pts) if i != 2]
         pts = sorted(pts); s.yc = PchipInterpolator([q[0] for q in pts], [q[1] for q in pts])
+        if s.st.get('panza'):  # lomo redondo adelante y atrás
+            k = s.st['panza']; y0 = s.yc; s.yc = lambda z: y0(z) + k * (.060 * bump(z, (Z(b['hood']) + L/2) / 2 + .02, .34) + .035 * bump(z, (Z(b['deck']) - L/2) / 2, .3))
         s.zc = Z(b['hood']); s.dome = s.st.get('domo', 0)
     def Y(s, x, z):
         w = s.W; r = np.abs(x) / w; hood = sm(z, s.zc - .1, s.zc + .15); front = 1 - sm(z, s.L/2 - .80, s.L/2 - .30)
@@ -79,6 +104,7 @@ class Body:
         y = y + .014 * bump(z, s.rz, .55) * sm(r, .55, .95) * s.flare + .012 * bump(z, s.fz, .45) * sm(r, .6, .95) * s.flare
         crease = .5 * (np.tanh((.60 - r) / .035) + 1)
         y = y + (.013 if s.mod else .008) * crease * hood * front
+        if s.st.get('aletas'): y = y + .125 * sm(r, .70, .93) * (1 - sm(z, -s.L/2 + .05, -.05 * s.L)) ** 1.3
         if s.dome: y = y + .024 * (.5 * (np.tanh((.30 - r) / .04) + 1)) * hood * front * sm(z, s.zc - .1, s.zc + .5)
         return y
     # --- Banda ---
@@ -93,7 +119,7 @@ class Body:
     def _ye(s, u): x, z = s.rim(u); return s.Y(x, z) - s.rv
     def T(s, u): return s.rim_t(np.clip(u, 0, s.S)) + s.Lf
     def bot(s, u):
-        _, z, nx, nz = s.plan(np.clip(u, 0, s.S)); base = .20 if s.mod else .235
+        _, z, nx, nz = s.plan(np.clip(u, 0, s.S)); base = (.20 if s.mod else .235) + s.up
         return base + (.02 if s.mod else .05) * np.clip(-nz, 0, 1) + (-.02 if s.mod else .05) * np.clip(nz, 0, 1)
     def D(s, u, y):
         _, z, nx, nz = s.plan(u); f, r = np.clip(nz, 0, 1) ** 1.5, np.clip(-nz, 0, 1) ** 1.5; sd = 1 - f - r
@@ -126,7 +152,7 @@ class Body:
     # --- Cabina ---
     def cabin(s):
         b, W = s.b, s.W; Z = s.Z; zf, zr = Z(b['hood']), Z(b['deck']); rf, rr = Z(b['roof_a']), Z(b['roof_b']); H = b['height']
-        wr = W * (.70 if s.mod else .735) if not s.st.get('furgon') else W * .80
+        wr = W * s.st.get('techo_w', .80 if s.st.get('furgon') else .84 if s.st.get('cuadrado') else .70 if s.mod else .735)
         s.H = H; s.wr = wr; s.rf, s.rr_ = rf, rr
         def side_x(z): u = s.s_of_z(z); return s.rim(u, E_ - .004)[0]
         s.sweep = (.17 if s.mod else .10), (.10 if zr > -s.L/2 + .45 else .05)

@@ -46,7 +46,7 @@ static func type_label(type: String) -> String:
 		"head": "Tapa de cilindros", "valvetrain": "Tren de válvulas", "valve_cover": "Tapa de válvulas",
 		"intake": "Múltiple de admisión", "carb": "Carburador", "header": "Escape",
 		"spark_plugs": "Bujías", "distributor": "Encendido", "water_pump": "Bomba de agua",
-		"damper": "Polea", "flywheel": "Volante motor", "clutch": "Embrague",
+		"damper": "Polea y correa", "alternator": "Alternador", "turbo": "Turbo", "starter": "Motor de arranque", "cam_caps": "Puentes de levas", "flywheel": "Volante motor", "clutch": "Embrague",
 		"gearbox": "Caja de cambios", "diff": "Diferencial", "tires": "Cubiertas", "suspension": "Suspensión",
 		"rims": "Llantas", "disc": "Disco de freno", "pads": "Pastillas", "caliper": "Cáliper", "shock": "Amortiguador", "spring": "Espiral", "arm": "Brazo de suspensión",
 		"muffler": "Silenciador", "air_filter": "Filtro de aire", "fuel_filter": "Filtro de nafta", "battery": "Batería", "belt": "Correa",

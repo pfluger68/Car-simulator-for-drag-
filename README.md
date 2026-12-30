@@ -19,6 +19,7 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 ### El taller
 
 - **Mecánica**: tocá una pieza en el auto o en la lista. Se revisan, sacan, ponen y mejoran ruedas, llantas, frenos, espirales, amortiguadores, brazos, silenciador, filtros, batería y correa. Hay que respetar el orden y apretar cada tornillo a su torque.
+- **Otros elevadores**: el taller tiene tres. En los otros dos esperan tus demás autos o los de los clientes.
 - **Aceite**: subí el auto, sacá el tapón, cambiá el filtro, poné el tapón a 30 Nm, bajalo y cargá 4,5 litros.
 - **Líquidos y alineación**: después de tocar los frenos hay que purgar, y después de tocar el tren hay que alinear.
 - **Chapa**: cada panel tiene bollos, óxido y pintura propios. Se martilla, se suelda, se lija, se enmasilla, se da fondo y se pinta.
@@ -66,7 +67,7 @@ En el menú principal y en la pausa del mapa se elige calidad Baja, Media, Alta 
 
 ### Mapa abierto
 
-Hay 16 autos y 7 motores inventados, de un 1.4 de cuatro cilindros a un V12.
+Hay 36 autos inventados, con aire de Asia, Europa, América y Sudamérica: cupés livianas de los 80, deportivos de los 90, clásicos con aletas, todoterrenos, utilitarios, superdeportivos de motor central y más. Los mueven 11 motores, de un 1.4 de cuatro cilindros a un V12, con varilleros, doble árbol de levas, dos turbo y un V10.
 
 **Salir a la ruta** está arriba a la derecha en el taller. Si tu auto no está en condiciones, salís en una camioneta prestada.
 Hay tres pueblos, rutas, caminos de ripio y 67 lugares: granjas, casas abandonadas, desarmaderos, corralones de grúas, estancias y una concesionaria de clásicos.
@@ -107,14 +108,14 @@ Son modelos simplificados, con valores verosímiles. No sirven como manual para 
 | `net/` | Salas en línea |
 | `game/` | Taller, pista, mapa abierto, interfaz, modelos 3D y sonido |
 | `assets/` | Autos, texturas y luces, ya generados |
-| `tools/` | Programas en Python que generan los autos y las texturas |
+| `tools/` | Programas en Python que generan los autos, los motores y las texturas |
 | `tests/` | `GODOT=/ruta/a/godot tests/run.sh` corre todo en paralelo; `tests/net.sh` conecta tres copias del juego |
 
 ## Próximas etapas
 
 1. Lluvia y piso mojado.
 2. Más mapa y más lugares.
-3. Más piezas de motor, como turbo e inyección.
+3. Más piezas de motor, como inyección e intercooler.
 
 Imágenes de luz del taller (`assets/luz`): [Poly Haven](https://polyhaven.com), dominio público (CC0), tomadas del paquete `@pmndrs/assets`.
 

@@ -96,7 +96,17 @@
  "water_pump": [
   {"id": "wp_std", "name": "Bomba de agua", "price": 45, "drag": 0.02}
  ],
- "damper": [
+ "turbo": [
+    {"id": "tb_std", "name": "Turbo de fábrica", "price": 210, "boost": 0.55, "spool": 2500},
+    {"id": "tb_big", "name": "Turbo grande sobre rodillos", "price": 620, "boost": 0.95, "spool": 3700}
+  ],
+  "alternator": [
+    {"id": "al_std", "name": "Alternador reconstruido", "price": 48}
+  ],
+  "starter": [
+    {"id": "st_std", "name": "Motor de arranque reconstruido", "price": 42}
+  ],
+  "damper": [
   {"id": "da_std", "name": "Polea con antivibrador", "price": 55}
  ],
  "flywheel": [

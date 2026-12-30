@@ -2,7 +2,7 @@ class_name EngineView
 extends Node3D
 ## Dibuja un EngineBuild en 3D. Eje del cigüeñal = Z, frente del motor = +Z.
 
-const THROWS := {4: [0, 180, 180, 0], 6: [0, 120, 240, 240, 120, 0], 8: [0, 90, 270, 180], 12: [0, 120, 240, 240, 120, 0]}
+const THROWS := {4: [0, 180, 180, 0], 6: [0, 120, 240, 240, 120, 0], 8: [0, 90, 270, 180], 10: [0, 144, 216, 288, 72], 12: [0, 120, 240, 240, 120, 0]}
 
 var build: EngineBuild
 var nodes := {}       # slot -> Node3D
@@ -60,7 +60,6 @@ func mz(i: int) -> float: return (per / 2.0 - i) * sp
 func bank_basis(b: int) -> Basis: return Basis(Vector3.BACK, deg_to_rad(-float(banks[b])))
 func bank_xf(b: int, x := 0.0, y := 0.0, z := 0.0, rot := Vector3.ZERO) -> Transform3D:
 	return Transform3D(bank_basis(b), Vector3.ZERO) * Geo.at(x, y, z, rot)
-func paint() -> Material: return Geo.mat("paint_cast", Color(build.def()["paint"]))
 func out_side(b: int) -> float: return 1.0 if not v8 else (-1.0 if b == 0 else 1.0)
 
 func add_slot(id: String, animate := true) -> void:
@@ -87,7 +86,10 @@ func remove_slot(id: String) -> void:
 func approach(id: String) -> Vector3:
 	var s := build.slot(id)
 	match s["type"]:
-		"cam", "timing_set", "timing_cover", "water_pump", "damper": return Vector3(0, 0, 0.3)
+		"timing_set", "timing_cover", "water_pump", "alternator", "damper": return Vector3(0, 0, 0.3)
+		"cam": if not dohc(): return Vector3(0, 0, 0.3)
+		"starter": return Vector3(0.12, 0, 0.18)
+		"turbo": return Vector3(0.25, 0.06, 0)
 		"flywheel", "clutch": return Vector3(0, 0, -0.3)
 		"main_bearings", "crank", "main_caps", "rod_caps", "oil_pump", "oil_pan": return Vector3(0, -0.28, 0)
 		"header": return Vector3(0.28 * out_side(s["bank"]), 0, 0)
@@ -101,7 +103,10 @@ func center_of(id: String) -> Vector3:
 	match s["type"]:
 		"main_caps": return Vector3(0, 0, mz(s["index"]))
 		"pistons", "rod_caps": return bank_basis(s["index"] / per) * Vector3(0, deck * (0.7 if s["type"] == "pistons" else 0.0), 0) + Vector3(0, 0, cz(s["index"]))
-		"timing_set", "timing_cover", "water_pump", "damper": return Vector3(0, 0.05, length / 2)
+		"timing_set", "timing_cover", "water_pump", "alternator", "damper": return Vector3(0, 0.05, length / 2)
+		"cam_caps": return bank_basis(s["bank"]) * Vector3(0, deck + 0.09, 0) + Vector3(0, 0, cz(s["index"]))
+		"starter": return Vector3(0.14, 0, -length / 2)
+		"turbo": return Vector3(0.20, 0.05, -length / 4)
 		"flywheel", "clutch": return Vector3(0, 0, -length / 2)
 		"crank", "main_bearings", "oil_pump", "oil_pan": return Vector3(0, -0.05, 0)
 	return bank_basis(s["bank"]) * Vector3(0, deck, 0)
@@ -167,18 +172,19 @@ func _pickable(n: Node3D, id: String) -> void:
 func _bolt(id: String, i: int) -> MeshInstance3D:
 	var s := build.slot(id)
 	var xf := bolt_xf(id, i)
-	var r := 0.0085 if s["type"] == "head" else 0.0075
-	var b := Geo.inst(Geo.cyl(r, 0.012, -1.0, 6), Geo.mat("steel"), xf * Geo.at(0, 0.006, 0))
+	var k: float = {"head": 1.0, "main_caps": 1.05, "cam_caps": 0.62}.get(s["type"], 0.72)
+	var b := MotorMat.put("comunes", "hbolt", xf * Transform3D(Basis.from_scale(Vector3.ONE * k), Vector3.ZERO), build.age(build.set_type(id)))
 	b.set_meta("bolt", i)
-	b.add_child(Geo.inst(Geo.cyl(r * 1.35, 0.002, -1.0, 20), Geo.mat("steel"), Geo.at(0, -0.006, 0)))
-	b.get_child(0).set_meta("bolt", i)
+	var line := Geo.inst(Geo.bx(0.0162, 0.0004, 0.0030), Geo.mat("steel"), Geo.at(0, 0.0120, 0, Vector3(0, 25, 0))) # raya de pintura al torquear
+	line.set_meta("bolt", i)
+	b.add_child(line)
 	if pickable:
 		var body := StaticBody3D.new()
 		body.set_meta("slot", id)
 		body.set_meta("bolt", i)
 		var cs := CollisionShape3D.new()
 		var sh := SphereShape3D.new()
-		sh.radius = 0.016
+		sh.radius = 0.016 / k if s["type"] != "cam_caps" else 0.011 / k
 		cs.shape = sh
 		body.add_child(cs)
 		b.add_child(body)
@@ -188,11 +194,13 @@ func bolt_xf(id: String, i: int) -> Transform3D:
 	var s := build.slot(id)
 	var side := -1.0 if i % 2 == 0 else 1.0
 	match s["type"]:
-		"main_caps": return Geo.at(side * 0.052, -0.046, mz(s["index"]), Vector3(180, 0, 0))
+		"main_caps": return Geo.at(side * 0.052, -0.0465, mz(s["index"]), Vector3(180, 0, 0))
 		"rod_caps": return Geo.at(side * 0.031, -0.036, 0, Vector3(180, 0, 0))
 		"head":
 			var cols: int = s["bolts"] / 2
+			if dohc(): return bank_xf(s["bank"], side * (bore / 2 + 0.013), deck + 0.0595, ((cols - 1) / 2.0 - i / 2) * sp * per / (cols - 1.0) * 0.985)
 			return bank_xf(s["bank"], side * (bore / 2 + 0.013), deck + 0.0895, ((cols - 1) / 2.0 - i / 2) * sp * per / (cols - 1.0) * 0.985)
+		"cam_caps": return bank_xf(s["bank"], (-CAM_X if i < 2 else CAM_X) + side * 0.017, deck + 0.1015, cz(s["index"]))
 	return Transform3D.IDENTITY
 
 ## Marca de pintura: gris = suelto, amarillo = a medias, verde = a torque, rojo = estirado.
@@ -204,7 +212,22 @@ func refresh_bolts(id: String) -> void:
 		if f > 1.3: col = Color("d23b2a")
 		elif f >= 1.0 - EngineBuild.TORQUE_TOL: col = Color("4fae5a")
 		elif f > 0.05: col = Color("e0b23a")
-		bolts[id][i].material_override = Geo.mat("steel", col) if col.a > 0.0 else Geo.mat("steel")
+		bolts[id][i].material_override = null
+		var line: MeshInstance3D = bolts[id][i].get_child(0)
+		line.visible = col.a > 0.0
+		line.material_override = _mark(col)
+
+static var _marks := {}
+static func _mark(col: Color) -> StandardMaterial3D:
+	if not _marks.has(col):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.roughness = 0.5
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = 0.25
+		_marks[col] = m
+	return _marks[col]
 
 func highlight_bolt(id: String, i: int) -> void:
 	bolts[id][i].material_override = _glow_mat()
@@ -252,44 +275,43 @@ func _pose(id: String, n: Node3D) -> void:
 func _g(n: Node3D, mesh: Mesh, m: Material, xf := Transform3D.IDENTITY) -> void:
 	n.add_child(Geo.inst(mesh, m, xf))
 
+## Pieza propia de este motor.
+func _own(n: Node3D, part: String, xf := Transform3D.IDENTITY, swap := {}) -> MeshInstance3D:
+	var mi := MotorMat.put(build.engine_id, part, xf, _old, swap)
+	n.add_child(mi)
+	return mi
+
+## Pieza común a todos los motores.
+func _com(n: Node3D, part: String, xf := Transform3D.IDENTITY, swap := {}) -> MeshInstance3D:
+	var mi := MotorMat.put("comunes", part, xf, _old, swap)
+	n.add_child(mi)
+	return mi
+
+var _old := 0.0
+func dohc() -> bool: return build.dohc()
+func paint_over() -> Dictionary: return {"pintado": ["pintado", {"col": Color(build.def()["paint"])}]}
+
+## Lugar de la tapa de cada banco. En los motores en V la izquierda es la misma pieza dada vuelta.
+func head_xf(b: int) -> Transform3D:
+	var x := bank_xf(b, 0, deck + 0.0025, 0)
+	return x * Geo.at(0, 0, 0, Vector3(0, 180, 0)) if v8 and b == 0 else x
+
 func _make_block() -> Node3D:
 	var n := Node3D.new()
-	var sh := []
-	var w := bore + 0.05
-	var cw := 0.235 if not v8 else 0.27
-	var top := 0.075
-	sh.append(["+", Geo.bx(cw, top + 0.045, length), Geo.at(0, (top - 0.045) / 2, 0)])
-	for b in banks.size():
-		sh.append(["+", Geo.bx(w, deck - 0.03, length), bank_xf(b, 0, (deck + 0.03) / 2, 0)])
-		sh.append(["+", Geo.bx(w + 0.012, 0.014, length), bank_xf(b, 0, deck - 0.007, 0)])
-		for i in per: # tapones de agua y nervios
-			var ox := out_side(b)
-			sh.append(["+", Geo.bx(0.008, deck * 0.42, 0.01), bank_xf(b, ox * (w / 2 + 0.002), deck * 0.66, cz(i) + sp / 2)])
-	if not v8: sh.append(["+", Geo.bx(0.062, 0.09, length), Geo.at(cam_pos().x + 0.004, 0.1, 0)]) # galería de levas
-	if v8: sh.append(["+", Geo.bx(0.12, 0.15, length), Geo.at(0, 0.085, 0)])
-	sh.append(["+", Geo.cyl(0.165, 0.02), Geo.at(0, 0.035, -length / 2 - 0.008, Vector3(90, 0, 0))])
-	sh.append(["-", Geo.bx(0.5, 0.2, 0.06), Geo.at(0, -0.145, -length / 2 - 0.008)])
-	for i in per:
-		sh.append(["-", Geo.bx(cw - 0.03, 0.13, sp - 0.026), Geo.at(0, -0.005, cz(i))])
-	for i in build.cylinders():
-		sh.append(["-", Geo.cyl(bore / 2, deck), bank_xf(i / per, 0, deck / 2 + 0.045, cz(i), Vector3.ZERO)])
-	for i in build.mains():
-		sh.append(["-", Geo.bx(0.135, 0.05, 0.04), Geo.at(0, -0.025, mz(i))])
-	sh.append(["-", Geo.cyl(0.033, length + 0.1), Geo.at(0, 0, 0, Vector3(90, 0, 0))])
-	var cp := cam_pos()
-	sh.append(["-", Geo.cyl(0.024, length + 0.1), Geo.at(cp.x, cp.y, 0, Vector3(90, 0, 0))])
-	_g(n, Geo.csg(sh, self), paint())
-	for i in build.cylinders(): # camisas bruñidas
-		var liner := Geo.lathe([Vector2(bore / 2 - 0.0008, deck - 0.0002), Vector2(bore / 2 - 0.0008, 0.09)], 40)
-		_g(n, liner, Geo.mat("steel", Color("8d9092")), bank_xf(i / per, 0, 0, cz(i)))
-		_g(n, Geo.ring(bore / 2 - 0.0008, bore / 2 + 0.003, 40), Geo.mat("steel"), bank_xf(i / per, 0, deck - 0.0016, cz(i)))
-	for b in banks.size():
-		for i in per:
-			_g(n, Geo.lathe([Vector2(0, 0.003), Vector2(0.016, 0.003), Vector2(0.019, 0.008), Vector2(0.021, 0.0)], 24), Geo.mat("brass"), bank_xf(b, out_side(b) * (w / 2 + 0.0005), deck * 0.55, cz(i), Vector3(0, 0, -90 * out_side(b))))
+	_old = build.age("block")
+	_own(n, "block", Transform3D.IDENTITY, paint_over())
 	return n
 
 func cam_pos() -> Vector2:
 	return Vector2(0, 0.128) if v8 else Vector2(-0.083, 0.098) if bore > 0.09 else Vector2(-0.08, 0.095)
+
+const CAM_X := 0.034 # separación de los árboles de levas en la tapa
+
+func plug_xf(i: int) -> Transform3D:
+	var h := head_xf(i / per)
+	var z := cz(i) * (-1.0 if v8 and i / per == 0 else 1.0) # la tapa izquierda está girada
+	if dohc(): return h * Geo.at(0, 0.024, z)
+	return h * Geo.at(bore / 2 + 0.033 - 0.0035, 0.055 - 0.002, z - sp * 0.2, Vector3(0, 0, -60))
 
 func _make(id: String, _is_ghost: bool) -> Node3D:
 	var s := build.slot(id)
@@ -297,274 +319,113 @@ func _make(id: String, _is_ghost: bool) -> Node3D:
 	var pid: String = part.get("id", "")
 	var n := Node3D.new()
 	var b: int = s["bank"]
-	var steel := Geo.mat("steel")
-	var alu := Geo.mat("alu")
-	var hl := length - 0.006
-	var hw := bore + 0.066
+	_old = build.age(build.set_type(id))
+	var back := -length / 2
 	match s["type"]:
 		"main_bearings":
-			for i in build.mains():
-				_g(n, _shell(0.0328, 0.0305, 0.024), Geo.mat("bearing"), Geo.at(0, 0, mz(i)))
+			for i in build.mains(): _g(n, _shell(0.0328, 0.0305, 0.024), MotorMat.get_mat("cojinete", _old * 0.5), Geo.at(0, 0, mz(i)))
 		"crank":
 			n.set_meta("spin", 1.0)
-			_g(n, Geo.cyl(0.030, 0.05), steel, Geo.at(0, 0, length / 2 + 0.02, Vector3(90, 0, 0)))
-			_g(n, Geo.cyl(0.042, 0.014), steel, Geo.at(0, 0, -length / 2 - 0.008, Vector3(90, 0, 0)))
-			var iron := Geo.mat("iron", Color("85878a") if pid == "crank_forged" else Color("6b6c6d"))
-			for i in build.mains(): _g(n, Geo.cyl(0.030, 0.03), steel, Geo.at(0, 0, mz(i), Vector3(90, 0, 0)))
-			for i in per:
-				var a := throw_angle(i)
-				var pin := Vector3(sin(a), cos(a), 0) * stroke / 2.0
-				_g(n, Geo.cyl(0.025, sp - 0.05), steel, Transform3D(Basis(Vector3.RIGHT, PI / 2), pin + Vector3(0, 0, cz(i))))
-				for sd in [-1.0, 1.0]:
-					var web := PackedVector2Array()
-					for k in 9: web.append(Vector2(cos(PI * k / 8.0), sin(PI * k / 8.0)) * 0.034 + Vector2(0, stroke / 2))
-					for k in 11:
-						var q := deg_to_rad(lerpf(200, 340, k / 10.0))
-						web.append(Vector2(cos(q), sin(q)) * (stroke / 2 + 0.022))
-					_g(n, Geo.extrude(web, 0.013, 0.002), iron, Transform3D(Basis(Vector3.BACK, -a), Vector3(0, 0, cz(i) + sd * (sp / 2 - 0.0215))))
-		"main_caps":
-			var cap := PackedVector2Array([Vector2(0.066, 0), Vector2(0.066, -0.034), Vector2(0.056, -0.046), Vector2(-0.056, -0.046), Vector2(-0.066, -0.034), Vector2(-0.066, 0)])
-			for k in 13: cap.append(Vector2(-cos(PI * k / 12.0), -sin(PI * k / 12.0)) * 0.0325)
-			_g(n, Geo.extrude(cap, 0.026, 0.0), steel if pid == "caps_steel" else Geo.mat("iron"), Geo.at(0, 0, mz(s["index"])))
+			_own(n, "crank", Transform3D.IDENTITY, {"fund": ["fund", {"col": Color("8c8f92"), "grain": 0.2}]} if pid == "crank_forged" else {})
+		"main_caps": _com(n, "maincap", Geo.at(0, 0, mz(s["index"])), {"fund": ["acero", {"rough": 0.36}]} if pid == "caps_steel" else {})
 		"cam":
-			var c := cam_pos()
-			var h := Node3D.new()
-			h.position = Vector3(c.x, c.y, 0)
-			n.add_child(h)
-			_g(h, Geo.cyl(0.0135, length + 0.02), steel, Geo.at(0, 0, 0, Vector3(90, 0, 0)))
-			var lift: float = part.get("lift", 10.2) / 1000.0
-			var lobe := PackedVector2Array()
-			for k in 28:
-				var a := TAU * k / 28.0
-				lobe.append(Vector2(cos(a), sin(a)) * (0.0145 + lift * 0.55 * exp(-pow(angle_difference(a, PI / 2) / 0.6, 2))))
-			var lm := Geo.extrude(lobe, 0.013)
-			for i in per * 2: _g(h, lm, steel, Geo.at(0, 0, length / 2 - 0.03 - i * (length - 0.06) / (per * 2 - 1), Vector3(0, 0, i * 137.0)))
-			for i in build.mains(): _g(h, Geo.cyl(0.0225, 0.014), steel, Geo.at(0, 0, mz(i) * 0.95, Vector3(90, 0, 0)))
+			if dohc(): _own(n, "cam_%d" % b)
+			else: _own(n, "cam")
+		"cam_caps":
+			var h := head_xf(b)
+			_own(n, "camcap", Transform3D(h.basis, bank_xf(b, 0, deck + 0.0025, cz(s["index"])).origin))
 		"rod_bearings":
 			n.set_meta("spin", 1.0)
 			for i in per:
 				var a := throw_angle(i)
-				_g(n, Geo.cyl(0.0262, 0.021 if not v8 else 0.043), Geo.mat("bearing"), Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(sin(a), cos(a), 0) * stroke / 2.0 + Vector3(0, 0, cz(i))))
+				_g(n, Geo.cyl(0.0262, 0.021 if not v8 else 0.043), MotorMat.get_mat("cojinete", _old * 0.5), Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(sin(a), cos(a), 0) * stroke / 2.0 + Vector3(0, 0, cz(i))))
 		"rings":
 			## Presentados en la boca del cilindro, para medir la luz entre puntas.
 			if not build.has_slot("piston_0"):
 				for i in build.cylinders():
-					for k in 3: _g(n, _open_ring(bore / 2 - 0.0045, bore / 2 - 0.0002, 0.0018), Geo.mat("steel", Color("4b4e52") if k == 1 else Color("9da1a4")), bank_xf(i / per, 0, deck + 0.004 + k * 0.007, cz(i), Vector3(0, k * 120.0, 0)))
-			else: _g(n, Geo.bx(0.0001, 0.0001, 0.0001), steel)
+					for k in 3: _g(n, _open_ring(bore / 2 - 0.0045, bore / 2 - 0.0002, 0.0018), MotorMat.get_mat("aro", _old), bank_xf(i / per, 0, deck + 0.004 + k * 0.007, cz(i), Vector3(0, k * 120.0, 0)))
+			else: _g(n, Geo.bx(0.0001, 0.0001, 0.0001), MotorMat.get_mat("aro"))
 		"pistons":
-			var rod := Geo.mat("steel", Color("7d8083")) if pid != "pist_forged" else steel
-			_g(n, Geo.csg_ring(0.034, 0.0265, 0.021), rod, Geo.at(0, 0, 0))
-			_g(n, Geo.extrude(PackedVector2Array([Vector2(-0.017, 0.028), Vector2(0.017, 0.028), Vector2(0.0095, rod_len - 0.012), Vector2(-0.0095, rod_len - 0.012)]), 0.011, 0.002), rod)
-			_g(n, Geo.cyl(0.017, 0.022), rod, Geo.at(0, rod_len, 0, Vector3(90, 0, 0)))
-			var p := Node3D.new()
-			p.name = "piston"
-			n.add_child(p)
-			var r := bore / 2 - 0.0012
-			var dome: float = 0.006 if pid == "pist_forged" else (0.003 if pid == "pist_dome" else 0.0)
-			var prof := [Vector2(r, -0.028), Vector2(r, 0.006)]
-			for k in 3:
-				var yy := 0.010 + k * 0.0065
-				prof.append_array([Vector2(r, yy), Vector2(r + 0.0009, yy), Vector2(r + 0.0009, yy + 0.002), Vector2(r, yy + 0.002)])
-			prof.append_array([Vector2(r, 0.031), Vector2(r - 0.002, 0.033), Vector2(r * 0.72, 0.033 + dome * 0.4), Vector2(r * 0.5, 0.033 + dome), Vector2(0.0001, 0.033 + dome)])
-			_g(p, Geo.lathe(prof, 40), Geo.mat("alu", Color("b9bcbd")))
-			_g(p, Geo.cyl(0.0115, bore * 0.86), steel, Geo.at(0, 0, 0, Vector3(90, 0, 0)))
-		"rod_caps":
-			var cap := PackedVector2Array([Vector2(0.041, 0), Vector2(0.041, -0.016), Vector2(0.031, -0.036), Vector2(-0.031, -0.036), Vector2(-0.041, -0.016), Vector2(-0.041, 0)])
-			for k in 13: cap.append(Vector2(-cos(PI * k / 12.0), -sin(PI * k / 12.0)) * 0.0268)
-			_g(n, Geo.extrude(cap, 0.021, 0.0), Geo.mat("steel", Color("7d8083")))
+			_own(n, "rod_h" if pid == "pist_forged" else "rod", Transform3D.IDENTITY, {"biela": ["biela", {"col": Color("a3a6a9"), "grain": 0.04, "rough": 0.3}]} if pid == "pist_forged" else {})
+			_own(n, pid).name = "piston"
+		"rod_caps": _own(n, "rodcap", Transform3D.IDENTITY, {"biela": ["biela", {"col": Color("a3a6a9"), "grain": 0.04, "rough": 0.3}]} if pid == "pist_forged" else {})
 		"timing_set":
-			var c := cam_pos()
-			var z := length / 2 + 0.014
-			var cols: Array = [0.0] if pid != "ts_double" else [-0.004, 0.004]
-			_g(n, _gear(0.028, 18, 0.012), steel, Geo.at(0, 0, z))
-			_g(n, _gear(0.054, 36, 0.012), Geo.mat("iron"), Geo.at(c.x, c.y, z))
-			_g(n, Geo.cyl(0.012, 0.012, -1.0, 6), steel, Geo.at(c.x, c.y, z + 0.01, Vector3(90, 0, 0)))
-			var dir := c.normalized()
-			var nn := Vector2(-dir.y, dir.x)
-			var loop := []
-			for k in 9:
-				var a := PI * k / 8.0
-				loop.append(c + (nn * cos(a) + dir * sin(a)) * 0.056)
-			for k in 9:
-				var a := PI * k / 8.0
-				loop.append((-nn * cos(a) - dir * sin(a)) * 0.030)
-			loop.append(loop[0])
-			for off in cols:
-				var pts := []
-				for q in loop: pts.append(Vector3(q.x, q.y, z + off))
-				_g(n, Geo.tube(pts, 0.0035, 6, 3), Geo.mat("steel", Color("55585b")))
-		"timing_cover":
-			var c := cam_pos()
-			var pts := PackedVector2Array()
-			for k in 13:
-				var a := deg_to_rad(lerpf(-10, 190, k / 12.0))
-				pts.append(c + Vector2(cos(a), sin(a)) * 0.072)
-			pts.append_array([Vector2(-0.105 if not v8 else -0.085, 0.0), Vector2(-0.09, -0.043), Vector2(0.09, -0.043), Vector2(0.075, 0.03)])
-			_g(n, Geo.extrude(Geometry2D.convex_hull(pts).slice(1), 0.03, 0.006), alu, Geo.at(0, 0, length / 2 + 0.019))
-			_g(n, Geo.lathe([Vector2(0.044, 0), Vector2(0.041, 0.012), Vector2(0.031, 0.012), Vector2(0.031, 0.0)]), Geo.mat("black"), Geo.at(0, 0, length / 2 + 0.034, Vector3(90, 0, 0)))
-		"oil_pump":
-			_g(n, Geo.rbox(0.07, 0.05, 0.05, 0.012), Geo.mat("iron"), Geo.at(0.03, -0.078, -length / 2 + 0.07))
-			_g(n, Geo.tube([Vector3(0.03, -0.09, -length / 2 + 0.08), Vector3(0.02, -0.125, -length / 2 + 0.11), Vector3(0, -0.135, -length / 2 + 0.17)], 0.009), steel)
-			_g(n, Geo.cyl(0.033, 0.012), steel, Geo.at(0, -0.14, -length / 2 + 0.18))
-		"oil_pan":
-			var pw := 0.235 if not v8 else 0.27
-			var dp := 0.15 if pid != "pan_deep" else 0.185
-			var m := Geo.mat("black") if pid != "pan_deep" else alu
-			_g(n, Geo.box(pw + 0.024, 0.006, length + 0.01, 0.002), Geo.mat("gasket"), Geo.at(0, -0.048, 0))
-			_g(n, Geo.box(pw + 0.02, 0.006, length + 0.008, 0.002), m, Geo.at(0, -0.054, 0))
-			var side := PackedVector2Array([Vector2(-length / 2, 0), Vector2(length / 2, 0), Vector2(length / 2 - 0.01, -0.05), Vector2(length * 0.12, -0.062), Vector2(length * 0.04, -dp + 0.012), Vector2(length * 0.02, -dp), Vector2(-length / 2 + 0.03, -dp), Vector2(-length / 2 + 0.012, -dp + 0.012)])
-			_g(n, Geo.extrude(side, pw, 0.012), m, Geo.at(0, -0.055, 0, Vector3(0, -90, 0)))
-			_g(n, Geo.cyl(0.011, 0.012, -1.0, 6), steel, Geo.at(0, -0.055 - dp - 0.004, -length * 0.25))
-		"head_gasket":
-			var sh := [["+", Geo.bx(hw - 0.004, 0.0024, hl), Transform3D.IDENTITY]]
-			for i in per: sh.append(["-", Geo.cyl(bore / 2 + 0.001, 0.02), Geo.at(0, 0, cz(i))])
-			_g(n, Geo.csg(sh, self), Geo.mat("copper") if pid == "hg_mls" else Geo.mat("gasket"), bank_xf(b, 0, deck + 0.0012, 0))
-			for i in per: _g(n, Geo.ring(bore / 2, bore / 2 + 0.004, 36), steel, bank_xf(b, 0, deck + 0.0014, cz(i)))
+			if pid == "ts_double": for dz in [-0.0042, 0.0042]: _own(n, "timing", Geo.at(0, 0, dz))
+			else: _own(n, "timing")
+		"timing_cover": _own(n, "tcover")
+		"oil_pump": _com(n, "oilpump", Geo.at(0.03, -0.074, back + 0.07), {"fund": ["alu", {}]} if pid == "op_high" else {})
+		"oil_pan": _own(n, "pan_deep" if pid == "pan_deep" else "pan", Transform3D.IDENTITY, {"carter": ["alu", {}]} if pid == "pan_deep" else {})
+		"head_gasket": _own(n, "gasket", head_xf(b), {"junta": ["cobre", {"rough": 0.42}]} if pid == "hg_mls" else {})
 		"head":
-			var o := out_side(b)
-			var sh := [["+", Geo.bx(hw, 0.087, hl), Geo.at(0, 0.0435, 0)]]
-			sh.append(["-", Geo.bx(bore * 0.62, 0.03, hl - 0.03), Geo.at(0, 0.082, 0)])
-			for i in per:
-				sh.append(["-", Geo.bx(0.02, 0.026, 0.034), Geo.at(o * hw / 2, 0.036, cz(i) + sp * 0.2)])
-				sh.append(["-", Geo.bx(0.02, 0.034, 0.034), Geo.at(-o * hw / 2, 0.042, cz(i) - sp * 0.18)])
-				sh.append(["-", Geo.cyl(0.013, 0.03), Geo.at(o * hw / 2, 0.055, cz(i) - sp * 0.2, Vector3(0, 0, 60 * o))])
-			_g(n, Geo.csg(sh, self), alu if part.get("alu", false) else (Geo.mat("iron", Color("8b8d8e")) if pid == "head_ported" else paint()), bank_xf(b, 0, deck + 0.0025, 0))
-		"valvetrain":
-			var spring := Geo.ring(0.0085, 0.0125, 16)
-			var smat := Geo.mat("steel", Color("6d7f8f")) if pid != "vt_std" else steel
-			_g(n, Geo.cyl(0.008, hl - 0.05), steel, bank_xf(b, 0, deck + 0.108, 0, Vector3(90, 0, 0)))
-			for i in per * 2:
-				var z := cz(i / 2) + (sp * 0.22 if i % 2 == 0 else -sp * 0.22)
-				for k in 5: _g(n, spring, smat, bank_xf(b, out_side(b) * 0.024, deck + 0.075 + k * 0.0062, z))
-				_g(n, Geo.cyl(0.011, 0.004), steel, bank_xf(b, out_side(b) * 0.024, deck + 0.105, z))
-				_g(n, Geo.rbox(0.062, 0.012, 0.014, 0.005, 0.002), alu if pid == "vt_race" else Geo.mat("iron"), bank_xf(b, 0, deck + 0.112, z, Vector3(0, 0, -5 * out_side(b))))
-				_g(n, Geo.cyl(0.004, 0.08), steel, bank_xf(b, -out_side(b) * 0.025, deck + 0.066, z))
+			var sw := {"pintado": ["alu", {}]} if part.get("alu", false) or dohc() else {"pintado": ["fund", {"col": Color("7e8082")}]} if pid == "head_ported" else paint_over()
+			_own(n, "head", head_xf(b), sw)
+		"valvetrain": _own(n, "valvetrain", head_xf(b), {} if pid == "vt_std" else {"resorte": ["resorte", {"col": Color("2f5f9a") if pid == "vt_sport" else Color("8a2f2a")}], "balancin": ["alu", {"grain": 0.05, "col": Color("c9b27a") if pid == "vt_race" else Color("b3b6b8")}]})
 		"valve_cover":
-			var prof := PackedVector2Array([Vector2(-hw * 0.42, 0), Vector2(hw * 0.42, 0), Vector2(hw * 0.40, 0.032), Vector2(hw * 0.27, 0.052), Vector2(-hw * 0.27, 0.052), Vector2(-hw * 0.40, 0.032)])
-			var col := Color(part.get("color", "#1d1f22"))
-			var m := Geo.mat("chrome") if pid == "vc_chrome" else Geo.mat("black", col)
-			_g(n, Geo.extrude(prof, hl - 0.004, 0.012), m, bank_xf(b, 0, deck + 0.0935, 0))
-			_g(n, Geo.box(hw * 0.88, 0.006, hl, 0.002), m, bank_xf(b, 0, deck + 0.0925, 0))
-			for k in 3: _g(n, Geo.box(0.008, 0.006, hl * 0.8, 0.002), m, bank_xf(b, (k - 1) * 0.02, deck + 0.147, 0))
-			if b == 0: _g(n, Geo.lathe([Vector2(0.0, 0.016), Vector2(0.016, 0.016), Vector2(0.019, 0.01), Vector2(0.019, 0), Vector2(0.012, 0)].map(func(q): return Vector2(q.x, 0.016 - q.y)), 20), Geo.mat("black"), bank_xf(b, 0, deck + 0.147, hl * 0.32))
-		"intake": _make_intake(n, pid)
-		"carb":
-			var c := carb_pos()
-			var barrels: int = {"carb_1": 1, "carb_2": 2, "carb_4": 4}.get(pid, 1)
-			var w := 0.07 if barrels < 2 else 0.1
-			var d := 0.08 if barrels < 4 else 0.15
-			_g(n, Geo.rbox(w + 0.02, 0.012, d + 0.02, 0.01), alu, Transform3D(Basis.IDENTITY, c + Vector3(0, 0.006, 0)) * Geo.at(0, 0, 0))
-			_g(n, Geo.rbox(w, 0.058, d, 0.01), Geo.mat("alu", Color("b89f6a")), Transform3D(Basis.IDENTITY, c + Vector3(0, 0.04, 0)))
-			_g(n, Geo.rbox(w * 0.8, 0.04, 0.03, 0.008), Geo.mat("alu", Color("b89f6a")), Transform3D(Basis.IDENTITY, c + Vector3(0, 0.035, d / 2 + 0.014)))
-			for k in barrels:
-				var q := Vector3((k % 2 - 0.5) * 0.046 if barrels > 1 else 0.0, 0.069, (k / 2 - 0.5) * 0.06 if barrels > 2 else 0.0)
-				_g(n, Geo.lathe([Vector2(0.018, -0.03), Vector2(0.019, 0.012), Vector2(0.022, 0.014), Vector2(0.0225, 0.0)], 24), alu, Transform3D(Basis.IDENTITY, c + q))
-				_g(n, Geo.cyl(0.018, 0.001), Geo.mat("brass"), Transform3D(Basis(Vector3.RIGHT, 0.5), c + q - Vector3(0, 0.008, 0)))
-		"header": _make_header(n, pid, b)
-		"spark_plugs":
-			var o := out_side(b)
-			for i in per:
-				var xf := bank_xf(b, o * hw / 2, deck + 0.0575, cz(i) - sp * 0.2, Vector3(0, 0, -60 * o))
-				_g(n, Geo.cyl(0.0105, 0.012, -1.0, 6), steel, xf * Geo.at(0, 0.004, 0))
-				_g(n, Geo.cyl(0.0065, 0.03, 0.005), Geo.mat("ceramic"), xf * Geo.at(0, 0.024, 0))
-				_g(n, Geo.cyl(0.003, 0.008), Geo.mat("brass"), xf * Geo.at(0, 0.042, 0))
-		"distributor":
-			var base := Vector3(0, deck * 0.72, -length / 2 + 0.03) if v8 else Vector3(-bore / 2 - 0.065, 0.13, length * 0.16)
-			var lean := Basis(Vector3.BACK, 0.0 if v8 else 0.38)
-			var xf := Transform3D(lean, base)
-			_g(n, Geo.cyl(0.014, 0.11), alu, xf)
-			_g(n, Geo.lathe([Vector2(0.014, 0.04), Vector2(0.036, 0.055), Vector2(0.037, 0.085)]), alu, xf)
-			var cap := Geo.mat("plastic") if pid == "di_elec" else Geo.mat("black")
-			_g(n, Geo.lathe([Vector2(0.037, 0.085), Vector2(0.036, 0.11), Vector2(0.03, 0.122), Vector2(0.0001, 0.124)]), cap, xf)
-			for i in build.cylinders():
-				var a := TAU * i / build.cylinders()
-				var st := xf * Vector3(cos(a) * 0.024, 0.128, sin(a) * 0.024)
-				_g(n, Geo.cyl(0.006, 0.02), cap, Transform3D(lean, st))
-				var bk := i / per
-				var plug := bank_xf(bk, out_side(bk) * (hw / 2 + 0.036), deck + 0.08, cz(i) - sp * 0.2).origin
-				var mid := bank_xf(bk, out_side(bk) * 0.012, deck + 0.172 + (i % per) * 0.004, lerpf(st.z, plug.z, 0.75)).origin
-				_g(n, Geo.tube([st, st + lean * Vector3(cos(a) * 0.012, 0.05, sin(a) * 0.012), mid, plug + bank_basis(bk) * Vector3(out_side(bk) * 0.015, 0.03, 0), plug], 0.0036, 8, 7), Geo.mat("rubber", Color("a32c20") if pid == "di_elec" else Color("1c1c1e")))
-		"water_pump":
-			var y := 0.125 if not v8 else 0.17
-			var z := length / 2 + 0.034
-			_g(n, Geo.rbox(0.12, 0.09, 0.03, 0.035), alu, Geo.at(0.0, y, z + 0.012))
-			_g(n, Geo.tube([Vector3(0.03, y, z + 0.015), Vector3(0.085, y - 0.02, z + 0.02), Vector3(0.12, y - 0.05, z + 0.03)], 0.018), alu)
-			_g(n, _pulley(0.06), Geo.mat("black"), Geo.at(0, y, z + 0.052, Vector3(90, 0, 0)))
-			_g(n, Geo.cyl(0.02, 0.04), steel, Geo.at(0, y, z + 0.035, Vector3(90, 0, 0)))
+			var sw := {"tapa": ["cromo", {}]} if pid == "vc_chrome" else {"tapa": ["tapa", {"col": Color("8f1d17"), "grain": 0.75, "rough": 0.5}]} if dohc() else {"tapa": ["tapa", {"col": Color(part.get("color", "#1d1f22"))}]}
+			_own(n, "cover", head_xf(b), sw)
+			if b == banks.size() - 1: _own(n, "oilcap", head_xf(b))
+		"intake": _own(n, "intake_s" if pid == "in_single" else "intake")
+		"carb": _com(n, pid, Transform3D(Basis.IDENTITY, carb_pos()))
+		"header": _own(n, ("header_t_%d" if pid == "ex_tubular" else "header_%d") % b)
+		"spark_plugs": for i in range(b * per, (b + 1) * per): _com(n, "plug", plug_xf(i))
+		"distributor": _make_distributor(n, pid)
+		"water_pump": _own(n, "wpump")
+		"alternator": _own(n, "alternator")
+		"turbo": _own(n, "turbo", Transform3D.IDENTITY, {} if pid == "tb_std" else {"fund": ["negro", {}], "silicona": ["silicona", {"col": Color("a3241c")}]})
 		"damper":
-			var y := 0.125 if not v8 else 0.17
-			var z := length / 2 + 0.086
 			var h := Node3D.new()
 			n.add_child(h)
-			_g(h, _pulley(0.075), Geo.mat("iron"), Geo.at(0, 0, z, Vector3(90, 0, 0)))
-			_g(h, Geo.cyl(0.05, 0.03), Geo.mat("black"), Geo.at(0, 0, z - 0.02, Vector3(90, 0, 0)))
-			_g(h, Geo.cyl(0.014, 0.012, -1.0, 6), steel, Geo.at(0, 0, z + 0.016, Vector3(90, 0, 0)))
-			var pts := []
-			for k in 9: pts.append(Vector3(cos(PI * k / 8.0) * 0.0585, y + sin(PI * k / 8.0) * 0.0585, z))
-			for k in 9: pts.append(Vector3(-cos(PI * k / 8.0) * 0.0735, -sin(PI * k / 8.0) * 0.0735, z))
-			pts.append(pts[0])
-			_g(n, Geo.tube(pts, 0.0055, 6, 3), Geo.mat("rubber"))
+			_own(h, "damper")
+			_own(n, "belt")
 		"flywheel":
 			n.set_meta("spin", 1.0)
-			var m := steel if pid == "fw_light" else Geo.mat("iron")
-			var z := -length / 2 - 0.034
-			_g(n, Geo.lathe([Vector2(0.0001, -0.012), Vector2(0.142, -0.012), Vector2(0.142, 0.012), Vector2(0.05, 0.012), Vector2(0.048, 0.004), Vector2(0.0001, 0.004)], 48), m, Geo.at(0, 0, z, Vector3(-90, 0, 0)))
-			_g(n, _gear(0.145, 110, 0.011), steel, Geo.at(0, 0, z + 0.003))
-			for k in 6: _g(n, Geo.cyl(0.008, 0.008, -1.0, 6), steel, Geo.at(cos(TAU * k / 6) * 0.03, sin(TAU * k / 6) * 0.03, z - 0.008, Vector3(90, 0, 0)))
+			_com(n, "flywheel_l" if pid == "fw_light" else "flywheel", Geo.at(0, 0, back - 0.034), {"volante": ["acero", {"rough": 0.34}]} if pid == "fw_light" else {})
 		"clutch":
 			n.set_meta("spin", 1.0)
-			var z := -length / 2 - 0.046
-			_g(n, Geo.cyl(0.112, 0.008, -1.0, 48), Geo.mat("copper" if pid != "cl_std" else "gasket"), Geo.at(0, 0, z - 0.004, Vector3(90, 0, 0)))
-			_g(n, Geo.lathe([Vector2(0.125, 0), Vector2(0.125, 0.012), Vector2(0.108, 0.034), Vector2(0.07, 0.038), Vector2(0.07, 0.03)], 48), Geo.mat("alu") if pid == "cl_race" else Geo.mat("iron"), Geo.at(0, 0, z - 0.006, Vector3(-90, 0, 0)))
-			for k in 18:
-				var a := TAU * k / 18
-				_g(n, Geo.box(0.011, 0.05, 0.003, 0.001), steel, Transform3D(Basis(Vector3.BACK, a), Vector3(-sin(a), cos(a), 0) * 0.05 + Vector3(0, 0, z - 0.038)))
-		"oil_filter":
-			var pw := 0.12 if not v8 else 0.137
-			var col := Color("d9772b") if pid != "oil_synth" else Color("2f6fb0")
-			_g(n, Geo.lathe([Vector2(0.034, 0), Vector2(0.038, 0.006), Vector2(0.038, 0.085), Vector2(0.03, 0.095), Vector2(0.0001, 0.096)]), Geo.mat("black", col), Geo.at(-pw, 0.02, -length * 0.22, Vector3(0, 0, 100)))
+			_com(n, "clutch", Geo.at(0, 0, back - 0.0535), {} if pid == "cl_std" else {"prensa": ["alu" if pid == "cl_race" else "negro", {}], "disco": ["cobre", {"rough": 0.6}]})
+		"starter": _com(n, "starter", Geo.at(0.158 if not v8 else 0.174, -0.012, back - 0.002))
+		"oil_filter": _com(n, "oilfilter", Geo.at(-0.119 if not v8 else -0.136, 0.0245, -length * 0.22, Vector3(0, 0, 100)), {"filtro": ["filtro", {"col": Color("2f6fb0")}]} if pid == "oil_synth" else {})
 	return n
 
 func carb_pos() -> Vector3:
 	return Vector3(0, deck * 0.707 + 0.155, 0) if v8 else Vector3(-bore / 2 - 0.135, deck + 0.105, 0)
 
-func _make_intake(n: Node3D, pid: String) -> void:
-	var m := Geo.mat("alu") if pid == "in_single" else Geo.mat("alu", Color("9a9d9f"))
-	var c := carb_pos()
-	_g(n, Geo.rbox(0.09, 0.05, 0.17 if v8 or pid == "in_single" else 0.1, 0.012), m, Transform3D(Basis.IDENTITY, c - Vector3(0, 0.025, 0)))
-	var hw := bore + 0.066
-	for i in build.cylinders():
-		var b := i / per
-		var o := out_side(b)
-		var port := bank_xf(b, -o * hw / 2, deck + 0.0445, cz(i) - sp * 0.18).origin
-		var out := bank_basis(b) * Vector3(-o * 0.035, 0.006, 0)
-		var pl := Vector3(clampf(port.x - c.x, -0.03, 0.03), -0.03, clampf(port.z * 0.45, -0.07, 0.07))
-		_g(n, Geo.tube([port, port + out, c + pl], 0.0185 if pid != "in_single" else 0.0215, 14, 8), m)
-		_g(n, Geo.box(0.008, 0.05, 0.05), m, bank_xf(b, -o * (hw / 2 + 0.004), deck + 0.0445, cz(i) - sp * 0.18))
-	if v8: _g(n, Geo.box(0.15, 0.012, length - 0.04), m, Geo.at(0, deck * 0.707 + 0.03, 0))
-
-func _make_header(n: Node3D, pid: String, b: int) -> void:
-	var o := out_side(b)
-	var hw := bore + 0.066
-	var tubular := pid == "ex_tubular"
-	var m := Geo.mat("steel", Color("a89f94")) if tubular else Geo.mat("rust")
-	var end := bank_xf(b, o * (hw / 2 + 0.11), 0, 0).origin
-	end = Vector3(o * (absf(end.x) if not v8 else 0.245), -0.03 if tubular else 0.10, -length / 2 + 0.02)
-	for i in per:
-		var p := bank_xf(b, o * hw / 2, deck + 0.0385, cz(i) + sp * 0.2).origin
-		var out := bank_basis(b) * Vector3(o, 0, 0)
-		_g(n, Geo.box(0.008, 0.044, 0.05), m, bank_xf(b, o * (hw / 2 + 0.004), deck + 0.0385, cz(i) + sp * 0.2))
-		if tubular:
-			var spread := Vector3((i % 2 - 0.5) * 0.034, (i / 2 - (per / 2 - 1) / 2.0) * 0.034, 0.05)
-			_g(n, Geo.tube([p, p + out * 0.05, p + out * 0.075 + Vector3(0, -0.05, -0.02), end + spread + Vector3(0, 0.03, 0.05), end + spread * Vector3(0.6, 0.6, 0)], 0.0165, 14, 8), m)
+func _make_distributor(n: Node3D, pid: String) -> void:
+	var cyls := build.cylinders()
+	var xf: Transform3D
+	if dohc(): xf = head_xf(0) * Geo.at(0, 0, 0) # atrás de la tapa, en la punta del árbol de admisión
+	elif v8: xf = Transform3D(Basis.IDENTITY, Vector3(0, deck * 0.72 + 0.02, -length / 2 + 0.035))
+	else: xf = Transform3D(Basis(Vector3.BACK, 0.38), Vector3(-bore / 2 - 0.065, 0.13, length * 0.16))
+	if dohc(): xf = Transform3D(Basis(Vector3.RIGHT, -PI / 2), bank_xf(0, -CAM_X * out_side(0), deck + 0.0895, -length / 2 - 0.045).origin)
+	var red := pid == "di_elec"
+	_com(n, "dist_%d" % cyls, xf, {"tapadist": ["tapadist", {"col": Color("7c1d14")}]} if red else {})
+	var r := 0.0245 if cyls < 12 else 0.0275
+	var wire := MotorMat.get_mat("goma", _old, {"col": Color("8e2018") if red else Color("17171a"), "rough": 0.45, "grain": 0.0})
+	for i in cyls:
+		var a := TAU * i / cyls
+		var st := xf * Vector3(cos(a) * r, 0.118, sin(a) * r)
+		var bk := i / per
+		var o := out_side(bk)
+		var p := plug_xf(i)
+		var top := 0.064 if not dohc() else 0.090
+		_com(n, "boot_d" if dohc() else "boot", p)
+		_com(n, "boot", Transform3D(xf.basis * Basis(Vector3.RIGHT, PI), xf * Vector3(cos(a) * r, 0.158, sin(a) * r)) * Geo.at(0, 0, 0))
+		var e := p * Vector3(0, top, 0)
+		var up := xf.basis.y
+		var s0 := xf * Vector3(cos(a) * r, 0.146, sin(a) * r)
+		var lane := (i % per) * 0.0085 # los cables van peinados, uno al lado del otro
+		var pts := []
+		if dohc():
+			var y := p * Vector3(0, top + 0.012, 0)
+			var tail := bank_xf(bk, (lane - per * 0.004) * 1.0, deck + 0.131, -length / 2 + 0.02).origin
+			pts = [s0, s0 + up * 0.022 + Vector3(0, 0.01, 0), tail + Vector3(0, 0.012, -0.045), tail, Vector3(tail.x, tail.y, 0).lerp(Vector3(y.x, y.y, 0), 0.5) + Vector3(0, 0, lerpf(tail.z, y.z, 0.8)), y, e]
+		elif v8:
+			var rail := bank_xf(bk, o * (0.030 + lane * 0.6), deck + 0.0025 + 0.156, 0).origin
+			pts = [s0, s0 + up * 0.030 + Vector3(o * 0.02, 0, 0), Vector3(rail.x, rail.y + 0.004, clampf(s0.z + 0.05 + lane, -length / 2, e.z)), Vector3(rail.x, rail.y, lerpf(s0.z, e.z, 0.85)), p * Vector3(0, top + 0.040, 0) + bank_basis(bk) * Vector3(0, 0.018, 0), p * Vector3(0, top + 0.012, 0), e]
 		else:
-			_g(n, Geo.tube([p, p + out * 0.035, p + out * 0.055 + Vector3(0, -0.02, -0.02)], 0.02, 12, 5), m)
-	if tubular:
-		_g(n, Geo.tube([end + Vector3(0, 0, 0.01), end + Vector3(0, -0.01, -0.06), end + Vector3(0, -0.02, -0.14)], 0.042, 18, 6, 0.03), m)
-	else:
-		var a := bank_xf(b, o * (hw / 2 + 0.052), deck + 0.022, length / 2 - 0.03).origin
-		var z := bank_xf(b, o * (hw / 2 + 0.052), deck + 0.012, -length / 2 + 0.05).origin
-		_g(n, Geo.tube([a, (a + z) / 2, z, end + Vector3(0, 0.02, 0), end + Vector3(0, -0.06, -0.03)], 0.027, 14, 7), m)
+			var rail := Vector3(-0.030 + lane * 0.9, deck + 0.0025 + 0.153, 0)
+			pts = [s0, s0 + up * 0.030, Vector3(rail.x - 0.05, rail.y - 0.01, lerpf(s0.z, e.z, 0.35)), Vector3(rail.x, rail.y, lerpf(s0.z, e.z, 0.6)), Vector3(bore / 2 + 0.012, rail.y - 0.012, lerpf(s0.z, e.z, 0.95)), p * Vector3(0, top + 0.022, 0), e]
+		_g(n, Geo.tube(pts, 0.0036, 10, 8), wire)
 
 func _shell(ro: float, ri: float, w: float) -> ArrayMesh:
 	var p := PackedVector2Array()
@@ -580,13 +441,3 @@ func _open_ring(ri: float, ro: float, h: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.append_from(m, 0, Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO))
 	return st.commit()
-
-func _gear(r: float, teeth: int, w: float) -> ArrayMesh:
-	var p := PackedVector2Array()
-	for i in teeth:
-		for q in [[0.0, 0.0], [0.25, 0.0], [0.4, 0.005], [0.75, 0.005]]:
-			p.append(Vector2.from_angle(TAU * (i + q[0]) / teeth) * (r - 0.003 + q[1] * minf(1.0, r / 0.03)))
-	return Geo.extrude(p, w)
-
-func _pulley(r: float) -> ArrayMesh:
-	return Geo.lathe([Vector2(0.0001, -0.004), Vector2(r * 0.7, -0.004), Vector2(r * 0.75, -0.013), Vector2(r, -0.013), Vector2(r, -0.009), Vector2(r - 0.01, 0), Vector2(r, 0.009), Vector2(r, 0.013), Vector2(r * 0.75, 0.013), Vector2(r * 0.7, 0.004), Vector2(0.0001, 0.004)], 40)

@@ -58,9 +58,10 @@ func run_quarter(spec: Dictionary, shift_rpm: float, skill := 0.95) -> Dictionar
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
-	for part in (args if args.size() else PackedStringArray(["armado", "tero", "nandu", "carancho", "rivales", "roturas", "mapa", "manejo", "transito", "encargos"])):
+	for part in (args if args.size() else PackedStringArray(["armado", "tero", "nandu", "carancho", "rivales", "roturas", "motores", "mapa", "manejo", "transito", "encargos"])):
 		match part:
 			"armado": test_assembly()
+			"motores": test_engines()
 			"rivales": test_rivals()
 			"roturas": test_bad_build()
 			"mapa": test_world()
@@ -122,6 +123,42 @@ func test_assembly() -> void:
 		ok(full.take_off(t) == "", "desarmar " + t)
 	var hg: Dictionary = full.inventory.filter(func(i): return i["type"] == "head_gasket")[0]
 	ok(full.place("head_gasket_0", hg) != "", "la junta usada no se reutiliza")
+
+## Todos los motores se arman de punta a punta, y las partidas viejas siguen andando.
+func test_engines() -> void:
+	print("== motores ==")
+	var done := {}
+	for id in Catalog.cars():
+		var eng: String = Catalog.car(id)["engine"]
+		if done.has(eng): continue
+		done[eng] = true
+		var c := assembled(id, false)
+		var b := c.build()
+		var s := EngineModel.summary(b)
+		print("%s: %d cv a %d, %d Nm a %d, %d piezas" % [Catalog.engine(eng)["name"], s["hp"], s["hp_rpm"], s["tq"], s["tq_rpm"], b.slots().size()])
+		near(s["hp"] / s["liters"], 32, 110, eng + " potencia por litro")
+		near(s["hp_rpm"], 4000, s["safe_rpm"] + 300, eng + " régimen de potencia")
+		if b.dohc():
+			ok(b.remove("cam_0")["error"] != "", eng + ": la leva no sale con los puentes puestos")
+			b.installed["cam_cap_0_0"]["bolts"].fill(4.0)
+			ok(b.diagnose().any(func(d): return "puentes de levas" in d["text"]), eng + ": avisa de los puentes flojos")
+			b.installed["cam_cap_0_0"]["bolts"].fill(b.slot("cam_cap_0_0")["spec"])
+		if Catalog.engine(eng).get("turbo", false):
+			ok(EngineModel.boost(b, 1200) < 0.05 and EngineModel.boost(b, 5000) > 0.5, eng + ": el turbo sopla recién arriba")
+			b.installed.erase("turbo")
+			ok(EngineModel.summary(b)["hp"] < s["hp"] * 0.8, eng + ": sin turbo pierde potencia")
+			b.installed["turbo"] = {"bolts": [], "faults": 0, "stretched": 0}
+		# Como se guardaba antes de la versión 0.6
+		var d: Dictionary = JSON.parse_string(JSON.stringify(b.to_dict()))
+		for k in ["alternator", "starter"]:
+			d["installed"].erase(k)
+			d["items"].erase(k)
+		if b.dohc():
+			for k in d["installed"].keys(): if k.begins_with("cam_"): d["installed"].erase(k)
+			d["installed"]["cam"] = {"bolts": [], "faults": 0, "stretched": 0}
+		var old := EngineBuild.from_dict(d)
+		if not Catalog.engine(eng).get("turbo", false): ok(old.complete() and old.can_start(), eng + ": la partida vieja abre armada: " + str(old.diagnose()))
+		ok(old.orphans.is_empty(), eng + ": no sobran piezas")
 
 func test_power(car: String) -> void:
 	print("== potencia %s ==" % car)

@@ -79,8 +79,10 @@ func add_car(id: String, disassembled: bool) -> String:
 	cars[key] = {"model": id, "color": Catalog.car(id)["color"], "body": 1.0, "parts": {"gearbox": "gb_4", "diff": "df_373" if id != "carancho" else "df_323", "tires": "ti_street", "suspension": "su_std"}, "engine": b, "state": CarBuild.generate(id, hash(key), 0.93, 0.12)}
 	sync(key)
 	if disassembled:
-		for p in ["crank_cast", "caps_std", "cam_208", "ts_std", "tc_std", "op_std", "pan_std", "head_std", "vt_std", "vc_std", "in_std", "carb_1", "ex_std", "di_points", "wp_std", "da_std", "fw_std", "cl_std"]:
+		block["age"] = 0.6
+		for p in ["crank_cast", "caps_std", "cam_208", "ts_std", "tc_std", "op_std", "pan_std", "head_std", "vt_std", "vc_std", "in_std", "carb_1", "ex_std", "di_points", "wp_std", "da_std", "al_std", "st_std", "fw_std", "cl_std"] + (["tb_std"] if Catalog.engine(eng).get("turbo", false) else []):
 			var it := EngineBuild.new_item(p, eng)
+			it["age"] = rng.randf_range(0.4, 0.75)
 			if p == "crank_cast": it["wear"] = 0.06
 			if p == "head_std": it["warp"] = rng.randf_range(0.08, 0.14)
 			inventory.append(it)
@@ -128,6 +130,7 @@ func take_off(slot_id: String) -> String:
 ## Motor ya montado, con un desgaste parejo de 0 (nuevo) a 1 (fundido).
 static func used_engine(engine_id: String, wear: float, tuned: bool, rng: RandomNumberGenerator) -> EngineBuild:
 	var block := EngineBuild.new_item("block_std", engine_id, 0.0, 0.01 + 0.12 * wear)
+	block["age"] = wear * 0.95
 	var b := EngineBuild.new(engine_id, block)
 	for s in b.slots():
 		var type := b.set_type(s["id"])
@@ -135,10 +138,12 @@ static func used_engine(engine_id: String, wear: float, tuned: bool, rng: Random
 			var opts: Array = Catalog.parts()[type]
 			var p: Dictionary = opts[0]
 			if tuned and opts.size() > 1 and rng.randf() < 0.6 and type != "head_gasket": p = opts[1]
-			if type == "valvetrain" and p["max_lift"] < b.item_part("cam")["lift"]: p = opts[1]
+			if type == "valvetrain" and p["max_lift"] < b.item_part("cam").get("lift", 0.0): p = opts[1]
+			if type == "cam" and p["lift"] > b.item_part("valvetrain").get("max_lift", 99.0): p = opts[0]
 			var it := EngineBuild.new_item(p["id"], engine_id)
 			it["wear"] = 0.06 * wear if type == "crank" else wear if type in ["rings", "main_bearings", "rod_bearings", "valvetrain", "head_gasket", "pistons"] else 0.0
 			if type == "head": it["warp"] = 0.11 * wear
+			it["age"] = clampf(wear * 0.95 + rng.randf_range(-0.05, 0.05), 0.0, 1.0)
 			b.items[type] = it
 		var bolts := []
 		bolts.resize(s["bolts"])
@@ -223,18 +228,21 @@ func machine(job: String) -> String:
 			if b.items["block"]["size"] >= 1.0: return "El block ya está en su última sobremedida (+1,00). Hay que cambiarlo."
 			b.items["block"]["size"] += 0.5
 			b.items["block"]["wear"] = 0.0
+			b.items["block"]["age"] = 0.0 # sale lavado de la rectificadora
 		"crank":
 			var c := find_loose("crank")
 			if c.is_empty(): return "El cigüeñal tiene que estar fuera del motor."
 			if c["size"] >= 0.5: return "El cigüeñal ya está en su última submedida (0,50)."
 			c["size"] += 0.25
 			c["wear"] = 0.0
+			c["age"] = 0.0
 		"head":
 			var h := find_loose("head")
 			if h.is_empty(): return "La tapa de cilindros tiene que estar fuera del motor."
 			if h["skim"] >= 1.5: return "La tapa ya no admite más cepillado."
 			h["skim"] += 0.5
 			h["warp"] = 0.0
+			h["age"] = 0.0
 	money -= cost
 	return ""
 
@@ -291,6 +299,7 @@ static func load_saved() -> Career:
 		var k: Dictionary = d["cars"][id]
 		var mod: String = k.get("model", id) # las partidas viejas usaban el modelo como clave
 		c.cars[id] = {"model": mod, "color": k.get("color", Catalog.car(mod)["color"]), "body": k.get("body", 1.0), "parts": k["parts"], "engine": EngineBuild.from_dict(k["engine"])}
+		c.inventory.append_array(c.cars[id]["engine"].orphans)
 		if k.has("owner"): c.cars[id]["owner"] = k["owner"]
 		if k.has("state"): c.cars[id]["state"] = CarBuild.from_dict(k["state"])
 		else: # partidas de antes del taller completo

@@ -200,8 +200,10 @@ def save(parts, path):
     def put(a, target, kind, comp):
         while len(buf) % 4: buf.append(0)
         o = len(buf); buf.extend(a.tobytes()); views.append(dict(buffer=0, byteOffset=o, byteLength=a.nbytes, target=target))
+        if comp == 5120: views[-1]['byteStride'] = 4
         d = dict(bufferView=len(views) - 1, componentType=comp, count=len(a) if kind != 'SCALAR' else a.size, type=kind)
         if kind == 'VEC3' and target == 34962 and comp == 5126: d['min'] = a.min(0).tolist(); d['max'] = a.max(0).tolist()
+        if comp == 5120: d['normalized'] = True
         acc.append(d); return len(acc) - 1
     for name, v in parts.items():
         m, pos = v if isinstance(v, tuple) else (v, (0, 0, 0)); pr = []; m.weld()
@@ -209,11 +211,11 @@ def save(parts, path):
             if mat not in mats: mats.append(mat)
             V, N, F = b[0][0].astype('<f4'), b[1][0].astype('<f4'), b[2][0]
             uv = np.zeros((len(V), 2), '<f4')
-            i = F.astype('<u4').ravel()
-            pr.append(dict(attributes=dict(POSITION=put(V, 34962, 'VEC3', 5126), NORMAL=put(N, 34962, 'VEC3', 5126)), indices=put(i, 34963, 'SCALAR', 5125), material=mats.index(mat)))
+            big = len(V) > 65535; i = F.astype('<u4' if big else '<u2').ravel()
+            pr.append(dict(attributes=dict(POSITION=put(V, 34962, 'VEC3', 5126), NORMAL=put(np.c_[np.clip(np.round(N * 127), -127, 127), np.zeros(len(N))].astype('i1'), 34962, 'VEC3', 5120)), indices=put(i, 34963, 'SCALAR', 5125 if big else 5123), material=mats.index(mat)))
         if not pr: continue
         meshes.append(dict(name=name, primitives=pr)); nodes.append(dict(name=name, mesh=len(meshes) - 1, translation=[float(x) for x in pos]))
     while len(buf) % 4: buf.append(0)
-    j = dict(asset=dict(version='2.0'), scene=0, scenes=[dict(nodes=list(range(len(nodes))))], nodes=nodes, meshes=meshes, materials=[dict(name=x, pbrMetallicRoughness=dict(roughnessFactor=0.5)) for x in mats], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(buf))])
+    j = dict(asset=dict(version='2.0'), extensionsUsed=['KHR_mesh_quantization'], scene=0, scenes=[dict(nodes=list(range(len(nodes))))], nodes=nodes, meshes=meshes, materials=[dict(name=x, pbrMetallicRoughness=dict(roughnessFactor=0.5)) for x in mats], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(buf))])
     js = json.dumps(j, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
     with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, 28 + len(js) + len(buf)) + struct.pack('<I4s', len(js), b'JSON') + js + struct.pack('<I4s', len(buf), b'BIN\0') + buf)

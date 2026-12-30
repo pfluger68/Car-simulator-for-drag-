@@ -11,15 +11,21 @@ static func _p(b: EngineBuild, type: String, key: String, fallback: float) -> fl
 
 ## Régimen al que se ahoga cada restricción; se combinan como resistencias en serie.
 static func choke_rpm(b: EngineBuild) -> float:
-	var ref: float = b.def()["redline_ref"] * 1.3
+	var ref: float = b.def()["redline_ref"] * 1.3 * (1.0 + 0.6 * sport(b))
 	var r := 0.0
 	for t in [["head", 0.42], ["carb", 0.23], ["intake", 0.13], ["header", 0.22]]:
 		r += t[1] / pow(_p(b, t[0], "flow", 1.0), 2)
 	var bore_gain := pow(b.bore() / b.def()["bore"], 2)
 	return ref / sqrt(r) / bore_gain
 
+## Cuánto de fábrica está pensado para girar alto, de 0 a 1.
+static func sport(b: EngineBuild) -> float: return float(b.def().get("sport", 0.0))
+
+## Régimen que aguanta el encendido.
+static func spark_rpm(b: EngineBuild) -> float: return _p(b, "distributor", "max_rpm", 5800.0) * maxf(1.0, b.def()["redline_ref"] / 5800.0)
+
 static func effective_duration(b: EngineBuild) -> float:
-	return _p(b, "cam", "duration", 208.0) - maxf(0.0, b.adjust["lash"] - 0.3) * 60.0
+	return _p(b, "cam", "duration", 208.0) + 40.0 * sport(b) - maxf(0.0, b.adjust["lash"] - 0.3) * 60.0
 
 static func torque_peak_rpm(b: EngineBuild) -> float:
 	## Más duración corre el par hacia arriba. Atrasar la leva también.
@@ -38,7 +44,7 @@ static func knock(b: EngineBuild, advance := -1.0) -> float:
 	var adv: float = b.adjust["advance"] if advance < 0.0 else advance
 	var alu: float = 0.6 if b.item_part("head").get("alu", false) else 0.0
 	var limit := 10.3 + (OCTANE - 95.0) * 0.14 + alu + (_p(b, "spark_plugs", "heat", 1.0) - 1.0) * 3.0
-	var load_cr := b.compression() - (effective_duration(b) - 208.0) * 0.022 + (adv - 34.0) * 0.11
+	var load_cr := b.compression() + _p(b, "turbo", "boost", 0.0) * 3.2 - (effective_duration(b) - 208.0) * 0.022 + (adv - 34.0) * 0.11
 	var lean: float = maxf(0.0, 1.0 - b.adjust["jet"] / ideal_jet(b)) * 6.0
 	return maxf(0.0, load_cr + lean - limit)
 
@@ -48,6 +54,11 @@ static func safe_advance(b: EngineBuild) -> float:
 		a -= 1.0
 	return a
 
+## Presión del turbo en bar: sube recién cuando hay gases para moverlo.
+static func boost(b: EngineBuild, rpm: float) -> float:
+	if not b.has_slot("turbo"): return 0.0
+	return _p(b, "turbo", "boost", 0.0) / (1.0 + exp((_p(b, "turbo", "spool", 2500.0) - rpm) / 330.0))
+
 static func float_rpm(b: EngineBuild) -> float:
 	return _p(b, "valvetrain", "float_rpm", 1.0) * b.def()["redline_ref"] * (0.9 + 0.1 * b.health["valves"])
 
@@ -56,8 +67,8 @@ static func piston_speed(b: EngineBuild, rpm: float) -> float:
 
 ## Régimen máximo que aguantan pistones y bielas con seguridad.
 static func safe_rpm(b: EngineBuild) -> float:
-	var by_speed: float = _p(b, "pistons", "speed", 18.0) * 60.0 / (2.0 * b.def()["stroke"] / 1000.0)
-	return minf(minf(by_speed, float_rpm(b)), _p(b, "distributor", "max_rpm", 5800.0))
+	var by_speed: float = _p(b, "pistons", "speed", 18.0) * (1.0 + 0.28 * sport(b)) * 60.0 / (2.0 * b.def()["stroke"] / 1000.0)
+	return minf(minf(by_speed, float_rpm(b)), spark_rpm(b))
 
 static func sealing(b: EngineBuild) -> float:
 	var s := _p(b, "rings", "seal", 0.96)
@@ -85,7 +96,8 @@ static func torque_at(b: EngineBuild, rpm: float) -> float:
 	var x := (rpm - tp) / (tp + 1300.0)
 	var ve := (0.92 + (dur - 208.0) * 0.0022 + minf(choke_rpm(b) / b.def()["redline_ref"] - 1.3, 1.0) * 0.14) * (1.0 - (0.24 if x > 0.0 else 0.42) * x * x)
 	ve += (_p(b, "header", "flow", 1.0) - 1.0) * 0.07 * exp(-pow((rpm - tp * 1.15) / 1500.0, 2))
-	ve = maxf(ve, 0.15)
+	ve += 0.14 * sport(b) # cuatro válvulas por cilindro
+	ve = maxf(ve, 0.15) * (1.0 + 0.8 * boost(b, rpm))
 	ve /= pow(1.0 + pow(rpm / choke_rpm(b), 5.0), 0.25)
 	var cr := maxf(b.compression(), 4.0)
 	var eta := 0.605 * (1.0 - pow(cr, -0.4))
@@ -96,7 +108,7 @@ static func torque_at(b: EngineBuild, rpm: float) -> float:
 	eta *= clampf(1.0 - 4.5 * pow(jr - 1.0, 2) * (2.2 if jr < 1.0 else 1.0), 0.3, 1.0)
 	eta *= 1.0 - clampf(absf(b.adjust["plug_gap"] - 0.8) - 0.15, 0.0, 0.5) * 0.3
 	eta *= sealing(b)
-	var spark := _p(b, "distributor", "max_rpm", 5800.0)
+	var spark := spark_rpm(b)
 	eta *= 1.0 / (1.0 + exp((rpm - spark * 1.06) / 130.0))
 	eta *= 1.0 / (1.0 + exp((rpm - float_rpm(b) * 1.07) / 160.0))
 	eta *= 1.0 - _p(b, "timing_set", "scatter", 1.0) * 0.005
@@ -135,7 +147,7 @@ static func damage_rates(b: EngineBuild, rpm: float, load: float, accel_g := 0.0
 	var d := {"rings": 0.00004, "bearings": 0.00003, "valves": 0.00003, "gasket": 0.00002, "rods": 0.00001}
 	var k := knock(b) * load
 	var tq := maxf(0.0, torque_at(b, clampf(rpm, 500.0, MAX_RPM))) * load
-	var spec_tq := b.displacement() * 78.0
+	var spec_tq := b.displacement() * (78.0 if not b.has_slot("turbo") else 112.0)
 	d["rings"] += k * 0.012 + maxf(0.0, b.ring_gap_spec()[0] - 0.02 - b.ring_gap()) * 0.35 * load
 	var over := maxf(0.0, rpm / safe_rpm(b) - 1.0)
 	d["valves"] += maxf(0.0, rpm / float_rpm(b) - 1.0) * 1.1
@@ -145,6 +157,7 @@ static func damage_rates(b: EngineBuild, rpm: float, load: float, accel_g := 0.0
 	oil *= 1.0 - clampf(accel_g - 0.55, 0.0, 0.8) * 0.5 * _p(b, "oil_pan", "surge", 1.0)
 	var bl := minf(_p(b, "main_bearings", "load", 1.0), _p(b, "rod_bearings", "load", 1.0))
 	d["bearings"] += maxf(0.0, need - oil) * 0.03 / bl + maxf(0.0, tq / spec_tq / bl - 1.35) * 0.02
+	if b.dohc(): d["valves"] += (1.0 - b.type_quality("cam_caps")) * 0.06 * (0.2 + load)
 	d["bearings"] += (1.0 - b.type_quality("main_caps")) * 0.08 * (0.2 + load)
 	if b.main_clearance() < 0.022 or b.rod_clearance() < 0.022: d["bearings"] += 0.05
 	var seal: float = _p(b, "head_gasket", "seal", 1.0) * b.type_quality("head")

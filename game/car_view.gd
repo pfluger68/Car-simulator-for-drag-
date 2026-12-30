@@ -89,14 +89,15 @@ static func put(n: String, xf: Transform3D, bad := 0.0, swap := {}) -> MeshInsta
 func _shell() -> void:
 	var s := scene(car_id).instantiate()
 	hood_pivot = Node3D.new()
-	hood_pivot.position = Vector3(0, body["belt"] + 0.02, L / 2 - body["hood"] * L + 0.04)
+	var lid := "trunk" if mid() else "hood" # la tapa del motor
+	hood_pivot.position = Vector3(0, body["belt"] + 0.02, L / 2 - body["hood"] * L + 0.04) if not mid() else Vector3(0, body["belt"] + 0.01, L / 2 - body["deck"] * L)
 	hull.add_child(hood_pivot)
 	for mi: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
 		mi.get_parent().remove_child(mi)
 		mi.owner = null
 		var n := String(mi.name)
 		panels[n] = mi
-		if n == "hood":
+		if n == lid:
 			hood_pivot.add_child(mi)
 			mi.position = -hood_pivot.position
 		else: hull.add_child(mi)
@@ -215,7 +216,8 @@ static func wheel(it: Dictionary, xf: Transform3D, tw: float, r: float) -> Array
 	var b := xf * Transform3D(Basis.from_scale(Vector3(tw, r, r)), Vector3.ZERO)
 	return [put("cubierta_" + kind, b, it["wear"] * 0.8), put("llanta_" + st, b, clampf(it["wear"] * 1.2 - 0.2, 0.0, 1.0))]
 
-func engine_z() -> float: return L / 2 - body["hood"] * L + 0.12
+func mid() -> bool: return c.get("mid", false) # motor central, detrás de los asientos
+func engine_z() -> float: return rear_z + 0.06 if mid() else L / 2 - body["hood"] * L + 0.12
 
 func _loose() -> void:
 	var zf: float = L / 2 - body["hood"] * L - 0.03
@@ -227,21 +229,23 @@ func _loose() -> void:
 	var len_ := engine_view.length if engine_view else 0.6
 	if state.parts.has("air_filter"):
 		var sport: bool = state.parts["air_filter"]["id"] == "af_sport"
-		var top := minf(0.32 + _eng.end.y, hood_y(ez + len_ * 0.5) - 0.075)
+		var top := minf(ey() + _eng.end.y, hood_y(ez + len_ * 0.5) - 0.075)
 		var n := [Geo.inst(Geo.lathe([Vector2(0.03, -0.028), Vector2(0.135, -0.028), Vector2(0.135, 0.024), Vector2(0.03, 0.03)], 40), CarMat.worn("rubber" if not sport else "springred", state.wear("air_filter")))]
 		for y in [-0.032, 0.03]: n.append(Geo.inst(Geo.lathe([Vector2(0.0001, y + 0.008), Vector2(0.142, y + 0.006), Vector2(0.147, y), Vector2(0.142, y - 0.006), Vector2(0.0001, y - 0.006)], 40), CarMat.worn("chrome" if sport else "trimgloss", state.wear("air_filter") * 0.5)))
 		_add("air_filter", hull, n)
 		slots["air_filter"].position = Vector3(0, top, ez + len_ * 0.5)
+		if engine_view and engine_view.nodes.has("turbo"): # filtro cónico en la boca del turbo
+			slots["air_filter"].transform = Transform3D(Basis(Vector3.RIGHT, PI / 2).scaled(Vector3(0.52, 0.52, 1.0)), engine_view.position + Vector3(0.265, -0.016, -engine_view.length / 2 + 0.17))
 	if state.parts.has("fuel_filter"):
 		_add("fuel_filter", hull, [Geo.inst(Geo.cyl(0.024, 0.075), CarMat.worn("alu", state.wear("fuel_filter"))), Geo.inst(Geo.cyl(0.006, 0.14), CarMat.worn("steel"))])
-		slots["fuel_filter"].transform = Geo.at(W - 0.58, 0.56, zf + 0.42, Vector3(90, 0, 0))
+		slots["fuel_filter"].transform = Geo.at(W - 0.58, 0.56, zf + 0.42 if not mid() else rear_z - R - 0.18, Vector3(90, 0, 0))
 	if state.parts.has("battery"):
 		var w := state.wear("battery")
 		var n := [Geo.inst(Geo.rbox(0.17, 0.17, 0.23, 0.012, 0.006), CarMat.worn("battery", w * 0.6))]
 		for z in [-0.07, 0.07]: n.append(Geo.inst(Geo.cyl(0.011, 0.02), CarMat.worn("steel", w), Geo.at(0, 0.094, z)))
 		n.append(Geo.inst(Geo.box(0.10, 0.002, 0.12, 0.001), CarMat.fixed("plate"), Geo.at(0, 0.0865, 0)))
 		_add("battery", hull, n)
-		slots["battery"].position = Vector3(-(W - 0.60), 0.60, zf + 0.29)
+		slots["battery"].position = Vector3(-(W - 0.60), 0.60, zf + 0.29 if not mid() else rear_z - R - 0.20)
 	if state.parts.has("belt"):
 		var z := ez + len_ + 0.012
 		var pts := []
@@ -251,10 +255,10 @@ func _loose() -> void:
 		_add("belt", hull, [Geo.inst(Geo.tube(pts, 0.006, 6, 2), CarMat.worn("rubber", state.wear("belt")))])
 	if pickable: # tapón del cárter
 		_add("drain", hull, [Geo.inst(Geo.cyl(0.013, 0.016, -1.0, 6), CarMat.worn("steel")), Geo.inst(Geo.cyl(0.018, 0.005), CarMat.worn("alu"), Geo.at(0, 0.01, 0))])
-		slots["drain"].position = Vector3(0.0, 0.32 - -_eng.position.y, ez + len_ * 0.35)
+		slots["drain"].position = Vector3(0.0, ey() - -_eng.position.y, ez + len_ * 0.35)
 		slots["drain"].visible = state.oil["plug"] >= 0.0
 
-func hood_y(z: float) -> float: return lerpf(body["belt"] + 0.02, body["nose"], clampf((z - (L / 2 - body["hood"] * L)) / (body["hood"] * L), 0.0, 1.0))
+func hood_y(z: float) -> float: return lerpf(body["belt"] + 0.01, body["tail"], clampf((L / 2 - body["deck"] * L - z) / 1.2, 0.0, 1.0)) if mid() else lerpf(body["belt"] + 0.02, body["nose"], clampf((z - (L / 2 - body["hood"] * L)) / (body["hood"] * L), 0.0, 1.0))
 
 func _extra(n: String, mat: String, bad: float) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
@@ -394,6 +398,9 @@ func _smoke(n: Node3D) -> void:
 	n.add_child(p)
 	smoke.append(p)
 
+## Altura del cigüeñal: en los autos chicos y bajos el motor va más hundido.
+func ey() -> float: return Catalog.car(car_id).get("engine_y", 0.32)
+
 func mount_engine(b: EngineBuild) -> void:
 	if engine_view: engine_view.queue_free()
 	engine_view = EngineView.new()
@@ -405,15 +412,15 @@ func mount_engine(b: EngineBuild) -> void:
 		var q := (engine_view.global_transform.affine_inverse() * mi.global_transform if is_inside_tree() else mi.transform) * mi.get_aabb()
 		_eng = q if first else _eng.merge(q)
 		first = false
-	engine_view.position = Vector3(0, 0.32, engine_z() + engine_view.length / 2)
+	engine_view.position = Vector3(0, ey(), engine_z() + engine_view.length / 2)
 	var bx := put("caja", Transform3D(Basis.IDENTITY, Vector3(0, 0, -engine_view.length / 2)), 0.2)
 	engine_view.add_child(bx)
 	var z0 := engine_z() - 0.68
-	engine_view.add_child(Geo.inst(Geo.tube([Vector3(0, 0, z0) - engine_view.position + Vector3(0, 0.32, 0), Vector3(0, R, rear_z + 0.18) - engine_view.position], 0.032), CarMat.worn("chassis", 0.2)))
+	if not mid(): engine_view.add_child(Geo.inst(Geo.tube([Vector3(0, 0, z0) - engine_view.position + Vector3(0, ey(), 0), Vector3(0, R, rear_z + 0.18) - engine_view.position], 0.032), CarMat.worn("chassis", 0.2)))
 	refresh_slots()
 
 func open_hood(on: bool, animate := true) -> void:
-	var a := -1.05 if on else 0.0
+	var a := (0.95 if mid() else -1.05) if on else 0.0
 	if animate: create_tween().set_trans(Tween.TRANS_SINE).tween_property(hood_pivot, "rotation:x", a, 0.7)
 	else: hood_pivot.rotation.x = a
 

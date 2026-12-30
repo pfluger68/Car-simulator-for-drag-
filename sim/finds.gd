@@ -74,7 +74,7 @@ static func buy(f: Dictionary, career: Career) -> String:
 
 ## --- Repuestos sueltos ---
 
-const LOOSE := ["crank", "main_caps", "cam", "pistons", "timing_set", "oil_pump", "oil_pan", "head", "valvetrain", "valve_cover", "intake", "carb", "header", "distributor", "flywheel", "clutch", "water_pump", "damper", "gearbox", "diff", "tires", "rims", "disc", "caliper", "shock", "spring", "arm", "muffler", "battery"]
+const LOOSE := ["crank", "main_caps", "cam", "pistons", "timing_set", "oil_pump", "oil_pan", "head", "valvetrain", "valve_cover", "intake", "carb", "header", "distributor", "flywheel", "clutch", "water_pump", "alternator", "starter", "damper", "gearbox", "diff", "tires", "rims", "disc", "caliper", "shock", "spring", "arm", "muffler", "battery"]
 const COMMON := {"chingolo_l4": 0.24, "picaflor_l4": 0.16, "pampero_l6": 0.22, "quebracho_v8": 0.17, "yacare_v6": 0.12, "toro_v8": 0.06, "andino_v12": 0.03}
 const WHERE := {"pila": 0.55, "granero": 0.5, "tapera": 0.4}
 
@@ -105,6 +105,7 @@ static func rummage(id: String, kind: String) -> Dictionary:
 	if it["type"] == "crank": it["wear"] = 0.05 * wear
 	elif it["type"] == "head": it["warp"] = 0.2 * wear
 	elif it["type"] in ["pistons", "valvetrain"] or it["type"] in Catalog.CAR_TYPES and it["type"] not in ["gearbox", "diff"]: it["wear"] = wear
+	it["age"] = rng.randf_range(0.45, 0.95)
 	var price := Catalog.price(it["id"], it["engine"])
 	var ask := price * rng.randf_range(0.38, 0.66) * (1.0 - wear * 0.6)
 	ask = maxf(ask, price * 0.48 * (1.0 - it["wear"]) + 5.0) # revender lo mismo no deja plata

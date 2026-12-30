@@ -56,6 +56,11 @@ func _ready() -> void:
 	lift = Lift.new()
 	lift.position = Workshop.BAY
 	add_child(lift)
+	for p in Workshop.OTHERS:
+		var q := Lift.new()
+		q.position = p
+		add_child(q)
+		others.append(q)
 	shop = CarShop.new(self)
 	shop.lift = lift
 	_build_stand()
@@ -240,7 +245,7 @@ func set_tab(t: String) -> void:
 	if on_car:
 		focus_goal = Workshop.BAY + Vector3(0, 0.6, 0)
 		dist_goal = 5.6
-		orbit = Vector2(-0.62, 0.2)
+		orbit = Vector2(-0.62 if t != "Mecánica" or not car_view.mid() else PI + 0.62, 0.2)
 	else:
 		focus_goal = STAND + Vector3(0, 0.12, 0)
 		dist_goal = 1.75 + (b().cylinders() - 4) * 0.06
@@ -263,6 +268,29 @@ func _show_car() -> void:
 	_shown = b().installed.size()
 	car_view.engine_view.visible = tab in ON_CAR
 	car_view.open_hood(tab in ["Mecánica", "Autos"], false)
+	_park_others()
+
+## En los otros elevadores esperan los demás autos del taller, propios o de clientes.
+var others: Array[Lift] = []
+var _parked := []
+func _park_others() -> void:
+	var ids := career.cars.keys().filter(func(k): return k != career.car_id).slice(0, others.size())
+	if ids == _parked: return
+	_parked = ids
+	for i in others.size():
+		for n in others[i].deck.get_children(): if n is CarView: n.queue_free()
+		if i >= ids.size():
+			others[i].go(0.0, true)
+			continue
+		await get_tree().process_frame # de a uno, para no trabar la pantalla
+		if not is_inside_tree() or _parked != ids: return
+		career.sync(ids[i])
+		var c: Dictionary = career.cars[ids[i]]
+		var v := CarView.new()
+		others[i].deck.add_child(v)
+		v.setup(career.model(ids[i]), c["parts"], career.color(ids[i]), career.state(ids[i]))
+		v.mount_engine(c["engine"])
+		others[i].go([Lift.TOP, 0.0][i], true)
 
 var _shown := -1
 func redo_list() -> void:
@@ -405,6 +433,11 @@ func _item_name(it: Dictionary) -> String:
 
 ## Por qué se hace cada cosa. Sigue el orden de armado habitual de taller.
 const TIPS := {
+	"cam": "Los lóbulos van bien aceitados: en el primer arranque todavía no llegó la presión.",
+	"cam_caps": "Van en su lugar y se aprietan de a poco, en cruz, para no doblar el árbol de levas.",
+	"turbo": "Hay que cebarlo con aceite antes de arrancar. Más presión pide menos avance o mejor nafta.",
+	"alternator": "Va antes que la correa: después no entra la mano.",
+	"starter": "El piñón tiene que engranar en la corona del volante con un poco de juego.",
 	"main_bearings": "Limpios y secos por detrás, sin tapar los orificios de aceite.",
 	"crank": "Se apoya sobre una película de aceite y tiene que girar libre con la mano.",
 	"main_caps": "Se aprietan de a poco. Después de cada tapa, el cigüeñal tiene que seguir girando.",
@@ -421,7 +454,7 @@ func _tip(type: String) -> void:
 	if career.assist and TIPS.has(type): side.add_child(UI.label(TIPS[type], 19, UI.DIM, "Medium", true))
 
 func _describe(p: Dictionary) -> void:
-	for k in [["duration", "Duración a 0,050\"", "°", 0], ["lift", "Alzada de válvula", " mm", 1], ["max_lift", "Alzada máxima admitida", " mm", 1], ["flow", "Caudal", "×", 2], ["strength", "Resistencia", "×", 2], ["thickness", "Espesor", " mm", 1], ["max_rpm", "Régimen máximo", " rpm", 0], ["grip", "Capacidad", "×", 2], ["seal", "Sellado", "×", 2], ["load", "Carga admitida", "×", 1], ["ratio", "Relación final", "", 2], ["mu", "Agarre", "", 2], ["shift", "Tiempo de cambio", " s", 2], ["transfer", "Transferencia de peso", "×", 2]]:
+	for k in [["duration", "Duración a 0,050\"", "°", 0], ["lift", "Alzada de válvula", " mm", 1], ["max_lift", "Alzada máxima admitida", " mm", 1], ["boost", "Presión de soplado", " bar", 2], ["flow", "Caudal", "×", 2], ["strength", "Resistencia", "×", 2], ["thickness", "Espesor", " mm", 1], ["max_rpm", "Régimen máximo", " rpm", 0], ["grip", "Capacidad", "×", 2], ["seal", "Sellado", "×", 2], ["load", "Carga admitida", "×", 1], ["ratio", "Relación final", "", 2], ["mu", "Agarre", "", 2], ["shift", "Tiempo de cambio", " s", 2], ["transfer", "Transferencia de peso", "×", 2]]:
 		if p.has(k[0]): UI.row(side, k[1], UI.num(p[k[0]], k[3]) + k[2])
 
 func _offer(id: String, type: String) -> void:
@@ -681,7 +714,7 @@ func _panel_car() -> void:
 	for id in Catalog.cars().keys().filter(func(k): return Catalog.car(k).get("shop", false)):
 		var o := Catalog.car(id)
 		if not career.cars.values().any(func(k): return k["model"] == id):
-			var bt := UI.button("Comprar %s  %s" % [o["name"], UI.money(int(o["price"]))], func():
+			var bt := UI.button("Comprar %s (%s)  %s" % [o["name"], o["origin"], UI.money(int(o["price"]))], func():
 				career.money -= int(o["price"])
 				_use_car(career.add_car(id, true))
 				say("Vino con el motor desarmado y usado."))
@@ -996,7 +1029,7 @@ func _process(dt: float) -> void:
 	focus = focus.lerp(focus_goal, k)
 	dist = lerpf(dist, dist_goal, k)
 	cam.position = focus + Vector3(sin(orbit.x) * cos(orbit.y), sin(orbit.y), cos(orbit.x) * cos(orbit.y)) * dist
-	cam.position = cam.position.clamp(Vector3(-7.7, 0.12, -6.1), Vector3(7.7, 3.85, 6.2))
+	cam.position = cam.position.clamp(Vector3(-7.7, 0.12, -6.1), Vector3(6.6, 3.85, 6.2))
 	cam.look_at(focus)
 	cam.h_offset = dist * (0.07 if left_panel.visible else 0.14)
 	cam.v_offset = -dist * (0.06 if bottom.visible else 0.0)

@@ -56,6 +56,8 @@ def metal():
     f, g = fbm(8, 512, .0, (.03, 1)), fbm(1, 30, 1); save('metal', np.full((N, N, 3), .80) * (1 + .03 * f + .04 * g)[..., None], .3 * f, .34 + .05 * f + .07 * g, .15)
 def goma():
     c, a = fbm(60, 512, .1), fbm(2, 30, 1); save('goma', np.full((N, N, 3), .085) * (1 + .15 * a + .12 * c)[..., None], .6 * c, .86 + .05 * a, .4)
+def fundicion():  # piel de arena de las piezas coladas
+    a, b, c = fbm(60, 300, .2), fbm(12, 90, .7), fbm(200, 512, -.2); d, d2, _ = cells(5200, 5); gr = 1 - st(d, 0, 8); pits = st(fbm(40, 200, .3), 2.0, 2.9); save('fundicion', np.full((N, N, 3), .5) * (1 + .10 * b + .10 * a)[..., None], .55 * a + .5 * b + 1.3 * gr + .35 * c - 2.2 * pits, .7 + .05 * a, .45)
 def nubes():
     a = fbm(2, 400, 1.25); a = a.argsort(axis=None).argsort().reshape(N, N) / N ** 2; Image.fromarray((a * 255).astype('u1')).save(f'{OUT}/nubes.webp', quality=95)
 def hojas():  # ramita con hojas, recortada por transparencia
@@ -67,6 +69,6 @@ def hojas():  # ramita con hojas, recortada por transparencia
         img[..., :3] = img[..., :3] * (1 - m[..., None]) + c * sh[..., None] * m[..., None]; img[..., 3] = np.maximum(img[..., 3], m)
     Image.fromarray((np.clip(img, 0, 1) * 255).astype('u1'), 'RGBA').save(f'{OUT}/hojas.webp', lossless=True, exact=True)
 import sys
-TODAS = (hormigon, asfalto, ripio, oxido, revoque, ladrillo, madera, pasto, metal, goma, nubes, hojas)
+TODAS = (hormigon, asfalto, ripio, oxido, revoque, ladrillo, madera, pasto, metal, goma, fundicion, nubes, hojas)
 for f in TODAS:
     if len(sys.argv) < 2 or f.__name__ in sys.argv: f(); print(f.__name__, flush=True)

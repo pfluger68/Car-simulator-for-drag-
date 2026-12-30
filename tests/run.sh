@@ -5,7 +5,7 @@ G=${GODOT:-godot}
 T=$(mktemp -d); S=0; P=""
 "$G" --headless --path . --import >"$T/import" 2>&1
 grep -A2 -E "SCRIPT ERROR|Parse Error" "$T/import" && S=1
-for p in armado tero nandu carancho rivales roturas mapa manejo transito encargos chapista; do
+for p in armado tero nandu carancho rivales roturas motores mapa manejo transito encargos chapista; do
   "$G" --headless --path . -s tests/run_tests.gd -- $p >"$T/$p" 2>&1 & P="$P $!:$p"
 done
 for p in taller mecanica service chapa varios pista mundo paseo; do

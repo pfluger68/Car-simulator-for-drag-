@@ -35,9 +35,10 @@ static func new_item(part_id: String, p_engine := "", size := 0.0, wear := 0.0) 
 	_uid += 1
 	var type: String = Catalog.part(part_id)["type"]
 	return {"uid": "%d-%d" % [Time.get_ticks_usec(), _uid], "id": part_id, "type": type,
-		"engine": "" if type in Catalog.CAR_TYPES else p_engine, "size": size, "wear": wear, "skim": 0.0, "used": false}
+		"engine": "" if type in Catalog.CAR_TYPES else p_engine, "size": size, "wear": wear, "skim": 0.0, "used": false, "age": 0.0}
 
 func def() -> Dictionary: return Catalog.engine(engine_id)
+func dohc() -> bool: return def().get("dohc", false) # doble árbol de levas a la cabeza
 func cylinders() -> int: return def()["banks"].size() * int(def()["per_bank"])
 func mains() -> int: return int(def()["per_bank"]) + 1
 func slots() -> Array: return _slots
@@ -65,7 +66,8 @@ func _make_slots() -> void:
 	for i in mains():
 		_add("main_cap_%d" % i, "main_caps", ["crank"], true, 2, d["torque"]["main"], {"index": i, "label": "Tapa de bancada %d" % (i + 1)})
 		mains_ids.append("main_cap_%d" % i)
-	_add("cam", "cam", mains_ids)
+	var ohc := dohc()
+	if not ohc: _add("cam", "cam", mains_ids)
 	_add("rod_bearings", "rod_bearings", mains_ids)
 	_add("rings", "rings", ["rod_bearings"])
 	var rods := []
@@ -74,11 +76,14 @@ func _make_slots() -> void:
 	for i in n:
 		_add("rod_cap_%d" % i, "rod_caps", ["piston_%d" % i], true, 2, d["torque"]["rod"], {"index": i, "label": "Tapa de biela %d" % (i + 1)})
 		rods.append("rod_cap_%d" % i)
-	_add("timing_set", "timing_set", ["cam", "crank"])
-	_add("timing_cover", "timing_cover", ["timing_set"])
+	var add_front := func(cams: Array) -> void:
+		_add("timing_set", "timing_set", cams + ["crank"])
+		_add("timing_cover", "timing_cover", ["timing_set"])
+	if not ohc: add_front.call(["cam"])
 	_add("oil_pump", "oil_pump", mains_ids, true)
-	_add("oil_pan", "oil_pan", rods + ["oil_pump", "timing_cover"], true)
+	if not ohc: _add("oil_pan", "oil_pan", rods + ["oil_pump", "timing_cover"], true)
 	var heads := []
+	var bridges := []
 	for b in nb:
 		var suffix := "" if nb == 1 else (" izquierda" if b == 0 else " derecha")
 		var ps := []
@@ -87,19 +92,31 @@ func _make_slots() -> void:
 		var o := {"bank": b}
 		_add("head_gasket_%d" % b, "head_gasket", ps, false, 0, 0.0, o.merged({"label": "Junta de tapa" + suffix}))
 		_add("head_%d" % b, "head", ["head_gasket_%d" % b], false, per * 2 + 2, d["torque"]["head"], o.merged({"label": "Tapa de cilindros" + suffix}))
-		_add("valvetrain_%d" % b, "valvetrain", ["head_%d" % b, "cam"], false, 0, 0.0, o.merged({"label": "Tren de válvulas" + suffix}))
-		_add("valve_cover_%d" % b, "valve_cover", ["valvetrain_%d" % b], false, 0, 0.0, o.merged({"label": "Tapa de válvulas" + suffix}))
+		_add("valvetrain_%d" % b, "valvetrain", ["head_%d" % b] + ([] if ohc else ["cam"]), false, 0, 0.0, o.merged({"label": ("Válvulas y botadores" if ohc else "Tren de válvulas") + suffix}))
+		if ohc:
+			_add("cam_%d" % b, "cam", ["valvetrain_%d" % b], false, 0, 0.0, o.merged({"label": "Árboles de levas" + suffix}))
+			for i in per:
+				_add("cam_cap_%d_%d" % [b, i], "cam_caps", ["cam_%d" % b], false, 4, d["torque"]["cam"], {"bank": b, "index": i, "label": "Puente de levas %d" % (b * per + i + 1)})
+				bridges.append("cam_cap_%d_%d" % [b, i])
+		else: _add("valve_cover_%d" % b, "valve_cover", ["valvetrain_%d" % b], false, 0, 0.0, o.merged({"label": "Tapa de válvulas" + suffix}))
 		heads.append("head_%d" % b)
+	if ohc:
+		add_front.call(bridges)
+		for b in nb: _add("valve_cover_%d" % b, "valve_cover", ["timing_cover"], false, 0, 0.0, {"bank": b, "label": "Tapa de válvulas" + ("" if nb == 1 else (" izquierda" if b == 0 else " derecha"))})
+		_add("oil_pan", "oil_pan", rods + ["oil_pump", "timing_cover"], true)
 	_add("intake", "intake", heads.duplicate())
 	_add("carb", "carb", ["intake"])
 	for b in nb:
 		_add("header_%d" % b, "header", ["head_%d" % b], false, 0, 0.0, {"bank": b, "label": "Escape" + ("" if nb == 1 else (" izquierdo" if b == 0 else " derecho"))})
+		if b == nb - 1 and d.get("turbo", false): _add("turbo", "turbo", ["header_0", "carb"])
 		_add("spark_plugs_%d" % b, "spark_plugs", ["head_%d" % b], false, 0, 0.0, {"bank": b, "label": "Bujías" + ("" if nb == 1 else (" lado izquierdo" if b == 0 else " lado derecho"))})
-	_add("distributor", "distributor", ["cam"])
+	_add("distributor", "distributor", bridges if ohc else ["cam"])
 	_add("water_pump", "water_pump", ["timing_cover"])
-	_add("damper", "damper", ["timing_cover"])
+	_add("alternator", "alternator", ["timing_cover"])
+	_add("damper", "damper", ["water_pump", "alternator"])
 	_add("flywheel", "flywheel", ["crank"] + mains_ids)
 	_add("clutch", "clutch", ["flywheel"])
+	_add("starter", "starter", ["flywheel"])
 	_add("oil_filter", "oil_filter", ["oil_pan"])
 
 ## --- Montaje ---
@@ -107,7 +124,7 @@ func _make_slots() -> void:
 ## Tipo de pieza que ocupa un lugar ("rod_caps" viene con las bielas).
 func set_type(slot_id: String) -> String:
 	var t: String = _by_id[slot_id]["type"]
-	return "pistons" if t == "rod_caps" else t
+	return "pistons" if t == "rod_caps" else "head" if t == "cam_caps" else t
 
 func missing_needs(slot_id: String) -> Array:
 	return _by_id[slot_id]["needs"].filter(func(n): return not installed.has(n))
@@ -137,6 +154,8 @@ func install(slot_id: String, item := {}) -> String:
 			return "El pistón +%.2f no entra: hay que rectificar los cilindros a esa medida." % item["size"]
 		if type == "valvetrain" and items.has("cam") and Catalog.part(items["cam"]["id"])["lift"] > Catalog.part(item["id"])["max_lift"]:
 			return "Los resortes hacen tope con %.1f mm de alzada. Necesitás un tren de válvulas mejor o una leva más mansa." % Catalog.part(items["cam"]["id"])["lift"]
+		if type == "cam" and items.has("valvetrain") and Catalog.part(item["id"])["lift"] > Catalog.part(items["valvetrain"]["id"])["max_lift"]:
+			return "Con esta leva los resortes hacen tope. Necesitás un tren de válvulas mejor o una leva más mansa."
 		items[type] = item
 		if type == "rings":
 			adjust["ring_gap"] = 0.20
@@ -341,7 +360,7 @@ func diagnose() -> Array:
 		out.append({"sev": 1, "text": "Aros muy abiertos (%.2f mm): pasa compresión al cárter." % ring_gap()})
 	if main_clearance() > 0.085 or rod_clearance() > 0.085:
 		out.append({"sev": 1, "text": "Presión de aceite baja: hay demasiada luz en los cojinetes."})
-	for t in [["main_caps", "bancada"], ["rod_caps", "biela"], ["head", "tapa de cilindros"]]:
+	for t in [["cam_caps", "puentes de levas"], ["main_caps", "bancada"], ["rod_caps", "biela"], ["head", "tapa de cilindros"]]:
 		var q := type_quality(t[0])
 		if q < 0.9:
 			out.append({"sev": 1, "text": "Apriete deficiente en %s (%d %%)." % [t[1], int(q * 100)]})
@@ -395,6 +414,46 @@ static func from_dict(d: Dictionary) -> EngineBuild:
 	var b := EngineBuild.new(d["engine_id"], d["items"]["block"])
 	b.items = d["items"]
 	b.installed = d["installed"]
+	b._update()
 	b.adjust = ADJUST_DEFAULTS.merged(d["adjust"], true)
 	b.health = d["health"]
 	return b
+
+var orphans := [] # piezas de partidas viejas que quedaron sin lugar
+
+## Pone al día un armado guardado antes de que existieran el alternador, el
+## arranque y los árboles de levas a la cabeza.
+func _update() -> void:
+	var fill := func(id: String) -> void:
+		var bolts := []
+		bolts.resize(_by_id[id]["bolts"])
+		bolts.fill(_by_id[id]["spec"])
+		installed[id] = {"bolts": bolts, "faults": 0, "stretched": 0}
+	for q in [["damper", "alternator", "al_std"], ["flywheel", "starter", "st_std"]]:
+		if installed.has(q[0]) and not items.has(q[1]):
+			items[q[1]] = new_item(q[2], engine_id)
+			fill.call(q[1])
+	if dohc() and installed.has("cam"):
+		for b in def()["banks"].size():
+			if not installed.has("valvetrain_%d" % b): continue
+			fill.call("cam_%d" % b)
+			for i in int(def()["per_bank"]): fill.call("cam_cap_%d_%d" % [b, i])
+	for id in installed.keys(): if not _by_id.has(id): installed.erase(id)
+	var again := true
+	while again: # nada puede quedar apoyado en el aire
+		again = false
+		for id in installed.keys():
+			if not missing_needs(id).is_empty():
+				installed.erase(id)
+				again = true
+	var used := {"block": true}
+	for id in installed: used[set_type(id)] = true
+	for t in items.keys():
+		if not used.has(t):
+			orphans.append(items[t])
+			items.erase(t)
+
+## Cuánta mugre muestra una pieza, de 0 a 1.
+func age(type: String) -> float:
+	if not items.has(type): return 0.0
+	return float(items[type].get("age", 1.0 - float(health.values().min())))

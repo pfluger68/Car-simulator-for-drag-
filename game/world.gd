@@ -227,7 +227,7 @@ func open_find(e: Dictionary) -> void:
 	var c := Catalog.car(f["model"])
 	var v := _card(430)
 	v.add_child(UI.label(c["name"], 40, UI.INK, "Bold"))
-	v.add_child(UI.label(Finds.CLASS_LABEL[f["class"]], 22, UI.YELLOW if f["class"] in ["coleccion", "alta"] else UI.DIM, "SemiBold"))
+	v.add_child(UI.label("%s, origen %s" % [Finds.CLASS_LABEL[f["class"]], c["origin"]], 22, UI.YELLOW if f["class"] in ["coleccion", "alta"] else UI.DIM, "SemiBold"))
 	v.add_child(UI.label(f["story"], 20, UI.INK, "Medium", true))
 	UI.row(v, "Motor", Catalog.engine(c["engine"])["name"])
 	UI.row(v, "Estado del motor", {"andando": "Arranca" + (", se lo nota cansado" if f["wear"] > 0.4 else ""), "parado": "No arranca", "desarmado": "Desarmado, faltan piezas"}[f["engine"]], UI.GREEN if f["engine"] == "andando" else UI.RED)

@@ -160,7 +160,7 @@ func _cups() -> void:
 					break
 
 func _run(id: String, n: int) -> void:
-	if career.out_block(career.car_id) != "": # se desarmó algo con esta lista abierta
+	if career.out_block() != "": # se desarmó algo con el Club abierto
 		refresh()
 		return
 	career.save()

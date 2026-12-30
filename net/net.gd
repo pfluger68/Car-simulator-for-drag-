@@ -12,7 +12,7 @@ signal race_over(verdict: Dictionary)
 signal wall_changed
 signal roam_state(id: int, p: PackedFloat32Array)
 
-const PROTO := 8
+const PROTO := 9
 const PORT := 47710
 const MAX_PLAYERS := 8
 const NAME_LEN := 18
@@ -23,7 +23,10 @@ var main: Node
 var bots: Bots         # pilotos de la sala de práctica, o null
 var players := {}      # id -> perfil
 var chat_log: Array = []
-var race := {}         # carrera en curso {id, a, b, stake}
+var tour: Tour
+var drivers := {}      # sólo servidor: id -> BotRacer de la carrera en curso
+var bot_specs := {}    # sólo servidor: id -> auto de cada piloto de la computadora
+var race := {}         # carrera en curso {id, ids, stake}; si es de torneo, tour = {seats, n, total}
 var ghosts := {}       # id -> Ghost
 var ready_in_room := false
 var port_status := ""
@@ -45,6 +48,10 @@ var _wall_quota := {}  # sólo servidor: cuánto mandó cada uno al Muro
 var _connect_t := 0.0
 
 func _ready() -> void:
+	tour = Tour.new()
+	tour.name = "Tour"
+	tour.net = self
+	add_child(tour)
 	multiplayer.peer_connected.connect(_peer_in)
 	multiplayer.peer_disconnected.connect(_peer_out)
 	multiplayer.connected_to_server.connect(func(): _hello.rpc_id(1, PROTO, _profile))
@@ -108,6 +115,8 @@ func leave() -> void:
 	players = {}
 	ghosts = {}
 	race = {}
+	_clear_drivers()
+	if tour: tour.clear()
 	chat_log = []
 	_armed = {}
 	_reports = {}
@@ -255,8 +264,10 @@ func _peer_out(id: int) -> void:
 	if had:
 		_roster.rpc(players)
 		_system.rpc(nm + " salió de la sala.")
-	if not race.is_empty() and id in [race["a"], race["b"]]:
-		_decide(race["b"] if id == race["a"] else race["a"], "El otro piloto se desconectó")
+	if not race.is_empty() and id in race["ids"]:
+		if race.has("tour"): _handle_forfeit(id)
+		else: _decide(_other(id), "El otro piloto se desconectó")
+	tour.leave(id)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _hello(proto: Variant, profile: Variant) -> void:
@@ -269,6 +280,7 @@ func _hello(proto: Variant, profile: Variant) -> void:
 	players[id] = clean_profile(profile)
 	_roster.rpc(players)
 	_welcome.rpc_id(id, race)
+	if not tour.s.is_empty(): tour._sync.rpc_id(id, tour.s)
 	_ask_wall.rpc_id(id)
 	share_wall(id)
 	for k in _wall: _wall_in.rpc_id(id, _wall[k][0], _wall[k][1], _wall[k][2])
@@ -288,7 +300,7 @@ func _roster(list: Dictionary) -> void:
 	if not is_host():
 		players = {}
 		for id in list: if id is int: players[id] = clean_profile(list[id])
-	if main.career and bots == null: for id in players: if id != multiplayer.get_unique_id(): Season.met(main.career, players[id])
+	if main.career and bots == null: for id in players: if id != multiplayer.get_unique_id() and not Bots.is_bot(id): Season.met(main.career, players[id])
 	changed.emit()
 
 @rpc("authority", "call_local", "reliable")
@@ -420,6 +432,9 @@ func _challenge(to: Variant, stake: Variant) -> void:
 
 func _handle_challenge(from: int, to: int, stake: int) -> void:
 	if from == to or not players.has(from) or not players.has(to) or not race.is_empty() or not stake in [0, 200, 1000]: return
+	if tour.on():
+		_tell(from, "Hay un torneo en curso. Esperá a que termine.")
+		return
 	if players[from]["money"] < stake or players[to]["money"] < stake:
 		_tell(from, "Alguno de los dos no llega a cubrir la apuesta.")
 		return
@@ -432,7 +447,7 @@ func _handle_challenge(from: int, to: int, stake: int) -> void:
 	else: _offer.rpc_id(to, from, stake)
 
 func _tell(id: int, t: String) -> void:
-	if bots and Bots.is_bot(id): return
+	if Bots.is_bot(id): return
 	if id == 1: notice.emit(t)
 	else: _note.rpc_id(id, t)
 
@@ -479,16 +494,32 @@ func _handle_answer(who: int, from: int, yes: bool) -> void:
 	if not yes:
 		_tell(from, players[who]["name"] + " no aceptó.")
 		return
-	if not race.is_empty() or not players[from]["ok"] or not players[who]["ok"] or players[from]["where"] == "carrera" or players[who]["where"] == "carrera":
+	if not race.is_empty() or tour.on() or not players[from]["ok"] or not players[who]["ok"] or players[from]["where"] == "carrera" or players[who]["where"] == "carrera":
 		_tell(from, "Ahora no se puede correr.")
 		_tell(who, "Ahora no se puede correr.")
 		return
+	start_race([from, who], stake)
+
+## tour: {seats, n, total} cuando es una carrera de torneo.
+func start_race(ids: Array, stake: int, in_tour := {}) -> void:
 	_offers.clear()
 	_race_n += 1
 	_armed = {}
 	_reports = {}
 	_race_t = local()
-	_open_race.rpc({"id": _race_n, "a": from, "b": who, "stake": stake})
+	var info := {"id": _race_n, "ids": ids, "stake": stake}
+	if not in_tour.is_empty(): info["tour"] = in_tour
+	_open_race.rpc(info)
+
+## Corta la carrera sin resultado.
+func cancel_race(why: String) -> void:
+	if not race.is_empty(): _verdict.rpc({"id": race["id"], "winner": 0, "why": why, "reports": {}})
+
+func _other(id: int) -> int: return race["ids"][1] if id == race["ids"][0] else race["ids"][0]
+
+func _clear_drivers() -> void:
+	for d in drivers.values(): d.queue_free()
+	drivers = {}
 
 ## --- Carrera ---
 
@@ -498,8 +529,19 @@ func _open_race(info: Dictionary) -> void:
 	ghosts = {}
 	_close_prompt()
 	if bots: bots.opened(info)
-	# Corren los dos; los que están en la pestaña de la sala miran
-	var mine: bool = me() in [info["a"], info["b"]]
+	if is_host():
+		_clear_drivers()
+		for id in info["ids"]: if Bots.is_bot(id) and players.has(id):
+			players[id]["where"] = "carrera"
+			var rng := RandomNumberGenerator.new()
+			rng.randomize()
+			drivers[id] = BotRacer.new()
+			drivers[id].setup(self, id, bot_specs[id], rng)
+			add_child(drivers[id])
+	# Van a la pista los que corren y todo el torneo; los que están en la pestaña
+	# de la sala, o venían mirando el torneo, miran
+	var mine: bool = me() in info["ids"] or info.has("tour") and me() in info["tour"]["seats"]
+	if info.has("tour") and main.screen is RaceScreen and main.screen.watching: mine = true
 	if mine and main.career: main.career.save()
 	if mine or (main.screen is Garage and main.screen.tab == "En línea"): main.show_net_race(info)
 	changed.emit()
@@ -513,17 +555,20 @@ func _arm() -> void:
 	if is_host(): _handle_arm(multiplayer.get_remote_sender_id())
 
 func _handle_arm(id: int) -> void:
-	if race.is_empty() or not id in [race["a"], race["b"]]: return
+	if race.is_empty() or not id in race["ids"]: return
 	_armed[id] = true
-	if _armed.size() == 2 and not race.has("t0"):
-		# Con segundo y medio de margen, el aviso llega antes a todos
-		race["t0"] = now() + 1.5 + randf_range(0.8, 1.8)
-		_race_t = local()
-		_tree.rpc(race["t0"])
+	if _armed.size() == race["ids"].size(): _light()
+
+func _light() -> void:
+	if race.has("t0"): return
+	# Con segundo y medio de margen, el aviso llega antes a todos
+	race["t0"] = now() + 1.5 + randf_range(0.8, 1.8)
+	_race_t = local()
+	_tree.rpc(race["t0"])
 
 @rpc("authority", "call_local", "reliable")
 func _tree(t0: float) -> void:
-	if bots: bots.lights(t0)
+	for d in drivers.values(): d.lights(t0)
 	tree_go.emit(t0)
 
 func send_state(p: PackedFloat32Array) -> void:
@@ -533,6 +578,14 @@ func send_state(p: PackedFloat32Array) -> void:
 func _state(p: Variant) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if ghosts.has(id) and p is PackedFloat32Array and Ghost.valid(p): ghosts[id].push(p)
+
+func bot_state(id: int, p: PackedFloat32Array) -> void:
+	if ghosts.has(id): ghosts[id].push(p)
+	if bots == null: _bot_state.rpc(id, p)
+
+@rpc("authority", "call_remote", "unreliable", 1)
+func _bot_state(id: Variant, p: Variant) -> void:
+	if id is int and ghosts.has(id) and p is PackedFloat32Array and Ghost.valid(p): ghosts[id].push(p)
 
 func send_roam(p: PackedFloat32Array) -> void:
 	if active() and ready_in_room: _roam.rpc(p)
@@ -550,12 +603,12 @@ func _report(r: Variant) -> void:
 	if is_host(): _handle_report(multiplayer.get_remote_sender_id(), r)
 
 func _handle_report(id: int, r: Variant) -> void:
-	if race.is_empty() or not race.has("t0") or not id in [race["a"], race["b"]] or _reports.has(id): return
+	if race.is_empty() or not race.has("t0") or not id in race["ids"] or _reports.has(id): return
 	var c := clean_report(r)
 	# Nadie pudo terminar en menos tiempo del que pasó de verdad
 	if not c.is_empty() and c["done"] and c["reaction"] + c["times"][-1] + 1.5 > now() - race["t0"] + 1.0: c = {}
 	_reports[id] = c if not c.is_empty() else _blank()
-	if _reports.size() == 2: _decide()
+	if _reports.size() == race["ids"].size(): _decide()
 
 static func _blank() -> Dictionary: return {"reaction": 0.0, "times": [], "speed": 0.0, "foul": false, "out": true, "started": false, "done": false}
 
@@ -568,27 +621,42 @@ func _forfeit() -> void:
 	if is_host(): _handle_forfeit(multiplayer.get_remote_sender_id())
 
 func _handle_forfeit(id: int) -> void:
-	if race.is_empty() or not id in [race["a"], race["b"]]: return
+	if race.is_empty() or not id in race["ids"]: return
+	if race.has("tour"): # los demás siguen: el que abandona queda último
+		if not _reports.has(id): _reports[id] = _blank()
+		if _reports.size() == race["ids"].size(): _decide()
+		else: _handle_arm(id)
+		return
 	# Antes del semáforo se puede desistir sin pagar
-	if race.has("t0"): _decide(race["b"] if id == race["a"] else race["a"], "Abandono")
+	if race.has("t0"): _decide(_other(id), "Abandono")
 	else: _decide(0, "Se suspendió la picada")
 
 func _decide(forced := -1, why := "") -> void:
-	var ra: Dictionary = _reports.get(race["a"], {})
-	var rb: Dictionary = _reports.get(race["b"], {})
+	var ids: Array = race["ids"]
+	if race.has("tour"):
+		var all := {}
+		for id in ids: all[id] = _reports.get(id, _blank())
+		var order: Array = DragRace.rank(ids.map(func(id): return all[id])).map(func(i): return ids[i])
+		var pts := tour.score(order, all)
+		_verdict.rpc({"id": race["id"], "winner": order[0] if DragRace.clean(all[order[0]]) else 0, "why": "", "reports": all, "order": order, "pts": pts})
+		return
+	var ra: Dictionary = _reports.get(ids[0], {})
+	var rb: Dictionary = _reports.get(ids[1], {})
 	var win := forced
 	if forced < 0:
 		var w := DragRace.decide(ra if not ra.is_empty() else _blank(), rb if not rb.is_empty() else _blank())
-		win = 0 if w < 0 else race["a"] if w == 0 else race["b"]
-	if win != 0: _system.rpc("%s le ganó a %s." % [name_of(win), name_of(race["b"] if win == race["a"] else race["a"])])
-	_verdict.rpc({"id": race["id"], "winner": win, "why": why, "reports": [ra, rb]})
+		win = 0 if w < 0 else ids[w]
+	if win != 0: _system.rpc("%s le ganó a %s." % [name_of(win), name_of(_other(win))])
+	_verdict.rpc({"id": race["id"], "winner": win, "why": why, "reports": {ids[0]: ra, ids[1]: rb}})
 
 @rpc("authority", "call_local", "reliable")
 func _verdict(v: Dictionary) -> void:
 	if race.is_empty(): return
-	var mine: bool = me() in [race["a"], race["b"]]
+	var mine: bool = me() in race["ids"]
 	var stake: int = race["stake"]
 	race = {}
+	for id in drivers: if players.has(id): players[id]["where"] = "mapa"
+	_clear_drivers()
 	if bots: bots.finished(v, stake)
 	# Si el que tenía que pagar o cobrar ya salió de la pista, se liquida igual
 	if mine and not (main.screen is RaceScreen and not main.screen.online.is_empty()) and v["winner"] != 0:
@@ -611,6 +679,9 @@ func _process(dt: float) -> void:
 			_best_rtt += 0.0005 # deja lugar a corregir la deriva
 			_ping.rpc_id(1, local())
 	elif not race.is_empty():
+		if race.has("tour") and not race.has("t0"): # nadie frena a los demás
+			if local() - _race_t > Tour.GRID: _light()
+			return
 		var limit := 75.0 if race.has("t0") else 180.0
 		if local() - _race_t > limit: _decide(-1 if race.has("t0") else 0, "" if race.has("t0") else "Se suspendió la picada por demora")
 

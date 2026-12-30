@@ -59,7 +59,7 @@ func run_quarter(spec: Dictionary, shift_rpm: float, skill := 0.95) -> Dictionar
 func _init() -> void:
 	Career.path = "user://prueba_logica.json"
 	var args := OS.get_cmdline_user_args()
-	for part in (args if args.size() else PackedStringArray(["armado", "tero", "nandu", "carancho", "rivales", "roturas", "motores", "mapa", "manejo", "transito", "encargos", "chapista", "inicio", "metas", "muro"])):
+	for part in (args if args.size() else PackedStringArray(["armado", "tero", "nandu", "carancho", "rivales", "roturas", "motores", "mapa", "manejo", "transito", "encargos", "chapista", "inicio", "metas", "muro", "torneo"])):
 		match part:
 			"armado": test_assembly()
 			"motores": test_engines()
@@ -73,9 +73,27 @@ func _init() -> void:
 			"inicio": test_start()
 			"metas": test_goals()
 			"muro": test_wall()
+			"torneo": test_tour()
 			_: test_power(part)
 	print("%d comprobaciones, %d fallas" % [checks, fails])
 	quit(1 if fails or checks == 0 else 0)
+
+func test_tour() -> void:
+	var rep := func(reaction: float, et: float, foul := false, done := true) -> Dictionary:
+		return {"reaction": reaction, "times": [2.0, 6.0, 9.0, 12.0, et] if done else [2.0], "speed": 150.0, "foul": foul, "out": false, "started": true, "done": done}
+	var all := [rep.call(0.9, 14.0), rep.call(0.2, 14.5), rep.call(-0.1, 12.0, true), rep.call(0.1, 0.0, false, false), rep.call(0.3, 15.0), rep.call(0.3, 16.0)]
+	var order := DragRace.rank(all)
+	ok(order == [1, 0, 4, 5, 3, 2], "orden: cuenta reacción más tiempo, falta al final: %s" % [order])
+	ok(range(6).map(func(k): return Tour.points(k, all[order[k]])) == [5, 3, 1, 0, 0, 0], "puntos 5, 3 y 1")
+	ok(Tour.points(0, all[2]) == 0 and Tour.points(1, all[3]) == 0, "con falta o sin llegar no se suma")
+	for a in all: for b in all:
+		if a == b or not a["done"] and not b["done"]: continue
+		ok(DragRace.rank([a, b])[0] == DragRace.decide(a, b), "de a dos vale la misma regla")
+	var t := {"ids": [1, 2, 3, 4], "pts": {1: 8, 2: 9, 3: 8, 4: 8}, "wins": {1: 0, 2: 1, 3: 1, 4: 1}, "best": {1: 12.0, 2: 15.0, 3: 14.0, 4: 13.0}}
+	ok(Tour.sorted(t) == [2, 4, 3, 1], "desempate por ganadas y después mejor tiempo")
+	for n in [2, 4, 5, 6]:
+		var xs := range(n).map(func(i): return Track.lane_x(i, n))
+		ok(is_zero_approx(xs[0] + xs[-1]) and is_equal_approx(xs[0] - xs[1], Track.LANE * 2.0), "%d carriles: %s" % [n, xs])
 
 func test_goals() -> void:
 	print("== metas ==")

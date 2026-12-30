@@ -56,6 +56,7 @@ const PAGES := [
 		["n", "Uno crea la sala en la pestaña En línea y copia el código."],
 		["n", "Los demás pegan el código y entran. Pueden ser hasta 8."],
 		["n", "Se desafían desde la lista de jugadores, con apuesta o sin apuesta. En la ruta se ven entre ustedes."],
+		["b", "Torneo", "8 o 10 carreras con 4, 5 o 6 autos a la vez. El primero suma 5 puntos, el segundo 3 y el tercero 1. Con falta o sin llegar no se suma. Los lugares libres los ocupan pilotos de la computadora."],
 		["p", "Si no hay nadie conectado, Sala de práctica trae tres pilotos de la computadora que aceptan desafíos, te desafían y andan por el mapa. Sirve para conocer el modo antes de invitar gente."],
 		["p", "Todos necesitan la misma versión del juego."]]],
 	["Recomendaciones", [

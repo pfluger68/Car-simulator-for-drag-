@@ -578,6 +578,14 @@ func novedades() -> void:
 	await frames(3)
 	await shot("menu")
 	ok(await press("Prueba libre"), "prueba libre")
+	var find: LineEdit = root.find_children("*", "LineEdit", true, false).filter(func(q): return q.is_visible_in_tree())[0]
+	find.text = "aguara"
+	find.text_changed.emit(find.text)
+	await process_frame
+	ok(root.find_children("*", "Button", true, false).filter(func(q): return q.is_visible_in_tree() and q.text.begins_with("Aguará")).size() == 2, "la búsqueda no pide acentos")
+	find.text = ""
+	find.text_changed.emit("")
+	await process_frame
 	await shot("prueba")
 	ok(await press("Recorrer la ciudad") and main.screen is WorldScreen, "sale a la ciudad")
 	var w: WorldScreen = main.screen

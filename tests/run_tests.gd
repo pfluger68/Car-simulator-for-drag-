@@ -57,6 +57,7 @@ func run_quarter(spec: Dictionary, shift_rpm: float, skill := 0.95) -> Dictionar
 	return {"et": race.lanes[0]["times"][-1] if race.lanes[0]["done"] else 99.0, "kmh": race.lanes[0]["speed"], "t18": race.lanes[0]["times"][0] if race.lanes[0]["times"].size() else 99.0, "g": peak_g, "foul": race.lanes[0]["foul"]}
 
 func _init() -> void:
+	Career.path = "user://prueba_logica.json"
 	var args := OS.get_cmdline_user_args()
 	for part in (args if args.size() else PackedStringArray(["armado", "tero", "nandu", "carancho", "rivales", "roturas", "motores", "mapa", "manejo", "transito", "encargos", "chapista", "inicio", "metas", "muro"])):
 		match part:

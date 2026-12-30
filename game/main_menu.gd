@@ -24,6 +24,17 @@ func _ready() -> void:
 	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui)
+	var shade := TextureRect.new() # para que el texto se lea contra la pared
+	var gt := GradientTexture2D.new()
+	gt.gradient = Gradient.new()
+	gt.gradient.set_color(0, Color(0.05, 0.06, 0.07, 0.86))
+	gt.gradient.set_color(1, Color(0.05, 0.06, 0.07, 0.0))
+	shade.texture = gt
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	shade.offset_right = 860
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(shade)
 	_box = VBoxContainer.new()
 	ui.add_child(_box)
 	_box.position = Vector2(96, 190)
@@ -92,8 +103,20 @@ func trial() -> void:
 	_box.position.y = 60
 	_box.add_child(UI.label("Prueba libre", 56, UI.INK, "Bold"))
 	_box.add_child(UI.label("Elegí un auto prestado y salí. Acá nada se guarda ni toca tu partida.", 23, UI.DIM))
+	var top := HBoxContainer.new()
+	top.custom_minimum_size.x = 430
+	top.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_box.add_child(top)
+	var find := LineEdit.new()
+	find.placeholder_text = "Buscar por nombre"
+	find.max_length = 24
+	find.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(find)
+	var kinds := OptionButton.new()
+	for q in KINDS: kinds.add_item(q[0])
+	top.add_child(kinds)
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(430, 330)
+	sc.custom_minimum_size = Vector2(430, 290)
 	sc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_box.add_child(sc)
@@ -101,15 +124,9 @@ func trial() -> void:
 	g.columns = 2
 	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(g)
-	var grp := ButtonGroup.new()
-	for id in Catalog.cars():
-		var b := UI.button(Catalog.car(id)["name"], func(): _choose(id))
-		b.toggle_mode = true
-		b.button_group = grp
-		b.button_pressed = id == _pick
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		g.add_child(b)
+	_fill(g, kinds, find)
+	find.text_changed.connect(func(_t): _fill(g, kinds, find))
+	kinds.item_selected.connect(func(_i): _fill(g, kinds, find))
 	_spec = _column(430)
 	var v := _column(430)
 	v.add_child(UI.button("Recorrer la ciudad", func(): _try(func():
@@ -123,6 +140,32 @@ func trial() -> void:
 	v.add_child(UI.button("Entrar al taller con este auto", func(): _try(func(): main.show_garage())))
 	v.add_child(UI.button("Volver", home))
 	_choose(_pick)
+
+const KINDS := [["Todos", ""], ["Comunes", "comun"], ["Clásicos", "clasico"], ["De colección", "coleccion"], ["Alta gama", "alta"]]
+
+static func _plain(t: String) -> String:
+	t = t.to_lower()
+	for i in 7: t = t.replace("áéíóúüñ"[i], "aeiouun"[i])
+	return t
+
+func _fill(g: GridContainer, kinds: OptionButton, find: LineEdit) -> void:
+	UI.clear(g)
+	var kind: String = KINDS[maxi(kinds.selected, 0)][1]
+	var want := _plain(find.text.strip_edges())
+	var ids := Catalog.cars().keys().filter(func(k):
+		var c := Catalog.car(k)
+		return (kind == "" or c["class"] == kind) and (want == "" or want in _plain(c["name"])))
+	ids.sort_custom(func(x, y): return Catalog.car(x)["name"].naturalnocasecmp_to(Catalog.car(y)["name"]) < 0)
+	if ids.is_empty(): g.add_child(UI.label("No hay autos con ese nombre.", 20, UI.DIM))
+	var grp := ButtonGroup.new()
+	for id in ids:
+		var b := UI.button(Catalog.car(id)["name"], func(): _choose(id))
+		b.toggle_mode = true
+		b.button_group = grp
+		b.button_pressed = id == _pick
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_child(b)
 
 func _try(go: Callable) -> void:
 	main.career = Career.trial(_pick)

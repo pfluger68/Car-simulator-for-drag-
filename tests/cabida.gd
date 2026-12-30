@@ -3,6 +3,7 @@ extends SceneTree
 ## godot --headless --path . -s tests/cabida.gd
 func _init() -> void: _run.call_deferred()
 func _run() -> void:
+	Career.path = "user://prueba_cabida.json"
 	var bad := 0
 	var T := load("res://tests/run_tests.gd")
 	var done := {}

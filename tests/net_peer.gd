@@ -6,6 +6,7 @@ func run() -> void:
 	var role: String = a[1]
 	var port := int(a[2])
 	Career.path = "user://prueba_red_%s_%d.json" % [role, port]
+	for f in DirAccess.get_files_at(Wall.dir()): DirAccess.remove_absolute(Wall.dir() + f) # muro de la corrida anterior
 	main = load("res://game/main.tscn").instantiate()
 	root.add_child(main)
 	await frames(3)
@@ -18,6 +19,7 @@ func run() -> void:
 	c.machine("head")
 	finish_engine(c)
 	c.money = 5000
+	c.stats["goals"] = Goals.LIST.map(func(q): return q[0]) # ni los logros
 	c.stats["did"].append("picada") # el premio del primer paso no entra en estas cuentas
 	main.show_garage("En línea")
 	await frames(2)
@@ -29,7 +31,21 @@ func run() -> void:
 	for id in net.players: ids[net.players[id]["name"]] = id
 	ok(ids.has("Beto<b>"), "el nombre llega limpio")
 	await create_timer(1.2).timeout
+	# Muro: cada uno publica y los otros lo ven
+	var im := Image.create(1280, 720, false, Image.FORMAT_RGB8)
+	im.fill(Color("355c7d"))
+	var mine := Wall.publish(c, "Auto de " + role, "", Wall.pack_photo(im))
+	net.share_post(mine)
+	ok(await wait(func(): return Wall.posts.filter(func(p): return not p.has("compu")).size() == 3, 8), "llegan las tres publicaciones")
+	for p in Wall.posts: if not p.get("mine", false) and not p.has("compu"):
+		Wall.like(p["id"], c.profile_name())
+		net.react(p["id"], "like")
+	ok(await wait(func(): return Wall.find(mine["id"])["likes"].size() == 2, 8), "y los me gusta: %s" % [Wall.find(mine["id"])["likes"]])
+	ok(Wall.photo(Wall.posts[0]["id"]) != null and Season.friends(c).size() == 3, "con foto, y los amigos en la tabla")
 	if role == "c":
+		net._wall_up.rpc_id(1, {"id": 4}, "basura")
+		net._wall_up.rpc_id(1, "x", PackedByteArray([1, 2]))
+		net._react_up.rpc_id(1, "../x", 5, [], "z")
 		net.say("hola a todos")
 		# Mensajes malformados: no tienen que romper nada
 		net._report.rpc_id(1, {"times": ["x", INF], "done": true})

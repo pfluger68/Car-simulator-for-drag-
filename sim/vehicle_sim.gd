@@ -77,6 +77,23 @@ func rpm() -> float: return engine_w * 9.5493
 func kmh() -> float: return v * 3.6
 func ratio() -> float: return 0.0 if gear == 0 else spec["ratios"][gear - 1] * spec["final"]
 
+## Qué tan bien se eligió el momento de subir un cambio, contra las vueltas ideales:
+## [nombre, cuánto dura el cambio]. En el momento justo la palanca entra más rápido.
+static func shift_quality(r: float, ideal: float) -> Array:
+	var k := r / ideal
+	if k >= 0.955 and k <= 1.03: return ["Perfecto", 0.7]
+	if k >= 0.89 and k <= 1.07: return ["Bien", 1.0]
+	return ["Temprano" if k < 1.0 else "Tarde", 1.3]
+
+## Sube un cambio con la demora que corresponde. Devuelve la calificación, o "" si no subió.
+func shift_up(ideal: float) -> String:
+	var g := gear
+	var q := shift_quality(rpm(), ideal)
+	shift(1)
+	if gear == g or shift_timer <= 0.0: return ""
+	shift_timer *= q[1]
+	return q[0]
+
 func shift(dir: int) -> void:
 	var g := clampi(gear + dir, 0, spec["ratios"].size())
 	if g != gear:

@@ -48,6 +48,7 @@ func setup(id: String, p_parts: Dictionary, color := Color(0, 0, 0, 0), cond: Va
 	rear_z = front_z - c["wheelbase"]
 	if cond is CarBuild: state = cond
 	else: state = CarBuild.generate(id, hash(id) + int(float(cond) * 997.0), float(cond), clampf(0.7 - float(cond) * 0.7, 0.0, 0.7), "#" + (color if color.a > 0.0 else Color(c["color"])).to_html(false), parts.get("rims", "ri_estrella" if parts.get("tires", "") != "ti_street" else "ri_chapa"), parts.get("tires", "ti_street"))
+	if not cond is CarBuild: state.design = CarBuild.clean_design(parts.get("design"))
 	if hull == null:
 		hull = Node3D.new()
 		add_child(hull)
@@ -130,7 +131,7 @@ func refresh_panel(p: String) -> void:
 		match n:
 			"paint", "paintin":
 				if pm == null or n == "paintin":
-					pm = CarMat.paint(Color(d.get("color", state.color)), {"rust": bad if d.has("rust") else low * 0.5, "dent": d.get("dent", 0.0), "fade": d.get("fade", low * 0.8), "stage": int(d.get("stage", 0)), "dirt": state.dirt * 0.8, "seed": sd}, c.get("stripes", false) and p in ["hood", "roof", "trunk", "bumper_f", "bumper_r"] and n == "paint")
+					pm = CarMat.paint(Color(d.get("color", state.color)), {"rust": bad if d.has("rust") else low * 0.5, "dent": d.get("dent", 0.0), "fade": d.get("fade", low * 0.8), "stage": int(d.get("stage", 0)), "dirt": state.dirt * 0.8, "seed": sd}, state.look() if n == "paint" else {}, Vector4(L, body["height"], body["belt"], (front_z + rear_z) / 2.0))
 				m = pm
 			"glass": m = CarMat.glass(clampf(state.dirt * 0.9, 0.0, 1.0), clampf(d.get("wear", 0.0) * 1.3 - 0.35, 0.0, 1.0))
 			"headlight", "drl": m = head_mat

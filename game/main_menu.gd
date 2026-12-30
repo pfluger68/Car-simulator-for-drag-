@@ -62,6 +62,8 @@ func home() -> void:
 	v.add_child(UI.button("Mi perfil", func(): Profile.popup(ui, _saved, func(): pass)))
 	v.add_child(UI.button("Cómo se juega", func(): Help.open(ui)))
 	v.add_child(UI.button("Opciones", _options))
+	v.add_child(UI.button("Reportar un error (F8)", func(): Report.open(main)))
+	if Report.crashed: v.add_child(UI.label("La última vez el juego se cerró de golpe. Si lo reportás, lo arreglamos.", 19, UI.YELLOW, "Medium", true))
 	v.add_child(UI.button("Salir", func(): get_tree().quit()))
 
 func _enter() -> void:

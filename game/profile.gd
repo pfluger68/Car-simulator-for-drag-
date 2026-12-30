@@ -4,6 +4,7 @@ class_name Profile
 static var player := ""
 static var country := ""
 static var _from := ""
+static var _uid := "" # número al azar para reconocer las publicaciones propias del Muro
 
 static func file() -> String: return Career.path.replace(".json", "_perfil.cfg")
 
@@ -12,16 +13,27 @@ static func load_file() -> void:
 	_from = file()
 	player = ""
 	country = ""
+	_uid = ""
 	var f := ConfigFile.new()
 	if f.load(file()) != OK: return
 	player = Net.clean_text(f.get_value("perfil", "nombre", ""), Net.NAME_LEN)
 	var c: Variant = f.get_value("perfil", "pais", "")
 	country = c if c is String and Flag.NAMES.has(c) else ""
+	var u: Variant = f.get_value("perfil", "id", "")
+	if u is String and Wall.id_ok(u + "-1234567890"): _uid = u
+
+static func uid() -> String:
+	load_file()
+	if _uid == "":
+		_uid = Crypto.new().generate_random_bytes(6).hex_encode()
+		save_file()
+	return _uid
 
 static func save_file() -> void:
 	var f := ConfigFile.new()
 	f.set_value("perfil", "nombre", player)
 	f.set_value("perfil", "pais", country)
+	f.set_value("perfil", "id", _uid)
 	f.save(file())
 
 static func exists() -> bool:
@@ -81,7 +93,7 @@ static func popup(parent: Control, c: Career, done: Callable, editing := false, 
 	over.color = Color(0, 0, 0, 0.55)
 	over.set_anchors_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(over)
-	var v := UI.panel(over, Control.PRESET_CENTER, Rect2(-270, -330, 540, 10))
+	var v := UI.panel(over, Control.PRESET_CENTER, Rect2(-270, -350, 540, 10))
 	var close := func():
 		over.queue_free()
 		done.call()
@@ -120,6 +132,10 @@ static func card(box: Control, c: Career) -> void:
 	UI.row(box, "Kilómetros manejados", UI.num(s["km"], 1))
 	UI.row(box, "Lugares conocidos", "%d de %d" % [c.world["known"].size(), WorldMap.get_map().pois.size()])
 	UI.row(box, "Autos propios", str(c.own_cars().size()))
+	UI.row(box, "Álbum de autos", "%d de %d" % [Goals.album_size(c), Goals.models().size()])
+	UI.row(box, "Logros", "%d de %d" % [s["goals"].size(), Goals.LIST.size()])
+	UI.row(box, "Copas ganadas", "%d de %d" % [Cups.trophies(c), Cups.LIST.size() * 3])
+	UI.row(box, "División del mes", Season.DIVISIONS[Season.state(c)["div"]])
 	UI.row(box, "Días de juego", str(int(c.world["day"]) + 1))
 
 static func rank(c: Career) -> String:

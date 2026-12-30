@@ -22,6 +22,7 @@ func run() -> void:
 	await tap(KEY_ENTER)
 	ok(await wait(func(): return r.race.phase >= DragRace.TREE, 8), "arranca el semáforo")
 	await wait(func(): return r.race.since_green() > 0.2, 8)
+	r.mode = 1 # la automática, que no necesita E
 	key(KEY_W, true)
 	var far := 0.0
 	var back := 0.0

@@ -10,6 +10,7 @@ var _fps: Label
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
+	Report.started()
 	sound = Sound.new()
 	add_child(sound)
 	net = Net.new()
@@ -31,6 +32,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if career: career.save()
 		get_tree().quit()
+	elif what == NOTIFICATION_EXIT_TREE: Report.closed()
 
 var _fps_t := 0.0
 func _process(dt: float) -> void:
@@ -42,6 +44,7 @@ func _process(dt: float) -> void:
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not (e is InputEventKey and e.pressed and not e.echo): return
+	if e.physical_keycode == KEY_F8: Report.open(self)
 	if e.physical_keycode == KEY_F1 and screen and screen.get("ui") is Control and not (screen is RaceScreen and screen.race.phase != DragRace.STAGING):
 		Help.open(screen.ui, career, 4 if screen is WorldScreen else 5 if screen is RaceScreen else 0)
 
@@ -57,10 +60,18 @@ func show_menu() -> void:
 	m.main = self
 	_swap(m)
 
-func show_garage(tab := "Motor") -> void:
+func show_cup(id: String, n: int) -> void:
+	var r := RaceScreen.new()
+	r.main = self
+	r.cup = Cups.foe(id, n)
+	r.rival = n
+	_swap(r)
+
+func show_garage(tab := "Motor", club := "") -> void:
 	var g := Garage.new()
 	g.main = self
 	g.start_tab = tab
+	g.start_club = club
 	_swap(g)
 
 func show_net_race(info: Dictionary) -> void:

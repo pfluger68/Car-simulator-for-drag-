@@ -507,6 +507,16 @@ func _no_filter() -> void:
 
 ## --- Chapa ---
 
+const VINYL := ["#e9e4d6", "#101113", "#b3201a", "#e0a81a", "#1d4f91", "#2f7d4a", "#e2661a", "#7fb6d6", "#8d929a", "#c49a3c"]
+
+## Cambia una parte del vinilo y repinta. No cuesta nada: es para probar tranquilo.
+func vinyl(key: String, v: Variant) -> void:
+	var b := cb()
+	b.design = b.look().duplicate()
+	b.design[key] = v
+	for p in g.car_view.panels: g.car_view.refresh_panel(p)
+	g.refresh()
+
 func panel_body() -> void:
 	var b := cb()
 	if sel == "" or not b.panels.has(sel):
@@ -545,6 +555,30 @@ func panel_body() -> void:
 				if not pay(n): return
 				for p in other: b.work(p, "paint")
 				panel_changed(), true)
+		g._head("Vinilo")
+		_note("Se pone sobre la pintura y se puede cambiar cuando quieras.")
+		var look := b.look()
+		var kinds := HFlowContainer.new()
+		for i in CarBuild.DESIGNS.size():
+			var kb := UI.button(CarBuild.DESIGNS[i], func(): vinyl("kind", i), i == look["kind"])
+			kb.add_theme_font_size_override("font_size", 17)
+			kinds.add_child(kb)
+		side().add_child(kinds)
+		_note("Color del vinilo")
+		var vf := HFlowContainer.new()
+		for col in VINYL:
+			var vb := UI.button("  ", func(): vinyl("col", col))
+			vb.add_theme_stylebox_override("normal", UI.sb(Color(col), UI.YELLOW if look["col"] == col else UI.LINE, 9))
+			vb.add_theme_stylebox_override("hover", UI.sb(Color(col).lightened(0.2), UI.INK, 9))
+			vf.add_child(vb)
+		side().add_child(vf)
+		var nh := HBoxContainer.new()
+		var nl := UI.label("Número: %s" % (str(look["num"]) if look["num"] >= 0 else "sin número"), 20)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nh.add_child(nl)
+		for q in [["−10", -10], ["−1", -1], ["+1", 1], ["+10", 10]]: nh.add_child(UI.button(q[0], func(): vinyl("num", clampi(look["num"] + q[1], -1, 99))))
+		side().add_child(nh)
+		_btn("Sacarle una foto para el Muro", func(): Photo.open(g), true)
 		return
 	var d: Dictionary = b.panels[sel]
 	g._title(CarBuild.PANEL_LABEL[sel])

@@ -10,7 +10,8 @@ var car_id := "tero" # auto en uso: clave de "cars", no el modelo
 var cars := {}        # clave -> {"model", "parts": {tipo: id}, "engine": EngineBuild, "color", "body"}
 var player_name := "Piloto"
 var demo := false     # prueba libre: no se guarda
-var stats := {"races": 0, "wins": 0, "net_races": 0, "net_wins": 0, "km": 0.0, "top": 0.0, "did": []}
+var stats := {"races": 0, "wins": 0, "net_races": 0, "net_wins": 0, "km": 0.0, "top": 0.0, "did": [],
+	"jobs": 0, "posts": 0, "album": {}, "goals": [], "cups": {}, "season": {}, "season_log": [], "friends": {}}
 var world := {"day": 0.3, "known": ["taller", "pista"], "bought": [], "haggled": [], "searched": [], "jobs": [], "jobs_seen": [], "rep": 0}
 var inventory: Array = []
 var beaten := 0
@@ -294,14 +295,23 @@ func vehicle_spec() -> Dictionary:
 	var b := build()
 	var safe := EngineModel.safe_rpm(b)
 	sync()
-	var s := VehicleSim.spec_for(model(), car()["parts"], EngineModel.curve(b), EngineModel.inertia(b), Catalog.part(b.items["clutch"]["id"])["grip"], minf(safe * 1.12, 9200.0))
+	var s := VehicleSim.spec_for(model(), car()["parts"], EngineModel.curve(b), EngineModel.inertia(b), Catalog.part(b.items["clutch"]["id"])["grip"], minf(safe * 1.12, 10300.0))
 	return VehicleSim.with_state(s, state().effects())
+
+## Vueltas a las que conviene cambiar, siempre por debajo del corte.
+func shift_rpm() -> float:
+	var s := EngineModel.summary(build())
+	return minf(minf(s["safe_rpm"], s["hp_rpm"] * 1.06), minf(s["safe_rpm"] * 1.12, 10300.0) - 250.0)
+
+func profile_name() -> String:
+	Profile.load_file()
+	return Profile.player if Profile.player != "" else player_name
 
 ## Lo que ven los demás jugadores de la sala.
 func profile() -> Dictionary:
 	var ok := build().can_start()
-	Profile.load_file()
-	return {"name": Profile.player if Profile.player != "" else player_name, "country": Profile.country, "model": model(), "color": cars[car_id]["color"], "tires": car()["parts"]["tires"], "rims": car()["parts"].get("rims", "ri_chapa"), "body": car()["body"], "hp": EngineModel.summary(build())["hp"] if ok else 0.0, "ok": ok, "money": 0 if demo else money}
+	var s := Season.state(self)
+	return {"name": profile_name(), "country": Profile.country, "design": state().design, "pts": s["pts"], "div": s["div"], "season": 0 if demo else s["id"], "album": Goals.album_size(self), "model": model(), "color": cars[car_id]["color"], "tires": car()["parts"]["tires"], "rims": car()["parts"].get("rims", "ri_chapa"), "body": car()["body"], "hp": EngineModel.summary(build())["hp"] if ok else 0.0, "ok": ok, "money": 0 if demo else money}
 
 static func rival_spec(r: Dictionary) -> Dictionary:
 	var s := VehicleSim.spec_for(r["car"], {"gearbox": "gb_4c" if r["skill"] > 0.7 else "gb_4", "diff": "df_373" if r["hp"] < 400 else "df_411", "tires": "ti_street", "suspension": "su_drag" if r["skill"] > 0.7 else "su_std"},
@@ -335,7 +345,9 @@ static func load_saved() -> Career:
 	c.world.merge(d.get("world", {}), true)
 	c.player_name = d.get("player_name", "Piloto")
 	if d.get("stats") is Dictionary: c.stats.merge(d["stats"], true)
-	for k in ["races", "wins", "net_races", "net_wins"]: c.stats[k] = int(c.stats[k])
+	else: c.stats["jobs"] = int(c.world.get("rep", 0))
+	if d.get("stats") is Dictionary and not d["stats"].has("jobs"): c.stats["jobs"] = int(c.world.get("rep", 0)) # partidas anteriores
+	for k in ["races", "wins", "net_races", "net_wins", "jobs", "posts"]: c.stats[k] = int(c.stats[k])
 	for id in d["cars"]:
 		var k: Dictionary = d["cars"][id]
 		var mod: String = k.get("model", id) # las partidas viejas usaban el modelo como clave

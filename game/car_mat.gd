@@ -50,13 +50,16 @@ static func worn(n: String, bad := 0.0, own := false) -> ShaderMaterial:
 	if not own: _shared[key] = m
 	return m
 
-static func paint(col: Color, d := {}, stripes := false) -> ShaderMaterial:
+static func paint(col: Color, d := {}, look := {}, size := Vector4(4.2, 1.3, 0.9, 0.0)) -> ShaderMaterial:
 	var m := _new("pintura")
 	m.set_shader_parameter("col", col)
 	## Los claros van lisos, los oscuros y medios con escamas.
 	m.set_shader_parameter("metallic_paint", clampf(1.1 - col.get_luminance() * 1.5, 0.05, 0.75))
-	m.set_shader_parameter("stripes", 1.0 if stripes else 0.0)
-	m.set_shader_parameter("stripe_col", Color("e9e4d6"))
+	m.set_shader_parameter("design", int(look.get("kind", 0)))
+	m.set_shader_parameter("stripe_col", Color(look.get("col", "#e9e4d6")))
+	m.set_shader_parameter("size", size)
+	m.set_shader_parameter("num", int(look.get("num", -1)))
+	if int(look.get("num", -1)) >= 0: m.set_shader_parameter("digits", tex("numeros"))
 	for k in d: m.set_shader_parameter(k, d[k])
 	return m
 

@@ -58,7 +58,7 @@ func run_quarter(spec: Dictionary, shift_rpm: float, skill := 0.95) -> Dictionar
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
-	for part in (args if args.size() else PackedStringArray(["armado", "tero", "nandu", "carancho", "rivales", "roturas", "motores", "mapa", "manejo", "transito", "encargos", "chapista", "inicio"])):
+	for part in (args if args.size() else PackedStringArray(["armado", "tero", "nandu", "carancho", "rivales", "roturas", "motores", "mapa", "manejo", "transito", "encargos", "chapista", "inicio", "metas", "muro"])):
 		match part:
 			"armado": test_assembly()
 			"motores": test_engines()
@@ -70,9 +70,120 @@ func _init() -> void:
 			"encargos": test_jobs()
 			"chapista": test_shop()
 			"inicio": test_start()
+			"metas": test_goals()
+			"muro": test_wall()
 			_: test_power(part)
 	print("%d comprobaciones, %d fallas" % [checks, fails])
 	quit(1 if fails or checks == 0 else 0)
+
+func test_goals() -> void:
+	print("== metas ==")
+	Career.path = "user://prueba_metas.json"
+	Season.clock = {"year": 2027, "month": 3, "day": 10, "hour": 12}
+	var c := Career.fresh_running()
+	var m0 := c.money
+	Goals.check(c)
+	# Copas: entran autos en todas, los premios suben y cada fecha es más rápida
+	for q in Cups.LIST:
+		ok(Goals.models().filter(func(m): return Cups.fits(q, m)).size() >= 6, q["name"] + ": hay autos para elegir")
+		var et := 99.0
+		var pay := 0
+		for n in Cups.RACES:
+			var f := Cups.foe(q["id"], n)
+			ok(Cups.fits(q, f["car"]) and f["et"] < et and f["hp"] < 1100, "%s %d: rival válido y más rápido" % [q["id"], n])
+			ok(n % Cups.DATES != 0 or Cups.prize(q["id"], n) > pay, "la categoría siguiente paga más")
+			et = f["et"]
+			if n % Cups.DATES == 0: pay = Cups.prize(q["id"], n)
+	ok(Cups.block(c, Cups.cup("barrial")) == "", "el auto inicial corre la primera copa: " + Cups.block(c, Cups.cup("barrial")))
+	ok(Cups.block(c, Cups.cup("coleccion")) != "", "la de colección pide avanzar")
+	c.money = 0
+	var gain := 0
+	for n in 4: gain += Cups.win(c, "barrial", n)["gain"]
+	ok(c.money == gain and Cups.trophies(c) == 1 and Cups.won(c, "barrial") == 4, "cuatro fechas son una copa")
+	ok(Cups.win(c, "barrial", 0)["gain"] < Cups.prize("barrial", 0) and Cups.won(c, "barrial") == 4, "repetir paga menos y no suma fechas")
+	ok(Season.state(c)["pts"] >= 125, "suma puntos: %d" % Season.state(c)["pts"])
+	ok(Goals.check(c).any(func(t): return "Primera copa" in t) and Goals.check(c).is_empty(), "el logro se cobra una sola vez")
+	# Álbum
+	ok(Goals.lacks(c, c.car_id) != "" and not Goals.has(c, c.model()), "el auto gastado no entra al álbum")
+	for p in c.state().panels: c.state().finish(p) if not p in CarBuild.ITEMS else c.state().renew(p)
+	c.state().polish()
+	Goals.check(c)
+	ok(Goals.has(c, c.model()) and Goals.done(c, "primero"), "restaurado, entra: " + Goals.lacks(c, c.car_id))
+	for m in Goals.models("coleccion"): c.stats["album"][m] = 1
+	ok(Goals.check(c).any(func(t): return "Coleccionista" in t), "logro de los autos de colección")
+	# Temporada
+	c.stats["season"]["pts"] = 230
+	var t := Season.table(c)
+	ok(t.size() == 20 and Season.place(t) == 1, "arriba de todos a mitad de mes")
+	for i in range(1, t.size()): ok(t[i - 1]["pts"] >= t[i]["pts"], "tabla ordenada")
+	ok(Season.close(c).is_empty(), "dentro del mes no cierra")
+	Season.clock = {"year": 2027, "month": 4, "day": 1, "hour": 0}
+	m0 = c.money
+	var end := Season.close(c)
+	ok(end["pos"] == 1 and end["up"] and c.money == m0 + 3000 and Season.state(c)["div"] == 1 and Season.state(c)["pts"] == 0, "cierra, paga, sube y vuelve a cero: %s" % end)
+	ok(Season.close(c).is_empty(), "no se cobra dos veces")
+	Season.clock["month"] = 9
+	Season.add(c, 3)
+	end = Season.close(c)
+	ok(not end["up"] and Season.state(c)["div"] == 1, "con pocos puntos se queda: nadie baja")
+	Season.clock = {}
+	# Guardar, cargar y partidas de la 0.7
+	c.save()
+	var d := Career.load_saved()
+	ok(d.stats["album"].size() == c.stats["album"].size() and Cups.won(d, "barrial") == 4 and d.stats["goals"] == c.stats["goals"], "se guarda todo")
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Career.path))
+	for k in ["album", "goals", "cups", "season", "season_log", "friends", "jobs", "posts"]: raw["stats"].erase(k)
+	raw["world"]["rep"] = 7
+	for q in raw["cars"].values(): if q.has("state"): q["state"].erase("design")
+	var f := FileAccess.open(Career.path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(raw))
+	f.close()
+	d = Career.load_saved()
+	ok(d != null and d.stats["jobs"] == 7 and d.stats["album"].is_empty() and d.state().design.is_empty(), "abre una partida anterior y cuenta los clientes")
+	Goals.check(d)
+	ok(Goals.done(d, "cliente1"), "y paga lo que ya estaba hecho")
+	# Vinilo y cambio de marchas
+	ok(CarBuild.clean_design({"kind": 99, "col": "x", "num": 500}) == {"kind": CarBuild.DESIGNS.size() - 1, "col": "#e9e4d6", "num": 99} and CarBuild.clean_design("x").is_empty(), "diseño ajeno revisado")
+	ok(VehicleSim.shift_quality(5000, 5000)[1] < VehicleSim.shift_quality(4600, 5000)[1] and VehicleSim.shift_quality(3900, 5000)[0] == "Temprano" and VehicleSim.shift_quality(5600, 5000)[0] == "Tarde", "el cambio justo entra más rápido")
+
+func test_wall() -> void:
+	print("== muro ==")
+	Career.path = "user://prueba_muro_%d.json" % Time.get_ticks_usec()
+	var c := Career.fresh_running()
+	Profile.load_file()
+	Profile.player = "Ana"
+	var im := Image.create(1600, 900, false, Image.FORMAT_RGBA8)
+	for y in 90: for x in 160: im.fill_rect(Rect2i(x * 10, y * 10, 10, 10), Color.from_hsv(randf(), randf(), randf()))
+	var jpg := Wall.pack_photo(im)
+	ok(Wall.photo_ok(jpg), "la foto entra en el tamaño permitido: %d bytes" % jpg.size())
+	ok(not Wall.photo_ok(im.save_jpg_to_buffer()) and not Wall.photo_ok(PackedByteArray([0xFF, 0xD8])) and not Wall.photo_ok(im.save_png_to_buffer()), "otras medidas y formatos se rechazan")
+	var p := Wall.publish(c, "  ", "Un texto", jpg)
+	ok(p["title"] == c.car_name() and p["comments"].size() >= 2 and p["comments"].all(func(q): return q["compu"]), "publica y comentan los de la computadora")
+	ok(Wall.photo(p["id"]) != null and Wall.mine().size() == 1, "queda guardada con su foto")
+	ok(Wall.like(p["id"], "Beto") and not Wall.like(p["id"], "Beto") and p["likes"] == ["Beto"], "un me gusta por persona")
+	ok(not Wall.comment(p["id"], "Beto", "Qué lindo\n").is_empty() and Wall.comment(p["id"], "Beto", "  ").is_empty(), "comentario limpio")
+	# Lo que llega de afuera
+	var from := {"name": "Beto", "country": "ar"}
+	var o := {"id": "0123456789ab-1700000000", "author": "Falso", "title": "Hola\u0007", "text": "x".repeat(999), "model": "condor", "hp": INF, "et": -4, "date": 4e9, "likes": ["Caro", "Caro", 5], "comments": [{"who": "Caro", "text": "bien", "date": 5, "compu": true}, "x"], "mine": true}
+	ok(Wall.receive(o, jpg, from), "llega una publicación")
+	var r := Wall.find(o["id"])
+	ok(r["author"] == "Beto" and r["title"] == "Hola" and r["text"].length() == Wall.TEXT and r["likes"] == ["Caro"] and r["comments"].size() == 1 and not r.has("mine") and r["date"] <= Wall.now(), "revisada de punta a punta")
+	ok(not r["comments"][0].has("compu"), "nadie se hace pasar por la computadora")
+	ok(not Wall.receive(o, jpg, {"name": "Otro", "country": ""}), "otro no la cambia")
+	for bad in ["../../x-1700000000", "0123456789ab-17/0000000", "compu-1", "", 5]:
+		var q := o.duplicate()
+		q["id"] = bad
+		ok(not Wall.receive(q, jpg, from), "código inválido rechazado: %s" % str(bad))
+	var q := o.duplicate()
+	q["id"] = Profile.uid() + "-1700000000"
+	ok(not Wall.receive(q, jpg, from), "no se puede publicar en nombre propio desde afuera")
+	q["id"] = "0123456789ab-1700000001"
+	q["model"] = "../x"
+	ok(not Wall.receive(q, jpg, from), "auto que no existe")
+	Wall.remove(o["id"])
+	ok(Wall.find(o["id"]).is_empty() and not Wall.receive(o, jpg, from), "lo quitado no vuelve")
+	Wall._from = ""
+	ok(Wall.find(p["id"])["comments"].size() == p["comments"].size() and Wall.find(p["id"])["mine"], "se vuelve a leer del disco")
 
 func test_assembly() -> void:
 	print("== armado ==")

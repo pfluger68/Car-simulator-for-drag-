@@ -41,8 +41,9 @@ const PAGES := [
 		["n", "Calentá las cubiertas: mantené B y W unos segundos, hasta que diga A punto."],
 		["n", "Apretá Enter para que arranque el semáforo."],
 		["n", "Con la luz verde, acelerá con W. Si salís antes, perdés."],
+		["n", "Pasá el cambio con E cuando la aguja entra en la zona verde. Un cambio perfecto entra más rápido; uno temprano o tarde te hace perder tiempo."],
 		["n", "Corregí con A y D para no salirte del carril."],
-		["p", "Con la caja automática el juego maneja embrague y cambios. Con T pasás a manual: Espacio es el embrague y E sube el cambio. Bien usada, la manual es más rápida."]]],
+		["p", "De entrada los cambios los pasás vos y el embrague va solo. Con T elegís caja automática, que es más lenta, o manual completa, con el embrague en Espacio. Los rivales también se equivocan al cambiar, los primeros más que los últimos."]]],
 	["Jugar en línea", [
 		["n", "Uno crea la sala en la pestaña En línea y copia el código."],
 		["n", "Los demás pegan el código y entran. Pueden ser hasta 8."],
@@ -91,6 +92,7 @@ func _ready() -> void:
 	var t := UI.label("Ayuda", 38, UI.INK, "Bold")
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(t)
+	if is_inside_tree() and get_tree().root.has_node("Main"): top.add_child(UI.button("Reportar un error (F8)", func(): Report.open(get_tree().root.get_node("Main"))))
 	top.add_child(UI.button("Cerrar (Esc)", close, true))
 	v.add_child(top)
 	var h := HBoxContainer.new()
@@ -114,6 +116,7 @@ func close() -> void: queue_free()
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
+		if get_tree().root.get_node_or_null("Main/Reporte"): return
 		if e.physical_keycode in [KEY_ESCAPE, KEY_F1]: close()
 		get_viewport().set_input_as_handled()
 

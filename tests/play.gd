@@ -594,18 +594,94 @@ func novedades() -> void:
 	await press("Prueba libre")
 	ok(await press("Probar una picada") and main.screen is RaceScreen, "picada de prueba")
 	var r: RaceScreen = main.screen
-	ok(r.auto and r.foe != null, "con caja automática y rival")
+	ok(r.auto and r.mode == 0 and r.foe != null, "con embrague solo, cambios a mano y rival")
 	await _auto_pass(r, 0.25)
 	var l: Dictionary = r.race.lanes[0]
-	ok(r.over and l["done"] and not l["foul"], "corre con W sola: %s" % [l["times"]])
+	ok(r.over and l["done"] and not l["foul"], "corre con W y E: %s" % [l["times"]])
+	ok(r.shifts.size() >= 2 and r.shifts.all(func(q): return q == "Perfecto"), "cambios en el momento justo: %s" % [r.shifts])
+	var et_hand: float = l["times"][-1]
 	ok(l["reaction"] > 0.2 and l["reaction"] < 0.9, "la reacción es la del jugador: %.2f" % l["reaction"])
 	await shot("prueba_planilla")
 	ok(await press("Correr de nuevo"), "otra")
 	r = main.screen
+	await tap(KEY_T)
+	ok(r.mode == 1, "con T pasa a la automática")
+	await _auto_pass(r, 0.25)
+	ok(r.race.lanes[0]["done"] and r.race.lanes[0]["times"][-1] > et_hand, "la automática llega sola, pero es más lenta: %.2f contra %.2f" % [r.race.lanes[0]["times"][-1], et_hand])
+	await press("Correr de nuevo")
+	r = main.screen
 	await _auto_pass(r, -0.8)
 	ok(r.race.lanes[0]["foul"], "si sale antes, pierde")
 
-## Una pasada con la automática. wait: segundos desde la verde.
+## Reporte de errores desde el menú.
+func reporte() -> void:
+	ok(await press("Reportar un error"), "botón en el menú")
+	var r: Report = main.get_node("Reporte").get_child(0)
+	await press("Preparar el reporte")
+	ok(find_button("Publicarlo", main) == null, "pide una explicación")
+	r._text.text = "No pude poner la rueda & se trabó"
+	ok(await press("Preparar el reporte") and find_button("Publicarlo", main) != null, "queda listo")
+	var dirs := DirAccess.get_directories_at("user://reportes")
+	var t := FileAccess.get_file_as_string("user://reportes/%s/reporte.txt" % dirs[-1])
+	ok("rueda" in t and "Versión" in t and "Placa de video" in t and not OS.get_user_data_dir() in t, "archivo completo y sin carpetas del usuario")
+	var u := Report.link("Hola & chau\nmás", "Versión: 1", "x".repeat(20000))
+	ok(u.length() < 8000 and u.begins_with(Report.URL + "?title=Hola%20%26%20chau&body="), "dirección de largo razonable: %d" % u.length())
+	await tap(KEY_ESCAPE)
+	ok(not main.has_node("Reporte") or main.get_node("Reporte").is_queued_for_deletion(), "se cierra")
+	await frames(2)
+	main.career = Career.fresh_running()
+	main.show_garage("Mecánica")
+	await frames(2)
+	await tap(KEY_F8)
+	ok(main.has_node("Reporte") and "Mecánica" in main.get_node("Reporte").get_child(0).where, "F8 desde el taller")
+
+## Copa, foto y Muro.
+func club() -> void:
+	main.career = Career.fresh_running()
+	var c: Career = main.career
+	main.show_garage("Picadas")
+	await frames(3)
+	var g: Garage = main.screen
+	ok(await press("Copas: 12 torneos") and g.club() != null, "abre el Club")
+	for p in Club.PAGES:
+		g.club().show_page(p)
+		await frames(2)
+	g.club().show_page("Copas")
+	ok(await press("Correr por") and main.screen is RaceScreen, "larga la fecha")
+	var r: RaceScreen = main.screen
+	await _auto_pass(r, 0.12)
+	var l: Dictionary = r.race.lanes[0]
+	ok(r.over and l["done"], "termina: %s contra %s" % [l["times"], r.race.lanes[1]["times"]])
+	ok(Cups.won(c, r.cup["cup"]) == (1 if r.race.winner() == 0 else 0), "la fecha queda anotada")
+	ok(await press("Volver al taller"), "vuelve")
+	await frames(3)
+	g = main.screen
+	ok(g.club() != null and g.club().page == "Copas", "y cae en las copas")
+	await tap(KEY_ESCAPE)
+	await frames(2)
+	ok(g.club() == null and main.screen == g, "Escape cierra sólo el Club")
+	g.set_tab("Chapa")
+	await press("Damero")
+	ok(c.state().design["kind"] == CarBuild.DESIGNS.find("Damero"), "pone un vinilo")
+	await press("+10")
+	ok(c.state().design["num"] == 9, "y un número: %d" % c.state().design["num"])
+	await press("Sacarle una foto")
+	var ph: Photo = g.find_children("*", "Photo", true, false)[0]
+	ok(not g.ui.visible, "modo foto sin interfaz")
+	var im := Image.create(1280, 720, false, Image.FORMAT_RGB8)
+	im.fill(Color("355c7d"))
+	ph.set_shot(im)
+	await frames(2)
+	ok(await press("Publicar"), "publica")
+	ok(g.ui.visible and g.club().page == "Muro" and g.club().post != "" and c.stats["posts"] == 1, "y abre la publicación")
+	var line: LineEdit = g.club().find_children("Comentario", "LineEdit", true, false)[0]
+	line.text = "Gracias a todos"
+	await press("Comentar")
+	ok(Wall.find(g.club().post)["comments"][-1]["text"] == "Gracias a todos", "comenta")
+	await tap(KEY_ESCAPE)
+	ok(g.club() != null and g.club().post == "", "Escape vuelve a la lista")
+
+## Una pasada con W; si los cambios son a mano, los pasa en el momento justo. wait: segundos desde la verde.
 func _auto_pass(r: RaceScreen, wait: float) -> void:
 	await frames(2)
 	await tap(KEY_ENTER)
@@ -617,5 +693,8 @@ func _auto_pass(r: RaceScreen, wait: float) -> void:
 	for i in 6000:
 		await physics_frame
 		if r.over: break
+		if r.mode == 0 and r.car.gear < 4 and r.car.rpm() > r.hud.shift_rpm * 0.98 and r.car.shift_timer <= 0.0 and r.car.slip < 0.4:
+			key(KEY_E, true)
+			key(KEY_E, false)
 	key(KEY_W, false)
 	await frames(3)

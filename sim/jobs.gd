@@ -218,6 +218,8 @@ static func deliver(j: Dictionary, career: Career) -> int: ## lo cobrado, o -1
 	var pay := maxi(0, int(j["pay"]) - penalty(j, career))
 	career.money += pay
 	career.world["rep"] = int(career.world.get("rep", 0)) + 1
+	career.stats["jobs"] += 1
+	Season.add(career, 12)
 	_close(j, career)
 	return pay
 

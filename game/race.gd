@@ -4,6 +4,7 @@ extends Node3D
 
 var main: Node
 var rival := -1
+var cup := {}          # fecha de copa: el rival que devuelve Cups.foe
 var online := {}       # {id, a, b, stake} cuando es contra otro jugador
 var watching := false  # espectador
 var ghosts := []       # [carril, Ghost] de los autos que llegan por red
@@ -30,13 +31,15 @@ var _rng := RandomNumberGenerator.new()
 var _shake := 0.0
 var _over_dt := 0.0
 var armed := false
-var auto := true       # el juego maneja embrague y cambios
+var mode := 0          # 0 cambios con E y embrague solo, 1 automática, 2 manual completa
+var auto := true       # el juego maneja el embrague
+var shifts := []       # calificación de cada cambio del jugador
 var _go := false       # con automática: ya soltó el embrague
 var _fresh := false    # soltó el acelerador después de que arrancó el semáforo
 
 func _ready() -> void:
 	career = main.career
-	auto = not career.stats.get("manual", false)
+	_set_mode(clampi(int(career.stats.get("caja", 2 if career.stats.get("manual", false) else 0)), 0, 2))
 	_rng.randomize()
 	bulbs = Track.build(self)["bulbs"]
 	if not online.is_empty(): _setup_online()
@@ -46,12 +49,12 @@ func _ready() -> void:
 		_add_view(career.model(), career.car()["parts"], career.color(), career.state())
 		views.push_front(views.pop_back()) # el propio siempre primero
 	if rival >= 0:
-		var r: Dictionary = Catalog.rivals()[rival]
+		var r := _foe()
 		foe = VehicleSim.new(Career.rival_spec(r))
 		foe.tire_temp = 0.55
 		ai = DriverAI.new(foe, r["skill"], r["rpm"] * 1.04, _rng)
 		cars.append(foe)
-		_add_view(r["car"], {"tires": "ti_slick" if r["tire"] > 1.4 else "ti_semi" if r["tire"] > 1.1 else "ti_street", "rims": ["ri_plato", "ri_rayos", "ri_estrella", "ri_doble", "ri_multi"][rival % 5]}, Color.from_hsv(fmod(rival * 0.37 + 0.08, 1.0), 0.55, 0.5))
+		_add_view(r["car"], {"tires": "ti_slick" if r["tire"] > 1.4 else "ti_semi" if r["tire"] > 1.1 else "ti_street", "rims": ["ri_plato", "ri_rayos", "ri_estrella", "ri_doble", "ri_multi"][rival % 5], "design": _foe_design()}, Color.from_hsv(fmod(rival * 0.37 + 0.08 + hash(cup.get("cup", "")) % 10 * 0.1, 1.0), 0.55, 0.5))
 		foe_sound = Sound.new()
 		add_child(foe_sound)
 		foe_sound.volume = 0.35
@@ -75,10 +78,9 @@ func _ready() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.car = car
 	hud.race = race
+	hud.mode = mode
 	if watching: hud.shift_rpm = car.spec["limiter"] / 1.12
-	else:
-		var s := EngineModel.summary(career.build())
-		hud.shift_rpm = minf(s["safe_rpm"], s["hp_rpm"] * 1.06)
+	else: hud.shift_rpm = career.shift_rpm()
 	ui.add_child(hud)
 	help = UI.label("", 22, UI.INK, "Medium")
 	help.position = Vector2(24, 20)
@@ -102,7 +104,7 @@ func _setup_online() -> void:
 		else:
 			foe = sim
 			ghosts.append([1, g])
-		_add_view(p["model"], {"tires": p["tires"], "rims": p["rims"]}, Color(p["color"]), p["body"])
+		_add_view(p["model"], {"tires": p["tires"], "rims": p["rims"], "design": p["design"]}, Color(p["color"]), p["body"])
 		var s := Sound.new()
 		add_child(s)
 		s.volume = 0.35
@@ -143,9 +145,25 @@ func _start() -> void:
 		race.start_tree(_rng)
 		_settle()
 
-func _set_auto(on: bool, keep := false) -> void:
-	auto = on
-	if keep: career.stats["manual"] = not on
+func _set_mode(m: int, keep := false) -> void:
+	mode = m
+	auto = m < 2
+	if hud: hud.mode = m
+	if keep: career.stats["caja"] = m
+
+func _next_mode() -> void:
+	if race.phase == DragRace.STAGING or over: _set_mode((mode + 1) % 3, true)
+
+## El jugador sube un cambio.
+func _up() -> void:
+	if over or mode == 1: return
+	if auto and not _go: return
+	if car.shift_timer > 0.0: return
+	var q := car.shift_up(hud.shift_rpm)
+	if q == "": return
+	main.sound.fx("place")
+	shifts.append(q)
+	hud.praise(q)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if Help.is_open(ui): return
@@ -154,20 +172,18 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e is InputEventJoypadButton and e.pressed:
 		match e.button_index:
-			JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_LEFT_SHOULDER: if race.phase < DragRace.RUN: _set_auto(false)
-			JOY_BUTTON_Y: _set_auto(not auto, true)
-		match e.button_index:
-			JOY_BUTTON_A: if not auto: car.shift(1)
-			JOY_BUTTON_X: if car.gear > 1 or car.v < 1.0: car.shift(-1)
+			JOY_BUTTON_LEFT_SHOULDER: if race.phase < DragRace.RUN: _set_mode(2)
+			JOY_BUTTON_Y: _next_mode()
+			JOY_BUTTON_A: _up()
+			JOY_BUTTON_X: if mode != 1 and (not auto or _go): if car.gear > 1 or car.v < 1.0: car.shift(-1)
 			JOY_BUTTON_START: _start()
 	if not (e is InputEventKey and e.pressed and not e.echo): return
-	# El que usa el embrague o la palanca antes de largar quiere la manual
-	if auto and not _go and race.phase < DragRace.RUN and e.physical_keycode in [KEY_SPACE, KEY_E, KEY_Q, KEY_SHIFT, KEY_CTRL]: _set_auto(false)
-	if auto and e.physical_keycode in [KEY_E, KEY_Q, KEY_SHIFT, KEY_CTRL]: return
+	# El que pisa el embrague antes de largar quiere la manual completa
+	if auto and not _go and race.phase < DragRace.RUN and e.physical_keycode == KEY_SPACE: _set_mode(2)
 	match e.physical_keycode:
-		KEY_T: _set_auto(not auto, true)
-		KEY_E, KEY_SHIFT: car.shift(1)
-		KEY_Q, KEY_CTRL: if car.gear > 1 or car.v < 1.0: car.shift(-1)
+		KEY_T: _next_mode()
+		KEY_E, KEY_SHIFT: _up()
+		KEY_Q, KEY_CTRL: if mode != 1 and (not auto or _go): if car.gear > 1 or car.v < 1.0: car.shift(-1)
 		KEY_C: cam_mode = (cam_mode + 1) % 3
 		KEY_ENTER, KEY_KP_ENTER: _start()
 		KEY_ESCAPE: _leave()
@@ -227,10 +243,12 @@ func _automatic(gas: float) -> void:
 		_go = _fresh and gas > 0.4
 		car.clutch = 1.0
 		car.brake = 1.0
-		car.throttle = clampf((clampf(hud.shift_rpm * 0.52, 1800.0, 4000.0) - car.rpm()) / 500.0, 0.0, 1.0)
+		car.throttle = clampf((clampf(hud.shift_rpm * 0.52, 1800.0, 6000.0) - car.rpm()) / 500.0, 0.0, 1.0)
 		return
 	car.clutch = move_toward(car.clutch, 0.0, 0.03)
-	if car.rpm() > hud.shift_rpm and car.gear < car.spec["ratios"].size() and car.shift_timer <= 0.0 and car.slip < 0.5: car.shift(1)
+	if car.rpm() > hud.shift_rpm and car.gear < car.spec["ratios"].size() and car.shift_timer <= 0.0 and car.slip < 0.5 and mode == 1:
+		car.shift_up(hud.shift_rpm)
+		car.shift_timer *= 1.5 # cómoda, pero más lenta que un buen cambio a mano
 
 func _physics_process(dt: float) -> void:
 	if not online.is_empty():
@@ -303,7 +321,7 @@ func _process(dt: float) -> void:
 	match race.phase:
 		DragRace.STAGING:
 			var warm := car.tire_temp >= 0.5
-			help.text = ("1. Calentá las cubiertas: mantené B y W\n2. Después, Enter para el semáforo" if not warm else "Cubiertas a punto. Enter para el semáforo") + "\n\nW acelera     S frena     A y D volante\n" + ("Caja automática. T para manual" if auto else "Caja manual. Espacio embrague     E sube     Q baja\nT para automática") + "\nC cámara     F1 ayuda     Esc volver"
+			help.text = ("1. Calentá las cubiertas: mantené B y W\n2. Después, Enter para el semáforo" if not warm else "Cubiertas a punto. Enter para el semáforo") + "\n\nW acelera     S frena     A y D volante\n" + ["E sube el cambio, Q lo baja. El embrague va solo.\nCambiá cuando la aguja entra en la zona verde.\nT: caja automática", "Caja automática: no hay que tocar nada más, pero es más lenta.\nT: manual con embrague", "Manual completa. Espacio embrague     E sube     Q baja\nT: embrague solo"][mode] + "\nC cámara     F1 ayuda     Esc volver"
 			if not online.is_empty():
 				if watching: help.text = "Mirando la picada. Esc para salir"
 				elif armed: help.text = "Listo. Esperando al otro piloto..."
@@ -362,10 +380,18 @@ func _finish() -> void:
 		return
 	var win: bool = race.winner() == 0 and me["done"] and not me["foul"] and not me["out"]
 	var gain := 0
-	if rival < 0: gain = 60 if me["done"] else 0
+	if not cup.is_empty():
+		if win:
+			var w := Cups.win(career, cup["cup"], cup["n"])
+			career.money -= w["gain"] # se suma abajo con el resto
+			gain = w["gain"]
+			trophy = w["trophy"]
+		else: Season.add(career, 2)
+	elif rival < 0: gain = 60 if me["done"] else 0
 	elif win:
 		var pr: int = Catalog.rivals()[rival]["prize"]
 		gain = pr if rival >= career.beaten else int(pr * 0.35)
+		Season.add(career, 25 if rival >= career.beaten else 5)
 		career.beaten = maxi(career.beaten, rival + 1)
 	career.money += gain
 	_count(me, win and rival >= 0, "")
@@ -382,6 +408,13 @@ func _count(me: Dictionary, win: bool, pre: String) -> void:
 		first = career.done_step("picada")
 
 var first := 0
+var trophy := ""  # categoría de copa recién ganada
+
+func _foe_design() -> Dictionary:
+	if cup.is_empty(): return {}
+	return {"kind": hash([cup["cup"], cup["n"]]) % CarBuild.DESIGNS.size(), "col": ["#e9e4d6", "#101113", "#e0a81a", "#b3201a"][(rival + rival / 4) % 4], "num": hash(cup["name"]) % 98 + 1}
+
+func _foe() -> Dictionary: return cup if not cup.is_empty() else Catalog.rivals()[rival]
 
 func _finish_online(me: Dictionary) -> void:
 	var win: bool = verdict["winner"] == main.net.me()
@@ -390,6 +423,7 @@ func _finish_online(me: Dictionary) -> void:
 		if verdict["winner"] != 0: gain = int(online["stake"]) * (1 if win else -1)
 		career.money = maxi(0, career.money + gain)
 		_count(me, win, "net_")
+		if main.net.bots == null: Season.add(career, 15 if win else 5)
 		if me["done"] and not me["foul"] and (career.best_et == 0.0 or me["times"][-1] < career.best_et): career.best_et = me["times"][-1]
 		_store()
 	_slip(me, win, gain)
@@ -413,7 +447,7 @@ func _slip(me: Dictionary, win: bool, gain: int) -> void:
 	var cols := [me] + ([race.lanes[1]] if foe else [])
 	g.add_child(UI.label("", 20))
 	g.add_child(UI.label("Vos" if not watching else main.net.name_of(online["a"]), 22, UI.YELLOW, "SemiBold"))
-	if foe: g.add_child(UI.label(Catalog.rivals()[rival]["name"] if online.is_empty() else main.net.name_of(online["b"] if watching or main.net.me() == online["a"] else online["a"]), 22, UI.DIM, "SemiBold"))
+	if foe: g.add_child(UI.label(_foe()["name"] if online.is_empty() else main.net.name_of(online["b"] if watching or main.net.me() == online["a"] else online["a"]), 22, UI.DIM, "SemiBold"))
 	g.add_child(UI.label("Reacción", 22, UI.DIM))
 	for l in cols: g.add_child(UI.label(UI.num(l["reaction"], 3) + " s" if l["started"] else "sin salir", 24))
 	for i in DragRace.MARKS.size():
@@ -421,11 +455,20 @@ func _slip(me: Dictionary, win: bool, gain: int) -> void:
 		for l in cols: g.add_child(UI.label(UI.num(l["times"][i], 3 if i < 4 else 2) + " s" if l["times"].size() > i else "sin tiempo", 24 if i < 4 else 30, UI.INK, "Medium" if i < 4 else "Bold"))
 	g.add_child(UI.label("Velocidad", 22, UI.DIM))
 	for l in cols: g.add_child(UI.label("%d km/h" % int(l["speed"]) if l["done"] else "sin dato", 24))
+	if not shifts.is_empty() and not watching:
+		var good := shifts.count("Perfecto")
+		v.add_child(UI.label("Cambios perfectos: %d de %d" % [good, shifts.size()], 22, UI.GREEN if good == shifts.size() else UI.INK, "SemiBold"))
 	if gain > 0: v.add_child(UI.label("Cobraste %s" % UI.money(gain), 26, UI.YELLOW, "SemiBold"))
 	if gain < 0: v.add_child(UI.label("Pagaste %s" % UI.money(-gain), 26, UI.RED, "SemiBold"))
+	if trophy != "": v.add_child(UI.label("Ganaste la %s de %s" % [Cups.cup(cup["cup"])["name"], trophy], 28, UI.GREEN, "Bold", true))
+	if not cup.is_empty(): v.add_child(UI.label("%s, %s. Fecha %d de %d." % [Cups.cup(cup["cup"])["name"], Cups.TIERS[cup["n"] / Cups.DATES], cup["n"] % Cups.DATES + 1, Cups.DATES], 20, UI.DIM, "Medium", true))
+	for t in [] if watching else Goals.check(career): v.add_child(UI.label(t, 22, UI.GREEN, "SemiBold", true))
+	if not watching: career.save()
 	if first > 0: v.add_child(UI.label("Primer paso hecho: %s más" % UI.money(first), 22, UI.GREEN, "SemiBold"))
 	for d in [] if watching else career.build().diagnose().slice(0, 3): v.add_child(UI.label("!  " + d["text"], 20, UI.RED if d["sev"] == 2 else UI.YELLOW, "Medium", true))
 	var h := HBoxContainer.new()
 	v.add_child(h)
-	if online.is_empty() and career.out_block() == "": h.add_child(UI.button("Correr de nuevo", func(): main.show_race(rival)))
-	h.add_child(UI.button("Volver al taller", func(): main.show_garage("Picadas" if online.is_empty() else "En línea"), true))
+	if online.is_empty() and career.out_block() == "":
+		h.add_child(UI.button("Correr de nuevo", func(): main.show_race(rival) if cup.is_empty() else main.show_cup(cup["cup"], cup["n"])))
+		if win and not cup.is_empty() and cup["n"] + 1 < Cups.RACES: h.add_child(UI.button("Fecha siguiente", func(): main.show_cup(cup["cup"], cup["n"] + 1), true))
+	h.add_child(UI.button("Volver al taller", func(): main.show_garage("Picadas" if online.is_empty() else "En línea", "" if cup.is_empty() else "Copas"), cup.is_empty() or not win))

@@ -3,7 +3,7 @@ class_name EngineModel
 ## par = llenado x energía x rendimiento térmico - fricción.
 
 const STEP := 250
-const MAX_RPM := 9500
+const MAX_RPM := 10500
 const OCTANE := 98.0
 
 static func _p(b: EngineBuild, type: String, key: String, fallback: float) -> float:

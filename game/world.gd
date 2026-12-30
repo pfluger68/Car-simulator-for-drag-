@@ -287,6 +287,7 @@ func open_menu() -> void:
 		close_panel()
 		Help.open(ui, career, 4)))
 	v.add_child(UI.button("Opciones", _graphics))
+	v.add_child(UI.button("Reportar un error (F8)", func(): Report.open(main)))
 	v.add_child(UI.button("Salir al menú" if career.demo else "Guardar y salir al menú", func():
 		_remember()
 		career.save()
@@ -833,13 +834,13 @@ func _others(dt: float) -> void:
 			_drop_other(id)
 			continue
 		var p: Dictionary = main.net.players[id]
-		var look: String = str([p["ride"], p["color"], p["tires"], p["rims"], snappedf(p["body"], 0.1)])
+		var look: String = str([p["ride"], p["color"], p["tires"], p["rims"], p["design"], snappedf(p["body"], 0.1)])
 		if o["view"] == null or o["ride"] != look:
 			if o["view"]: o["view"].queue_free()
 			o["ride"] = look
 			var v := CarView.new()
 			add_child(v)
-			v.setup(p["ride"] if p["ride"] != "" else p["model"], {"tires": p["tires"], "rims": p["rims"]}, Color(p["color"]), p["body"])
+			v.setup(p["ride"] if p["ride"] != "" else p["model"], {"tires": p["tires"], "rims": p["rims"], "design": p["design"] if p["ride"] in ["", p["model"]] else {}}, Color(p["color"]), p["body"])
 			var tag := Label3D.new()
 			tag.text = p["name"]
 			tag.font = UI.font("Bold")

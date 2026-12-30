@@ -34,6 +34,18 @@ var fluids := {"brake": 1.0, "coolant": 1.0}
 var align := 0.0 # grados fuera de lugar
 var dirt := 0.0
 var seen := {}   # lo que ya se revisó
+var design := {} # vinilo: {"kind", "col", "num"}. Vacío: como salió de fábrica
+
+const DESIGNS := ["Liso", "Dos franjas", "Franja central", "Franja corrida", "Zócalo pintado", "Banda lateral", "Damero", "Flecha", "Bicolor"]
+
+## Diseño que llega de un archivo o de otra PC, revisado.
+static func clean_design(d: Variant) -> Dictionary:
+	if not d is Dictionary or not (d.get("kind") is int or d.get("kind") is float): return {}
+	var n: Variant = d.get("num", -1)
+	return {"kind": clampi(int(d["kind"]), 0, DESIGNS.size() - 1), "col": d["col"] if d.get("col") is String and Color.html_is_valid(d["col"]) else "#e9e4d6", "num": clampi(int(n), -1, 99) if n is int or n is float else -1}
+
+## Lo que se ve: el vinilo elegido o las franjas de fábrica.
+func look() -> Dictionary: return design if not design.is_empty() else {"kind": 1 if Catalog.car(model).get("stripes", false) else 0, "col": "#e9e4d6", "num": -1}
 
 func _init(p_model := "") -> void: model = p_model
 
@@ -333,10 +345,11 @@ func _age(target: float, rng: RandomNumberGenerator) -> void:
 		else: hi = k
 
 func to_dict() -> Dictionary:
-	return {"model": model, "color": color, "parts": parts, "panels": panels, "oil": oil, "fluids": fluids, "align": align, "dirt": dirt, "seen": seen}
+	return {"model": model, "color": color, "parts": parts, "panels": panels, "oil": oil, "fluids": fluids, "align": align, "dirt": dirt, "seen": seen, "design": design}
 
 static func from_dict(d: Dictionary) -> CarBuild:
 	var b := CarBuild.new(d["model"])
 	for k in ["color", "parts", "panels", "oil", "fluids", "align", "dirt", "seen"]: b.set(k, d[k])
+	b.design = clean_design(d.get("design", {}))
 	for p in b.panels.values(): if p.has("stage"): p["stage"] = int(p["stage"])
 	return b

@@ -3,7 +3,10 @@ shader_type spatial;
 // esa chapa: sol, óxido, bollos, tierra, o el trabajo de taller a medio hacer.
 uniform vec3 col : source_color = vec3(0.5);
 uniform vec3 stripe_col : source_color = vec3(0.9);
-uniform float stripes = 0.0;
+uniform int design = 0; // CarBuild.DESIGNS
+uniform vec4 size = vec4(4.2, 1.3, 0.9, 0.0); // largo, alto, cintura y centro entre ejes
+uniform int num = -1; // número en puertas y capot
+uniform sampler2D digits : filter_linear_mipmap_anisotropic; // tira del 0 al 9
 uniform float metallic_paint = 0.5;
 uniform float rust = 0.0;
 uniform float dent = 0.0;
@@ -21,6 +24,47 @@ varying vec3 n0;
 vec3 tri(sampler2D t, vec3 q, vec3 w) { return texture(t, q.zy).rgb * w.x + texture(t, q.xz).rgb * w.y + texture(t, q.xy).rgb * w.z; }
 float bumps(vec3 q) { q = q * 5.5 + seed * 3.1; return sin(q.x * 1.3 + sin(q.y * 1.7)) * sin(q.y * 1.1 + q.z) * sin(q.z * 1.4 + sin(q.x)); }
 float hash(vec3 q) { q = fract(q * 0.1031); q += dot(q, q.zyx + 31.32); return fract((q.x + q.y) * q.z); }
+
+float edge(float v) { float f = max(fwidth(v), 0.0005) * 0.7; return smoothstep(-f, f, v); }
+
+// Dónde va el segundo color: 0 a 1.
+float vinyl() {
+	float a = abs(p.x); float up = smoothstep(0.45, 0.62, normalize(n0).y);
+	float fb = max(up, step(0.75, abs(normalize(n0).z))); // techo, capot, trompa y cola
+	float z = p.z / size.x; // -0.5 cola, 0.5 trompa
+	if (design == 1) return edge(a - 0.09) * edge(0.30 - a) * fb;
+	if (design == 2) return edge(0.24 - a) * fb;
+	if (design == 3) return max(edge(p.x - 0.22) * edge(0.44 - p.x), edge(p.x - 0.49) * edge(0.54 - p.x)) * fb;
+	float y = p.y;
+	if (design == 4) return edge(0.40 + 0.05 * z - y);
+	if (design == 5) return max(edge(0.62 + 0.10 * z - y) * edge(y - (0.53 + 0.10 * z)), edge(0.50 + 0.10 * z - y) * edge(y - (0.475 + 0.10 * z)));
+	if (design == 6) { // damero que se deshace hacia adelante
+		vec2 g = abs(normalize(n0).x) > 0.55 ? vec2(p.z, p.y) : abs(normalize(n0).y) > 0.6 ? p.xz : p.xy;
+		vec2 id = floor(g / 0.11);
+		return mod(id.x + id.y, 2.0) * edge(-0.12 - z + 0.10 * fract(sin(dot(id, vec2(12.98, 78.2))) * 4375.5));
+	}
+	if (design == 7) return edge(0.20 - abs(y - 0.55) * 0.9 - abs(z - 0.02) * 0.36) * (1.0 - up) * edge(abs(y - 0.55) - 0.035) + (up * edge(0.32 - a - (0.5 - z) * 0.3));
+	if (design == 8) return edge(y - size.z + 0.03);
+	return 0.0;
+}
+
+vec3 racing_number(vec3 c) {
+	vec3 n = normalize(n0);
+	vec2 q; float r = 0.215;
+	if (abs(n.x) > 0.6) q = vec2((p.z - size.w - 0.12) * -sign(n.x), p.y - (size.z - 0.27));
+	else return c;
+	float d = length(q);
+	c = mix(c, vec3(0.90, 0.89, 0.85), edge(r - d));
+	c = mix(c, vec3(0.015), edge(r - d) * edge(d - r + 0.012));
+	bool two = num > 9;
+	vec2 u = vec2(q.x / (two ? 0.125 : 0.155), 0.5 - q.y / 0.26);
+	if (u.y < 0.0 || u.y > 1.0) return c;
+	int dig = num; float ux = u.x + 0.5;
+	if (two) { ux = u.x + 1.0; dig = ux < 1.0 ? num / 10 : num % 10; if (ux >= 1.0) ux -= 1.0; }
+	if (ux < 0.0 || ux > 1.0 || abs(u.x) > 1.0) return c;
+	float k = texture(digits, vec2((float(dig) + clamp(ux, 0.02, 0.98)) / 10.0, u.y)).r;
+	return mix(c, vec3(0.012), smoothstep(0.4, 0.6, k));
+}
 
 void vertex() {
 	p = VERTEX;
@@ -43,7 +87,8 @@ void fragment() {
 		n = normalize(n + (VIEW_MATRIX * MODEL_MATRIX * vec4(g * dent * 0.055, 0.0)).xyz);
 	}
 	vec3 c = col;
-	if (stripes > 0.5) { float a = abs(p.x); c = mix(c, stripe_col, smoothstep(0.088, 0.090, a) - smoothstep(0.300, 0.302, a)); }
+	c = mix(c, stripe_col, vinyl());
+	if (num >= 0) c = racing_number(c);
 	// Escamas
 	float near = 1.0 - smoothstep(1.5, 5.0, -VERTEX.z);
 	float fl = hash(floor(p * 900.0));

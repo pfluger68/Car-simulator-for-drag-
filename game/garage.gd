@@ -11,6 +11,7 @@ const MISSING := Color("f0954a")
 
 var main: Node
 var start_tab := "Motor"
+var start_club := ""
 var tab := ""
 var career: Career
 var stand: Node3D
@@ -79,8 +80,25 @@ func _ready() -> void:
 		career.stats["did"].append("ayuda")
 		Help.open(ui, career)
 	main.welcome = false
+	main.net.wall_changed.connect(func(): if club(): club().refresh())
+	club_news()
+	if start_club != "": Club.open(ui, self, start_club)
 
 func b() -> EngineBuild: return career.build()
+
+func club() -> Club:
+	for o in ui.get_children(): if o is Club and not o.is_queued_for_deletion(): return o
+	return null
+
+## Cierra el mes si hace falta y avisa los logros nuevos.
+func club_news() -> void:
+	var s := Season.close(career)
+	var news := Goals.check(career)
+	if not s.is_empty(): Club.month_end.call_deferred(ui, s)
+	if not news.is_empty(): say.call_deferred("\n".join(news.slice(0, 3)))
+	if not s.is_empty() or not news.is_empty():
+		career.save()
+		money.text = UI.money(career.money)
 
 func _build_stand() -> void:
 	var red := Geo.mat("paint_cast", Color("7d2a20"))
@@ -133,6 +151,7 @@ func _build_ui() -> void:
 	h.add_child(gap)
 	money = UI.label("", 28, UI.YELLOW, "Bold")
 	h.add_child(money)
+	h.add_child(UI.button("Club", func(): Club.open(ui, self)))
 	h.add_child(UI.button("Ayuda", func(): Help.open(ui, career)))
 	h.add_child(UI.button("Salir a la ruta", func():
 		if busy: return
@@ -241,6 +260,7 @@ func set_tab(t: String) -> void:
 		tab_btns[tab].button_pressed = true
 		return
 	tab = t
+	club_news()
 	tab_btns[t].button_pressed = true
 	selected = ""
 	var on_car := t in ON_CAR
@@ -759,6 +779,8 @@ func _run_dyno() -> void:
 func _panel_car() -> void:
 	var c := Catalog.car(career.model())
 	_title(c["name"], "%d kg, motor %s" % [int(c["mass"]), Catalog.engine(c["engine"])["name"]])
+	side.add_child(UI.button("Sacarle una foto para el Muro", func(): Photo.open(self), true))
+	if not career.demo and not career.is_client(): side.add_child(UI.label("✓  Ya está en tu álbum." if Goals.has(career, career.model()) else "Para el álbum: " + Goals.lacks(career, career.car_id), 19, UI.GREEN if Goals.has(career, career.model()) else UI.DIM, "Medium", true))
 	var parts: Dictionary = career.car()["parts"]
 	for type in ["gearbox", "diff"]:
 		_head(Catalog.type_label(type))
@@ -846,6 +868,7 @@ func _panel_races() -> void:
 	var solo := UI.button("Pasada de prueba (%s por presentarte)" % UI.money(60), func(): _go(-1))
 	solo.disabled = not ready
 	side.add_child(solo)
+	side.add_child(UI.button("Copas: 12 torneos por tipo de auto", func(): Club.open(ui, self, "Copas"), true))
 	_head("Rivales")
 	var rs := Catalog.rivals()
 	for i in rs.size():

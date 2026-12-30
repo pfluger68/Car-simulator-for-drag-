@@ -6,8 +6,17 @@ var car: VehicleSim
 var race: DragRace
 var lane := 0
 var shift_rpm := 5000.0
+var mode := 0
+var _word := ""
+var _word_t := 0.0
 
-func _process(_d: float) -> void: queue_redraw()
+func praise(q: String) -> void:
+	_word = q
+	_word_t = 1.0
+
+func _process(d: float) -> void:
+	_word_t = maxf(0.0, _word_t - d)
+	queue_redraw()
 
 func _draw() -> void:
 	if car == null: return
@@ -18,6 +27,7 @@ func _draw() -> void:
 	var A := func(r: float) -> float: return a0 + sweep * clampf(r / top, 0.0, 1.0)
 	draw_circle(c, 156, Color("101213d8"))
 	draw_arc(c, 142, A.call(shift_rpm), A.call(top), 40, UI.RED, 9, true)
+	draw_arc(c, 142, A.call(shift_rpm * 0.955), A.call(minf(shift_rpm * 1.03, top)), 24, UI.GREEN, 13, true) # momento justo
 	for k in range(0, int(top / 500) + 1):
 		var a: float = A.call(k * 500.0)
 		var d := Vector2(cos(a), sin(a))
@@ -29,6 +39,12 @@ func _draw() -> void:
 	draw_circle(c, 11, UI.INK)
 	draw_string(UI.font("Bold"), c + Vector2(-60, 86), "N" if car.gear == 0 else str(car.gear), HORIZONTAL_ALIGNMENT_CENTER, 120, 62, UI.INK)
 	draw_string(UI.font(), c + Vector2(-60, 118), "%d km/h" % int(car.kmh()), HORIZONTAL_ALIGNMENT_CENTER, 120, 26, UI.INK)
+	if mode != 1 and race.phase >= DragRace.TREE:
+		var up: bool = car.gear > 0 and car.gear < car.spec["ratios"].size() and car.rpm() > shift_rpm * 0.955
+		if up and car.shift_timer <= 0.0 and car.v > 1.0:
+			draw_circle(c + Vector2(0, -206), 34, UI.GREEN if car.rpm() <= shift_rpm * 1.03 else UI.RED)
+			draw_string(UI.font("Bold"), c + Vector2(-34, -192), "E", HORIZONTAL_ALIGNMENT_CENTER, 68, 42, Color("101213"))
+		elif _word_t > 0.0: draw_string(UI.font("Bold"), c + Vector2(-150, -188), _word, HORIZONTAL_ALIGNMENT_CENTER, 300, 46, Color({"Perfecto": UI.GREEN, "Bien": UI.INK}.get(_word, UI.YELLOW), minf(1.0, _word_t * 2.0)))
 	# Temperatura de cubiertas: óptimo marcado
 	var bx := Rect2(size.x - 620, size.y - 62, 230, 14)
 	draw_rect(bx.grow(3), Color("101213d8"))

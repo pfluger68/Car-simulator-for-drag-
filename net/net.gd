@@ -9,9 +9,10 @@ signal changed
 signal notice(text: String)
 signal tree_go(t0: float)
 signal race_over(verdict: Dictionary)
+signal wall_changed
 signal roam_state(id: int, p: PackedFloat32Array)
 
-const PROTO := 7
+const PROTO := 8
 const PORT := 47710
 const MAX_PLAYERS := 8
 const NAME_LEN := 18
@@ -39,6 +40,8 @@ var _race_n := 0
 var _race_t := 0.0
 var _offers := {}      # sólo servidor: "de>para" -> apuesta
 var _prompt: Control
+var _wall := {}        # sólo servidor: publicaciones de esta sala, id -> [datos, foto, autor]
+var _wall_quota := {}  # sólo servidor: cuánto mandó cada uno al Muro
 var _connect_t := 0.0
 
 func _ready() -> void:
@@ -109,6 +112,8 @@ func leave() -> void:
 	_armed = {}
 	_reports = {}
 	_offers = {}
+	_wall = {}
+	_wall_quota = {}
 	_best_rtt = 9.0
 	_connect_t = 0.0
 	_close_prompt()
@@ -218,7 +223,8 @@ static func clean_profile(p: Variant) -> Dictionary:
 	return {"name": nm if nm != "" else "Piloto", "country": p["country"] if p.get("country") is String and Flag.NAMES.has(p["country"]) else "",
 		"model": mo if mo is String and Catalog.cars().has(mo) else "tero",
 		"tires": ti if ti is String and Catalog.part(ti).get("type", "") == "tires" else "ti_street",
-		"rims": ri if ri is String and Catalog.part(ri).get("type", "") == "rims" else "ri_chapa", "body": clean_num(p.get("body", 1.0), 0.05, 1.0),
+		"rims": ri if ri is String and Catalog.part(ri).get("type", "") == "rims" else "ri_chapa", "design": CarBuild.clean_design(p.get("design")),
+		"pts": int(clean_num(p.get("pts"), 0, 99999)), "div": int(clean_num(p.get("div"), 0, Season.DIVISIONS.size() - 1)), "season": int(clean_num(p.get("season"), 0, 99999)), "album": int(clean_num(p.get("album"), 0, Goals.models().size())), "body": clean_num(p.get("body", 1.0), 0.05, 1.0),
 		"color": co if co is String and Color.html_is_valid(co) else "#999999",
 		"hp": clean_num(p.get("hp"), 0, 2000), "money": int(clean_num(p.get("money"), 0, 1e9)),
 		"ok": p.get("ok") is bool and p["ok"], "where": p["where"] if p.get("where") in ["taller", "carrera", "mapa"] else "taller",
@@ -263,6 +269,9 @@ func _hello(proto: Variant, profile: Variant) -> void:
 	players[id] = clean_profile(profile)
 	_roster.rpc(players)
 	_welcome.rpc_id(id, race)
+	_ask_wall.rpc_id(id)
+	share_wall(id)
+	for k in _wall: _wall_in.rpc_id(id, _wall[k][0], _wall[k][1], _wall[k][2])
 	_system.rpc(players[id]["name"] + " entró a la sala.")
 
 @rpc("authority", "call_remote", "reliable")
@@ -279,6 +288,7 @@ func _roster(list: Dictionary) -> void:
 	if not is_host():
 		players = {}
 		for id in list: if id is int: players[id] = clean_profile(list[id])
+	if main.career and bots == null: for id in players: if id != multiplayer.get_unique_id(): Season.met(main.career, players[id])
 	changed.emit()
 
 @rpc("authority", "call_local", "reliable")
@@ -317,6 +327,86 @@ func _relay_chat(id: int, t: Variant) -> void:
 	if c == "" or not players.has(id): return
 	_system.rpc("%s: %s" % [players[id]["name"], c])
 	if bots and id == 1: bots.heard(c)
+
+## --- Muro ---
+## Cada uno manda sus últimas publicaciones al entrar; el servidor las reparte.
+
+func share_wall(to := 0) -> void:
+	if not active() or bots: return
+	for p in Wall.mine().slice(0, Wall.SHARE): share_post(p, to)
+	for p in Wall.posts: # lo que dejé en publicaciones ajenas
+		if p.get("mine", false) or p.get("compu", false): continue
+		var me_name: String = main.career.profile_name() if main.career else ""
+		if me_name in p["likes"]: react(p["id"], "like", "", 0, to)
+		for c in p["comments"]: if c["who"] == me_name: react(p["id"], "comment", c["text"], c["date"], to)
+
+func share_post(p: Dictionary, to := 0) -> void:
+	if not active() or bots or not ready_in_room: return
+	var d := p.duplicate(true)
+	d.erase("mine")
+	d["comments"] = d["comments"].filter(func(c): return not c.get("compu", false))
+	var jpg := FileAccess.get_file_as_bytes(Wall.photo_file(p["id"]))
+	if not Wall.photo_ok(jpg): return
+	if is_host():
+		if to != 0: _wall_in.rpc_id(to, d, jpg, players[1])
+		else: _wall_in.rpc(d, jpg, players[1])
+	else: _wall_up.rpc_id(1, d, jpg)
+
+func react(id: String, what: String, text := "", date := 0, to := 0) -> void:
+	if not active() or bots or not ready_in_room: return
+	if is_host():
+		if to != 0: _react_in.rpc_id(to, id, what, players[1]["name"], text, date)
+		else: _react_in.rpc(id, what, players[1]["name"], text, date)
+	else: _react_up.rpc_id(1, id, what, text, date)
+
+func _quota(id: int, n: int) -> bool:
+	_wall_quota[id] = _wall_quota.get(id, 0) + n
+	return _wall_quota[id] <= 40 * Wall.PHOTO_MAX
+
+@rpc("authority", "call_remote", "reliable", 2)
+func _ask_wall() -> void: share_wall()
+
+@rpc("any_peer", "call_remote", "reliable", 2)
+func _wall_up(d: Variant, jpg: Variant) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not is_host() or not players.has(id) or not jpg is PackedByteArray or not _quota(id, jpg.size() + 2000): return
+	var p := Wall.clean(d)
+	if p.is_empty() or p.has("compu") or p["id"].begins_with("compu-") or not Wall.photo_ok(jpg): return
+	if _wall.has(p["id"]) and _wall[p["id"]][2]["name"] != players[id]["name"]: return
+	_wall[p["id"]] = [p, jpg, {"name": players[id]["name"], "country": players[id]["country"]}]
+	if _wall.size() > 60: _wall.erase(_wall.keys()[0])
+	for k in players: if k != 1 and k != id: _wall_in.rpc_id(k, p, jpg, _wall[p["id"]][2])
+	_wall_in(p, jpg, _wall[p["id"]][2])
+
+@rpc("authority", "call_remote", "reliable", 2)
+func _wall_in(d: Variant, jpg: Variant, author: Variant) -> void:
+	if not author is Dictionary: return
+	var new_one := Wall.find(str(d.get("id", ""))).is_empty() if d is Dictionary else false
+	if not Wall.receive(d, jpg, clean_profile(author)): return
+	if new_one: notice.emit("%s subió un auto al Muro." % clean_profile(author)["name"])
+	wall_changed.emit()
+
+@rpc("any_peer", "call_remote", "reliable", 2)
+func _react_up(id: Variant, what: Variant, text: Variant, date: Variant) -> void:
+	var from := multiplayer.get_remote_sender_id()
+	if not is_host() or not players.has(from) or not Wall.id_ok(id) or not _quota(from, 2000): return
+	var who: String = players[from]["name"]
+	for k in players: if k != 1 and k != from: _react_in.rpc_id(k, id, str(what).left(8), who, clean_text(text, Wall.COMMENT), int(clean_num(date, 0, 4e9)))
+	_react_in(id, what, who, text, date)
+
+@rpc("authority", "call_remote", "reliable", 2)
+func _react_in(id: Variant, what: Variant, who: Variant, text: Variant, date: Variant) -> void:
+	if not Wall.id_ok(id) or id.begins_with("compu-"): return
+	var nm := clean_text(who, NAME_LEN)
+	if nm == "": return
+	var ok := false
+	match what:
+		"like": ok = Wall.like(id, nm)
+		"unlike": ok = Wall.like(id, nm, false)
+		"comment": ok = not Wall.comment(id, nm, clean_text(text, Wall.COMMENT), mini(int(clean_num(date, 0, 4e9)), Wall.now())).is_empty()
+	if not ok: return
+	if what != "unlike" and Wall.find(id).get("mine", false): notice.emit("%s %s." % [nm, "comentó tu auto en el Muro" if what == "comment" else "le dio me gusta a tu auto"])
+	wall_changed.emit()
 
 ## --- Desafíos ---
 

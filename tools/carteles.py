@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Carteles de comercios y de calles, en una sola textura (3 columnas x 15 filas).
+"""Carteles de comercios y de calles, en una sola textura (3 columnas x 15 filas),
+y los números de carrera.
 Todos los nombres son inventados. Uso: python3 tools/carteles.py"""
 from PIL import Image, ImageDraw, ImageFont
 import os
@@ -34,4 +35,10 @@ def main():
         d.text(((x0 + x1) / 2, (y0 + y1) / 2), text if street else text.upper(), font=font("Bold", size), fill="#" + ink, anchor="mm")
     img.save(os.path.join(ROOT, "assets/texturas/carteles.webp"), quality=92)
 
+def numeros():
+    img = Image.new("RGB", (1000, 200)); d = ImageDraw.Draw(img); f = font("Bold", 232)
+    for i in range(10): d.text((i * 100 + 50, 100), str(i), font=f, fill="white", anchor="mm")
+    img.save(os.path.join(ROOT, "assets/texturas/numeros.webp"), quality=92)
+
 main()
+numeros()

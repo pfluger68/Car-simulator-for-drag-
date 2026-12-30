@@ -1,0 +1,1322 @@
+{
+ "alta": [
+  {
+   "car": "nacurutu",
+   "et": 14.35,
+   "hp": 446.0,
+   "name": "Memo Acelerador",
+   "rpm": 4900.0,
+   "skill": 0.55,
+   "tire": 1.05
+  },
+  {
+   "car": "nacurutu",
+   "et": 13.96,
+   "hp": 460.0,
+   "name": "Chiqui Tornillo",
+   "rpm": 4989.0,
+   "skill": 0.58,
+   "tire": 1.1
+  },
+  {
+   "car": "quirquincho",
+   "et": 13.63,
+   "hp": 337.0,
+   "name": "Hugo Martillo",
+   "rpm": 6633.0,
+   "skill": 0.62,
+   "tire": 1.15
+  },
+  {
+   "car": "nacurutu",
+   "et": 13.31,
+   "hp": 495.0,
+   "name": "Mabel Semáforo",
+   "rpm": 5167.0,
+   "skill": 0.65,
+   "tire": 1.2
+  },
+  {
+   "car": "quirquincho",
+   "et": 13.0,
+   "hp": 388.0,
+   "name": "Omar Embrague",
+   "rpm": 6865.0,
+   "skill": 0.69,
+   "tire": 1.25
+  },
+  {
+   "car": "puma",
+   "et": 12.71,
+   "hp": 346.0,
+   "name": "Nelly Cuatro Cambios",
+   "rpm": 6982.0,
+   "skill": 0.72,
+   "tire": 1.3
+  },
+  {
+   "car": "quirquincho",
+   "et": 12.41,
+   "hp": 438.0,
+   "name": "Pepe Humareda",
+   "rpm": 7098.0,
+   "skill": 0.76,
+   "tire": 1.35
+  },
+  {
+   "car": "puma",
+   "et": 12.12,
+   "hp": 395.0,
+   "name": "Tere Manija",
+   "rpm": 7215.0,
+   "skill": 0.79,
+   "tire": 1.4
+  },
+  {
+   "car": "lobizon",
+   "et": 11.84,
+   "hp": 460.0,
+   "name": "Raúl Aceite",
+   "rpm": 7331.0,
+   "skill": 0.83,
+   "tire": 1.45
+  },
+  {
+   "car": "puma",
+   "et": 11.56,
+   "hp": 440.0,
+   "name": "Yoli Ventolina",
+   "rpm": 7447.0,
+   "skill": 0.86,
+   "tire": 1.5
+  },
+  {
+   "car": "lobizon",
+   "et": 11.28,
+   "hp": 527.0,
+   "name": "Tito la Recta",
+   "rpm": 7564.0,
+   "skill": 0.9,
+   "tire": 1.55
+  },
+  {
+   "car": "aguara",
+   "et": 11.0,
+   "hp": 624.0,
+   "name": "Delia la Zurda",
+   "rpm": 8520.0,
+   "skill": 0.93,
+   "tire": 1.6
+  }
+ ],
+ "barrial": [
+  {
+   "car": "hornero",
+   "et": 17.6,
+   "hp": 94.0,
+   "name": "Pancho Embrague",
+   "rpm": 6000.0,
+   "skill": 0.55,
+   "tire": 1.05
+  },
+  {
+   "car": "cascarudo",
+   "et": 17.22,
+   "hp": 95.0,
+   "name": "Susi Cuatro Cambios",
+   "rpm": 6109.0,
+   "skill": 0.58,
+   "tire": 1.1
+  },
+  {
+   "car": "tatu",
+   "et": 16.88,
+   "hp": 199.0,
+   "name": "Cholo Humareda",
+   "rpm": 5182.0,
+   "skill": 0.62,
+   "tire": 1.15
+  },
+  {
+   "car": "tatu",
+   "et": 16.57,
+   "hp": 210.0,
+   "name": "Norma Manija",
+   "rpm": 5273.0,
+   "skill": 0.65,
+   "tire": 1.2
+  },
+  {
+   "car": "tero",
+   "et": 16.26,
+   "hp": 119.0,
+   "name": "Memo Aceite",
+   "rpm": 6007.0,
+   "skill": 0.69,
+   "tire": 1.25
+  },
+  {
+   "car": "huron",
+   "et": 15.97,
+   "hp": 150.0,
+   "name": "Chiqui Ventolina",
+   "rpm": 7309.0,
+   "skill": 0.72,
+   "tire": 1.3
+  },
+  {
+   "car": "huron",
+   "et": 15.68,
+   "hp": 158.0,
+   "name": "Hugo la Recta",
+   "rpm": 7431.0,
+   "skill": 0.76,
+   "tire": 1.35
+  },
+  {
+   "car": "golondrina",
+   "et": 15.39,
+   "hp": 161.0,
+   "name": "Mabel la Zurda",
+   "rpm": 7553.0,
+   "skill": 0.79,
+   "tire": 1.4
+  },
+  {
+   "car": "churrinche",
+   "et": 15.11,
+   "hp": 202.0,
+   "name": "Omar del Sur",
+   "rpm": 5727.0,
+   "skill": 0.83,
+   "tire": 1.45
+  },
+  {
+   "car": "churrinche",
+   "et": 14.83,
+   "hp": 214.0,
+   "name": "Nelly Biela",
+   "rpm": 5818.0,
+   "skill": 0.86,
+   "tire": 1.5
+  },
+  {
+   "car": "nandu",
+   "et": 14.55,
+   "hp": 210.0,
+   "name": "Pepe Relámpago",
+   "rpm": 5909.0,
+   "skill": 0.9,
+   "tire": 1.55
+  },
+  {
+   "car": "cardenal",
+   "et": 14.28,
+   "hp": 186.0,
+   "name": "Tere Pistón",
+   "rpm": 7560.0,
+   "skill": 0.93,
+   "tire": 1.6
+  }
+ ],
+ "clasicos": [
+  {
+   "car": "tordo",
+   "et": 16.05,
+   "hp": 143.0,
+   "name": "Raúl Cuatro Cambios",
+   "rpm": 6700.0,
+   "skill": 0.55,
+   "tire": 1.05
+  },
+  {
+   "car": "tordo",
+   "et": 15.63,
+   "hp": 153.0,
+   "name": "Yoli Humareda",
+   "rpm": 6822.0,
+   "skill": 0.58,
+   "tire": 1.1
+  },
+  {
+   "car": "zorzal",
+   "et": 15.26,
+   "hp": 170.0,
+   "name": "Tito Manija",
+   "rpm": 6115.0,
+   "skill": 0.62,
+   "tire": 1.15
+  },
+  {
+   "car": "tordo",
+   "et": 14.91,
+   "hp": 175.0,
+   "name": "Delia Aceite",
+   "rpm": 7065.0,
+   "skill": 0.65,
+   "tire": 1.2
+  },
+  {
+   "car": "zorzal",
+   "et": 14.57,
+   "hp": 195.0,
+   "name": "Pancho Acelerador",
+   "rpm": 6329.0,
+   "skill": 0.69,
+   "tire": 1.25
+  },
+  {
+   "car": "aguilucho",
+   "et": 14.24,
+   "hp": 264.0,
+   "name": "Susi Tornillo",
+   "rpm": 5673.0,
+   "skill": 0.72,
+   "tire": 1.3
+  },
+  {
+   "car": "zorzal",
+   "et": 13.91,
+   "hp": 228.0,
+   "name": "Cholo Martillo",
+   "rpm": 6544.0,
+   "skill": 0.76,
+   "tire": 1.35
+  },
+  {
+   "car": "aguilucho",
+   "et": 13.59,
+   "hp": 304.0,
+   "name": "Norma Semáforo",
+   "rpm": 5862.0,
+   "skill": 0.79,
+   "tire": 1.4
+  },
+  {
+   "car": "potrillo",
+   "et": 13.28,
+   "hp": 305.0,
+   "name": "Memo Embrague",
+   "rpm": 5956.0,
+   "skill": 0.83,
+   "tire": 1.45
+  },
+  {
+   "car": "aguilucho",
+   "et": 12.97,
+   "hp": 347.0,
+   "name": "Chiqui Cuatro Cambios",
+   "rpm": 6051.0,
+   "skill": 0.86,
+   "tire": 1.5
+  },
+  {
+   "car": "potrillo",
+   "et": 12.66,
+   "hp": 349.0,
+   "name": "Hugo Humareda",
+   "rpm": 6145.0,
+   "skill": 0.9,
+   "tire": 1.55
+  },
+  {
+   "car": "carancho",
+   "et": 12.36,
+   "hp": 392.0,
+   "name": "Mabel Manija",
+   "rpm": 6240.0,
+   "skill": 0.93,
+   "tire": 1.6
+  }
+ ],
+ "coleccion": [
+  {
+   "car": "ciervo",
+   "et": 16.06,
+   "hp": 223.0,
+   "name": "Raúl la Recta",
+   "rpm": 5200.0,
+   "skill": 0.55,
+   "tire": 1.05
+  },
+  {
+   "car": "ciervo",
+   "et": 15.71,
+   "hp": 239.0,
+   "name": "Yoli la Zurda",
+   "rpm": 5295.0,
+   "skill": 0.58,
+   "tire": 1.1
+  },
+  {
+   "car": "chaja",
+   "et": 15.4,
+   "hp": 242.0,
+   "name": "Tito del Sur",
+   "rpm": 5389.0,
+   "skill": 0.62,
+   "tire": 1.15
+  },
+  {
+   "car": "ciervo",
+   "et": 15.11,
+   "hp": 268.0,
+   "name": "Delia Biela",
+   "rpm": 5484.0,
+   "skill": 0.65,
+   "tire": 1.2
+  },
+  {
+   "car": "chaja",
+   "et": 14.82,
+   "hp": 272.0,
+   "name": "Pancho Cuatro Cambios",
+   "rpm": 5578.0,
+   "skill": 0.69,
+   "tire": 1.25
+  },
+  {
+   "car": "yaguarete",
+   "et": 14.55,
+   "hp": 201.0,
+   "name": "Susi Humareda",
+   "rpm": 6436.0,
+   "skill": 0.72,
+   "tire": 1.3
+  },
+  {
+   "car": "chaja",
+   "et": 14.28,
+   "hp": 309.0,
+   "name": "Cholo Manija",
+   "rpm": 5767.0,
+   "skill": 0.76,
+   "tire": 1.35
+  },
+  {
+   "car": "yaguarete",
+   "et": 14.01,
+   "hp": 223.0,
+   "name": "Norma Aceite",
+   "rpm": 6651.0,
+   "skill": 0.79,
+   "tire": 1.4
+  },
+  {
+   "car": "gavilan",
+   "et": 13.75,
+   "hp": 336.0,
+   "name": "Memo Ventolina",
+   "rpm": 7331.0,
+   "skill": 0.83,
+   "tire": 1.45
+  },
+  {
+   "car": "yaguarete",
+   "et": 13.49,
+   "hp": 249.0,
+   "name": "Chiqui la Recta",
+   "rpm": 6865.0,
+   "skill": 0.86,
+   "tire": 1.5
+  },
+  {
+   "car": "gavilan",
+   "et": 13.24,
+   "hp": 377.0,
+   "name": "Hugo la Zurda",
+   "rpm": 7564.0,
+   "skill": 0.9,
+   "tire": 1.55
+  },
+  {
+   "car": "garza",
+   "et": 12.99,
+   "hp": 354.0,
+   "name": "Mabel del Sur",
+   "rpm": 7680.0,
+   "skill": 0.93,
+   "tire": 1.6
+  }
+ ],
+ "europea": [
+  {
+   "car": "cascarudo",
+   "et": 16.26,
+   "hp": 110.0,
+   "name": "Omar Biela",
+   "rpm": 6000.0,
+   "skill": 0.55,
+   "tire": 1.05
+  },
+  {
+   "car": "picaflor",
+   "et": 15.73,
+   "hp": 111.0,
+   "name": "Nelly Relámpago",
+   "rpm": 6109.0,
+   "skill": 0.58,
+   "tire": 1.1
+  },
+  {
+   "car": "ratona",
+   "et": 15.27,
+   "hp": 100.0,
+   "name": "Pepe Pistón",
+   "rpm": 6218.0,
+   "skill": 0.62,
+   "tire": 1.15
+  },
+  {
+   "car": "tatu",
+   "et": 14.84,
+   "hp": 283.0,
+   "name": "Tere Acelerador",
+   "rpm": 5273.0,
+   "skill": 0.65,
+   "tire": 1.2
+  },
+  {
+   "car": "huron",
+   "et": 14.42,
+   "hp": 188.0,
+   "name": "Raúl Tornillo",
+   "rpm": 7187.0,
+   "skill": 0.69,
+   "tire": 1.25
+  },
+  {
+   "car": "condor",
+   "et": 14.01,
+   "hp": 212.0,
+   "name": "Yoli Martillo",
+   "rpm": 5455.0,
+   "skill": 0.72,
+   "tire": 1.3
+  },
+  {
+   "car": "condor",
+   "et": 13.6,
+   "hp": 231.0,
+   "name": "Tito Semáforo",
+   "rpm": 5545.0,
+   "skill": 0.76,
+   "tire": 1.35
+  },
+  {
+   "car": "yaguarete",
+   "et": 13.21,
+   "hp": 261.0,
+   "name": "Delia Embrague",
+   "rpm": 6651.0,
+   "skill": 0.79,
+   "tire": 1.4
+  },
+  {
+   "car": "huemul",
+   "et": 12.82,
+   "hp": 350.0,
+   "name": "Pancho del Sur",
+   "rpm": 7331.0,
+   "skill": 0.83,
+   "tire": 1.45
+  },
+  {
+   "car": "garza",
+   "et": 12.44,
+   "hp": 390.0,
+   "name": "Susi Biela",
+   "rpm": 7447.0,
+   "skill": 0.86,
+   "tire": 1.5
+  },
+  {
+   "car": "puma",
+   "et": 12.06,
+   "hp": 401.0,
+   "name": "Cholo Relámpago",
+   "rpm": 7564.0,
+   "skill": 0.9,
+   "tire": 1.55
+  },
+  {
+   "car": "aguara",
+   "et": 11.68,
+   "hp": 532.0,
+   "name": "Norma Pistón",
+   "rpm": 8520.0,
+   "skill": 0.93,
+   "tire": 1.6
+  }
+ ],
+ "livianos": [
+  {
+   "car": "hornero",
+   "et": 18.07,
+   "hp": 88.0,
+   "name": "Raúl Acelerador",
+   "rpm": 6000.0,
+   "skill": 0.55,
+   "tire": 1.05
+  },
+  {
+   "car": "hornero",
+   "et": 17.7,
+   "hp": 93.0,
+   "name": "Yoli Tornillo",
+   "rpm": 6109.0,
+   "skill": 0.58,
+   "tire": 1.1
+  },
+  {
+   "car": "cascarudo",
+   "et": 17.38,
+   "hp": 93.0,
+   "name": "Tito Martillo",
+   "rpm": 6218.0,
+   "skill": 0.62,
+   "tire": 1.15
+  },
+  {
+   "car": "hornero",
+   "et": 17.07,
+   "hp": 103.0,
+   "name": "Delia Semáforo",
+   "rpm": 6327.0,
+   "skill": 0.65,
+   "tire": 1.2
+  },
+  {
+   "car": "cascarudo",
+   "et": 16.78,
+   "hp": 103.0,
+   "name": "Pancho la Zurda",
+   "rpm": 6436.0,
+   "skill": 0.69,
+   "tire": 1.25
+  },
+  {
+   "car": "tero",
+   "et": 16.49,
+   "hp": 119.0,
+   "name": "Susi del Sur",
+   "rpm": 6109.0,
+   "skill": 0.72,
+   "tire": 1.3
+  },
+  {
+   "car": "cascarudo",
+   "et": 16.21,
+   "hp": 119.0,
+   "name": "Cholo Biela",
+   "rpm": 6655.0,
+   "skill": 0.76,
+   "tire": 1.35
+  },
+  {
+   "car": "tero",
+   "et": 15.93,
+   "hp": 132.0,
+   "name": "Norma Relámpago",
+   "rpm": 6313.0,
+   "skill": 0.79,
+   "tire": 1.4
+  },
+  {
+   "car": "ratona",
+   "et": 15.66,
+   "hp": 96.0,
+   "name": "Memo Pistón",
+   "rpm": 6873.0,
+   "skill": 0.83,
+   "tire": 1.45
+  },
+  {
+   "car": "tero",
+   "et": 15.39,
+   "hp": 146.0,
+   "name": "Chiqui Acelerador",
+   "rpm": 6516.0,
+   "skill": 0.86,
+   "tire": 1.5
+  },
+  {
+   "car": "ratona",
+   "et": 15.12,
+   "hp": 106.0,
+   "name": "Hugo Tornillo",
+   "rpm": 7091.0,
+   "skill": 0.9,
+   "tire": 1.55
+  },
+  {
+   "car": "cardenal",
+   "et": 14.85,
+   "hp": 170.0,
+   "name": "Mabel Martillo",
+   "rpm": 7560.0,
+   "skill": 0.93,
+   "tire": 1.6
+  }
+ ],
+ "ocho": [
+  {
+   "car": "tobiano",
+   "et": 16.05,
+   "hp": 283.0,
+   "name": "Pancho Relámpago",
+   "rpm": 5200.0,
+   "skill": 0.55,
+   "tire": 1.05
+  },
+  {
+   "car": "tobiano",
+   "et": 15.63,
+   "hp": 307.0,
+   "name": "Susi Pistón",
+   "rpm": 5295.0,
+   "skill": 0.58,
+   "tire": 1.1
+  },
+  {
+   "car": "chaja",
+   "et": 15.26,
+   "hp": 249.0,
+   "name": "Cholo Acelerador",
+   "rpm": 5389.0,
+   "skill": 0.62,
+   "tire": 1.15
+  },
+  {
+   "car": "tobiano",
+   "et": 14.9,
+   "hp": 351.0,
+   "name": "Norma Tornillo",
+   "rpm": 5484.0,
+   "skill": 0.65,
+   "tire": 1.2
+  },
+  {
+   "car": "chaja",
+   "et": 14.56,
+   "hp": 286.0,
+   "name": "Memo Martillo",
+   "rpm": 5578.0,
+   "skill": 0.69,
+   "tire": 1.25
+  },
+  {
+   "car": "aguilucho",
+   "et": 14.23,
+   "hp": 265.0,
+   "name": "Chiqui Semáforo",
+   "rpm": 5673.0,
+   "skill": 0.72,
+   "tire": 1.3
+  },
+  {
+   "car": "chaja",
+   "et": 13.91,
+   "hp": 332.0,
+   "name": "Hugo Embrague",
+   "rpm": 5767.0,
+   "skill": 0.76,
+   "tire": 1.35
+  },
+  {
+   "car": "aguilucho",
+   "et": 13.59,
+   "hp": 304.0,
+   "name": "Mabel Cuatro Cambios",
+   "rpm": 5862.0,
+   "skill": 0.79,
+   "tire": 1.4
+  },
+  {
+   "car": "potrillo",
+   "et": 13.27,
+   "hp": 306.0,
+   "name": "Omar Humareda",
+   "rpm": 5956.0,
+   "skill": 0.83,
+   "tire": 1.45
+  },
+  {
+   "car": "aguilucho",
+   "et": 12.96,
+   "hp": 347.0,
+   "name": "Nelly Manija",
+   "rpm": 6051.0,
+   "skill": 0.86,
+   "tire": 1.5
+  },
+  {
+   "car": "potrillo",
+   "et": 12.66,
+   "hp": 349.0,
+   "name": "Pepe Aceite",
+   "rpm": 6145.0,
+   "skill": 0.9,
+   "tire": 1.55
+  },
+  {
+   "car": "carancho",
+   "et": 12.35,
+   "hp": 393.0,
+   "name": "Tere Ventolina",
+   "rpm": 6240.0,
+   "skill": 0.93,
+   "tire": 1.6
+  }
+ ],
+ "oriental": [
+  {
+   "car": "tordo",
+   "et": 16.37,
+   "hp": 135.0,
+   "name": "Pancho Ventolina",
+   "rpm": 6700.0,
+   "skill": 0.55,
+   "tire": 1.05
+  },
+  {
+   "car": "tordo",
+   "et": 16.02,
+   "hp": 143.0,
+   "name": "Susi la Recta",
+   "rpm": 6822.0,
+   "skill": 0.58,
+   "tire": 1.1
+  },
+  {
+   "car": "chimango",
+   "et": 15.72,
+   "hp": 143.0,
+   "name": "Cholo la Zurda",
+   "rpm": 6944.0,
+   "skill": 0.62,
+   "tire": 1.15
+  },
+  {
+   "car": "tordo",
+   "et": 15.44,
+   "hp": 160.0,
+   "name": "Norma del Sur",
+   "rpm": 7065.0,
+   "skill": 0.65,
+   "tire": 1.2
+  },
+  {
+   "car": "chimango",
+   "et": 15.17,
+   "hp": 160.0,
+   "name": "Memo Biela",
+   "rpm": 7187.0,
+   "skill": 0.69,
+   "tire": 1.25
+  },
+  {
+   "car": "martineta",
+   "et": 14.9,
+   "hp": 233.0,
+   "name": "Chiqui Relámpago",
+   "rpm": 6873.0,
+   "skill": 0.72,
+   "tire": 1.3
+  },
+  {
+   "car": "chimango",
+   "et": 14.64,
+   "hp": 185.0,
+   "name": "Hugo Pistón",
+   "rpm": 7431.0,
+   "skill": 0.76,
+   "tire": 1.35
+  },
+  {
+   "car": "martineta",
+   "et": 14.38,
+   "hp": 257.0,
+   "name": "Mabel Acelerador",
+   "rpm": 7102.0,
+   "skill": 0.79,
+   "tire": 1.4
+  },
+  {
+   "car": "halcon",
+   "et": 14.13,
+   "hp": 258.0,
+   "name": "Omar Tornillo",
+   "rpm": 7216.0,
+   "skill": 0.83,
+   "tire": 1.45
+  },
+  {
+   "car": "martineta",
+   "et": 13.88,
+   "hp": 286.0,
+   "name": "Nelly Martillo",
+   "rpm": 7331.0,
+   "skill": 0.86,
+   "tire": 1.5
+  },
+  {
+   "car": "halcon",
+   "et": 13.63,
+   "hp": 285.0,
+   "name": "Pepe Semáforo",
+   "rpm": 7445.0,
+   "skill": 0.9,
+   "tire": 1.55
+  },
+  {
+   "car": "cardenal",
+   "et": 13.39,
+   "hp": 220.0,
+   "name": "Tere Embrague",
+   "rpm": 7560.0,
+   "skill": 0.93,
+   "tire": 1.6
+  }
+ ],
+ "seis": [
+  {
+   "car": "tatu",
+   "et": 16.77,
+   "hp": 201.0,
+   "name": "Omar Aceite",
+   "rpm": 5000.0,
+   "skill": 0.55,
+   "tire": 1.05
+  },
+  {
+   "car": "tatu",
+   "et": 16.36,
+   "hp": 216.0,
+   "name": "Nelly Ventolina",
+   "rpm": 5091.0,
+   "skill": 0.58,
+   "tire": 1.1
+  },
+  {
+   "car": "nandu",
+   "et": 16.01,
+   "hp": 154.0,
+   "name": "Pepe la Recta",
+   "rpm": 5182.0,
+   "skill": 0.62,
+   "tire": 1.15
+  },
+  {
+   "car": "tatu",
+   "et": 15.68,
+   "hp": 244.0,
+   "name": "Tere la Zurda",
+   "rpm": 5273.0,
+   "skill": 0.65,
+   "tire": 1.2
+  },
+  {
+   "car": "nandu",
+   "et": 15.36,
+   "hp": 175.0,
+   "name": "Raúl del Sur",
+   "rpm": 5364.0,
+   "skill": 0.69,
+   "tire": 1.25
+  },
+  {
+   "car": "calandria",
+   "et": 15.05,
+   "hp": 210.0,
+   "name": "Yoli Biela",
+   "rpm": 6436.0,
+   "skill": 0.72,
+   "tire": 1.3
+  },
+  {
+   "car": "nandu",
+   "et": 14.74,
+   "hp": 200.0,
+   "name": "Tito Relámpago",
+   "rpm": 5545.0,
+   "skill": 0.76,
+   "tire": 1.35
+  },
+  {
+   "car": "calandria",
+   "et": 14.44,
+   "hp": 236.0,
+   "name": "Delia Pistón",
+   "rpm": 6651.0,
+   "skill": 0.79,
+   "tire": 1.4
+  },
+  {
+   "car": "zorzal",
+   "et": 14.14,
+   "hp": 221.0,
+   "name": "Pancho Manija",
+   "rpm": 6758.0,
+   "skill": 0.83,
+   "tire": 1.45
+  },
+  {
+   "car": "calandria",
+   "et": 13.85,
+   "hp": 265.0,
+   "name": "Susi Aceite",
+   "rpm": 6865.0,
+   "skill": 0.86,
+   "tire": 1.5
+  },
+  {
+   "car": "zorzal",
+   "et": 13.56,
+   "hp": 248.0,
+   "name": "Cholo Ventolina",
+   "rpm": 6973.0,
+   "skill": 0.9,
+   "tire": 1.55
+  },
+  {
+   "car": "yaguarete",
+   "et": 13.27,
+   "hp": 262.0,
+   "name": "Norma la Recta",
+   "rpm": 7080.0,
+   "skill": 0.93,
+   "tire": 1.6
+  }
+ ],
+ "sudamericana": [
+  {
+   "car": "hornero",
+   "et": 17.05,
+   "hp": 103.0,
+   "name": "Memo Humareda",
+   "rpm": 6000.0,
+   "skill": 0.55,
+   "tire": 1.05
+  },
+  {
+   "car": "hornero",
+   "et": 16.68,
+   "hp": 109.0,
+   "name": "Chiqui Manija",
+   "rpm": 6109.0,
+   "skill": 0.58,
+   "tire": 1.1
+  },
+  {
+   "car": "benteveo",
+   "et": 16.36,
+   "hp": 126.0,
+   "name": "Hugo Aceite",
+   "rpm": 5804.0,
+   "skill": 0.62,
+   "tire": 1.15
+  },
+  {
+   "car": "hornero",
+   "et": 16.05,
+   "hp": 122.0,
+   "name": "Mabel Ventolina",
+   "rpm": 6327.0,
+   "skill": 0.65,
+   "tire": 1.2
+  },
+  {
+   "car": "benteveo",
+   "et": 15.76,
+   "hp": 141.0,
+   "name": "Omar la Recta",
+   "rpm": 6007.0,
+   "skill": 0.69,
+   "tire": 1.25
+  },
+  {
+   "car": "churrinche",
+   "et": 15.47,
+   "hp": 187.0,
+   "name": "Nelly la Zurda",
+   "rpm": 5455.0,
+   "skill": 0.72,
+   "tire": 1.3
+  },
+  {
+   "car": "benteveo",
+   "et": 15.19,
+   "hp": 160.0,
+   "name": "Pepe del Sur",
+   "rpm": 6211.0,
+   "skill": 0.76,
+   "tire": 1.35
+  },
+  {
+   "car": "churrinche",
+   "et": 14.91,
+   "hp": 208.0,
+   "name": "Tere Biela",
+   "rpm": 5636.0,
+   "skill": 0.79,
+   "tire": 1.4
+  },
+  {
+   "car": "nandu",
+   "et": 14.64,
+   "hp": 206.0,
+   "name": "Raúl Relámpago",
+   "rpm": 5727.0,
+   "skill": 0.83,
+   "tire": 1.45
+  },
+  {
+   "car": "churrinche",
+   "et": 14.37,
+   "hp": 233.0,
+   "name": "Yoli Pistón",
+   "rpm": 5818.0,
+   "skill": 0.86,
+   "tire": 1.5
+  },
+  {
+   "car": "nandu",
+   "et": 14.1,
+   "hp": 228.0,
+   "name": "Tito Acelerador",
+   "rpm": 5909.0,
+   "skill": 0.9,
+   "tire": 1.55
+  },
+  {
+   "car": "calandria",
+   "et": 13.84,
+   "hp": 270.0,
+   "name": "Delia Tornillo",
+   "rpm": 7080.0,
+   "skill": 0.93,
+   "tire": 1.6
+  }
+ ],
+ "trabajo": [
+  {
+   "car": "hornero",
+   "et": 17.25,
+   "hp": 99.0,
+   "name": "Omar Semáforo",
+   "rpm": 6000.0,
+   "skill": 0.55,
+   "tire": 1.05
+  },
+  {
+   "car": "hornero",
+   "et": 16.91,
+   "hp": 105.0,
+   "name": "Nelly Embrague",
+   "rpm": 6109.0,
+   "skill": 0.58,
+   "tire": 1.1
+  },
+  {
+   "car": "tatu",
+   "et": 16.61,
+   "hp": 209.0,
+   "name": "Pepe Cuatro Cambios",
+   "rpm": 5182.0,
+   "skill": 0.62,
+   "tire": 1.15
+  },
+  {
+   "car": "hornero",
+   "et": 16.33,
+   "hp": 116.0,
+   "name": "Tere Humareda",
+   "rpm": 6327.0,
+   "skill": 0.65,
+   "tire": 1.2
+  },
+  {
+   "car": "tatu",
+   "et": 16.05,
+   "hp": 229.0,
+   "name": "Raúl Manija",
+   "rpm": 5364.0,
+   "skill": 0.69,
+   "tire": 1.25
+  },
+  {
+   "car": "tobiano",
+   "et": 15.79,
+   "hp": 325.0,
+   "name": "Yoli Aceite",
+   "rpm": 5673.0,
+   "skill": 0.72,
+   "tire": 1.3
+  },
+  {
+   "car": "tatu",
+   "et": 15.53,
+   "hp": 260.0,
+   "name": "Tito Ventolina",
+   "rpm": 5545.0,
+   "skill": 0.76,
+   "tire": 1.35
+  },
+  {
+   "car": "tobiano",
+   "et": 15.27,
+   "hp": 350.0,
+   "name": "Delia la Recta",
+   "rpm": 5862.0,
+   "skill": 0.79,
+   "tire": 1.4
+  },
+  {
+   "car": "churrinche",
+   "et": 15.02,
+   "hp": 206.0,
+   "name": "Pancho Martillo",
+   "rpm": 5727.0,
+   "skill": 0.83,
+   "tire": 1.45
+  },
+  {
+   "car": "tobiano",
+   "et": 14.77,
+   "hp": 384.0,
+   "name": "Susi Semáforo",
+   "rpm": 6051.0,
+   "skill": 0.86,
+   "tire": 1.5
+  },
+  {
+   "car": "churrinche",
+   "et": 14.52,
+   "hp": 228.0,
+   "name": "Cholo Embrague",
+   "rpm": 5909.0,
+   "skill": 0.9,
+   "tire": 1.55
+  },
+  {
+   "car": "coipo",
+   "et": 14.28,
+   "hp": 310.0,
+   "name": "Norma Cuatro Cambios",
+   "rpm": 7560.0,
+   "skill": 0.93,
+   "tire": 1.6
+  }
+ ],
+ "turbo": [
+  {
+   "car": "coipo",
+   "et": 15.98,
+   "hp": 203.0,
+   "name": "Memo la Zurda",
+   "rpm": 6300.0,
+   "skill": 0.55,
+   "tire": 1.05
+  },
+  {
+   "car": "coipo",
+   "et": 15.53,
+   "hp": 219.0,
+   "name": "Chiqui del Sur",
+   "rpm": 6415.0,
+   "skill": 0.58,
+   "tire": 1.1
+  },
+  {
+   "car": "halcon",
+   "et": 15.15,
+   "hp": 199.0,
+   "name": "Hugo Biela",
+   "rpm": 6529.0,
+   "skill": 0.62,
+   "tire": 1.15
+  },
+  {
+   "car": "coipo",
+   "et": 14.78,
+   "hp": 252.0,
+   "name": "Mabel Relámpago",
+   "rpm": 6644.0,
+   "skill": 0.65,
+   "tire": 1.2
+  },
+  {
+   "car": "halcon",
+   "et": 14.43,
+   "hp": 228.0,
+   "name": "Omar Pistón",
+   "rpm": 6758.0,
+   "skill": 0.69,
+   "tire": 1.25
+  },
+  {
+   "car": "cardenal",
+   "et": 14.08,
+   "hp": 187.0,
+   "name": "Nelly Acelerador",
+   "rpm": 6873.0,
+   "skill": 0.72,
+   "tire": 1.3
+  },
+  {
+   "car": "halcon",
+   "et": 13.75,
+   "hp": 273.0,
+   "name": "Pepe Tornillo",
+   "rpm": 6987.0,
+   "skill": 0.76,
+   "tire": 1.35
+  },
+  {
+   "car": "cardenal",
+   "et": 13.41,
+   "hp": 215.0,
+   "name": "Tere Martillo",
+   "rpm": 7102.0,
+   "skill": 0.79,
+   "tire": 1.4
+  },
+  {
+   "car": "gavilan",
+   "et": 13.09,
+   "hp": 380.0,
+   "name": "Raúl Semáforo",
+   "rpm": 7331.0,
+   "skill": 0.83,
+   "tire": 1.45
+  },
+  {
+   "car": "cardenal",
+   "et": 12.76,
+   "hp": 249.0,
+   "name": "Yoli Embrague",
+   "rpm": 7331.0,
+   "skill": 0.86,
+   "tire": 1.5
+  },
+  {
+   "car": "gavilan",
+   "et": 12.44,
+   "hp": 423.0,
+   "name": "Tito Cuatro Cambios",
+   "rpm": 7564.0,
+   "skill": 0.9,
+   "tire": 1.55
+  },
+  {
+   "car": "garza",
+   "et": 12.13,
+   "hp": 406.0,
+   "name": "Delia Humareda",
+   "rpm": 7680.0,
+   "skill": 0.93,
+   "tire": 1.6
+  }
+ ]
+}

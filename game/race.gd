@@ -91,7 +91,10 @@ func _ready() -> void:
 func _setup_online() -> void:
 	var net: Net = main.net
 	watching = not net.me() in online["ids"]
-	var ids: Array = online["ids"].filter(func(i): return i != net.me())
+	if not watching and not career.build().can_start(): # lo desarmó en el taller justo antes
+		watching = true
+		net.forfeit.call_deferred()
+	var ids: Array = online["ids"].filter(func(i): return watching or i != net.me())
 	order = ids if watching else [net.me()] + ids
 	if online.has("tour"):
 		var seats: Array = online["tour"]["seats"]

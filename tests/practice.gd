@@ -77,8 +77,15 @@ func run() -> void:
 	ok(await wait(func(): return r.over, 45), "termina la carrera")
 	key(KEY_W, false)
 	ok(net.tour.s["n"] == 1 and net.tour.s["pts"].values().reduce(func(x, y): return x + y) == 9, "reparte puntos: %s" % [net.tour.s["pts"]])
+	var bt: EngineBuild = main.career.build()
+	var had := bt.installed.duplicate()
+	var top: String = had.keys().filter(func(q): return bt.dependents(q).is_empty())[0]
+	bt.installed.erase(top) # desarma el motor en el descanso
 	await press("Listo para la próxima")
 	ok(await wait(func(): return main.screen is RaceScreen and main.screen != r, 6), "con uno solo larga enseguida")
+	await frames(10)
+	ok(main.screen.watching and net._reports.has(1), "con el motor desarmado mira la carrera")
+	bt.installed = had
 	await tap(KEY_ESCAPE)
 	await frames(3)
 	ok(main.screen is Garage and await press("Dejar el torneo") and await press("Tocá otra vez"), "se puede dejar")

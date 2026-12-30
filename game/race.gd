@@ -381,6 +381,10 @@ func _update_cam(dt: float) -> void:
 		0:
 			goal = p + Vector3(-0.9, 1.75, -5.6 - g * 0.7)
 			look = p + Vector3(-0.35, 0.95, 6)
+			if online.has("tour"): # más atrás y mirando hacia el medio, para ver a los demás
+				var side: float = -xs[0] / maxf(1.0, absf(xs[0]))
+				goal = p + Vector3(-side * 0.6, 2.7, -8.8 - g * 0.7)
+				look = p + Vector3(side * 2.4, 0.6, 6)
 		1:
 			goal = p + Basis(Vector3.UP, car.yaw) * Vector3(0, 1.12, 0.55)
 			look = goal + Basis(Vector3.UP, car.yaw) * Vector3(0, -0.03 + g * 0.02, 10)
@@ -481,7 +485,7 @@ func _tour_slip(me: Dictionary) -> void:
 		for k in place.size():
 			var r: Dictionary = verdict["reports"][place[k]]
 			var et: String = UI.num(r["times"][-1], 2) + " s" if r["done"] else "no llegó"
-			rows.append([place[k], [UI.num(r["reaction"], 3) if r["started"] else "", "falta" if r["foul"] or r["out"] else et, "%d km/h" % int(r["speed"]) if r["done"] else "", "+%d" % verdict["pts"][place[k]]]])
+			rows.append([place[k], [UI.num(r["reaction"], 3) if r["started"] else "", "falta" if r["foul"] or r["out"] else et, "%d km/h" % int(r["speed"]) if r["done"] else "", str(verdict["pts"][place[k]])]])
 		v.add_child(UI.label("Carrera %d de %d" % [online["tour"]["n"], online["tour"]["total"]], 22, UI.DIM))
 		v.add_child(tour_grid(t, id, rows, ["Reacción", "402 m", "Velocidad", "Puntos"]))
 	if not watching:
@@ -526,7 +530,7 @@ static func tour_table(t: Tour, me: int) -> GridContainer:
 static func tour_grid(t: Tour, me: int, rows: Array, heads: Array) -> GridContainer:
 	var g := GridContainer.new()
 	g.columns = heads.size() + 2
-	g.add_theme_constant_override("h_separation", 18)
+	g.add_theme_constant_override("h_separation", 14)
 	for q in ["", "Piloto"] + heads: g.add_child(UI.label(q, 18, UI.DIM))
 	for k in rows.size():
 		var col := UI.YELLOW if rows[k][0] == me else UI.INK

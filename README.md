@@ -1,7 +1,7 @@
 # Taller y Picada
 
-Simulador para PC de armado de motores, picadas de 400 m y búsqueda de autos en un mapa abierto, hecho en Godot 4.8.
-Los autos, motores, marcas y sonidos son originales: todo se genera por código.
+Simulador para PC de taller mecánico, armado de motores, chapa y pintura, picadas de 400 m y búsqueda de autos en un mapa abierto, hecho en Godot 4.8.
+Los autos, motores, marcas, texturas y sonidos son originales: todo se genera por código.
 
 ## Jugar
 
@@ -16,6 +16,21 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 4. **Banco**: medí par y potencia.
 5. **Picadas**: calentá las cubiertas y corré.
 
+### El taller
+
+- **Mecánica**: tocá una pieza en el auto o en la lista. Se revisan, sacan, ponen y mejoran ruedas, llantas, frenos, espirales, amortiguadores, brazos, silenciador, filtros, batería y correa. Hay que respetar el orden y apretar cada tornillo a su torque.
+- **Aceite**: subí el auto, sacá el tapón, cambiá el filtro, poné el tapón a 30 Nm, bajalo y cargá 4,5 litros.
+- **Líquidos y alineación**: después de tocar los frenos hay que purgar, y después de tocar el tren hay que alinear.
+- **Chapa**: cada panel tiene bollos, óxido y pintura propios. Se martilla, se suelda, se lija, se enmasilla, se da fondo y se pinta.
+- **Encargos**: la gente deja su auto para un arreglo, un service, chapa o una mejora. A veces sólo cuenta el síntoma y hay que revisar. Si el auto vuelve con piezas peores que las que traía, se descuenta.
+- El ayudante hace cualquiera de estos trabajos pagando.
+
+Lo que se gasta o se rompe manejando también se arregla acá: los choques abollan el lado que pega.
+
+### Gráficos
+
+En el menú principal y en la pausa del mapa se elige calidad Baja, Media, Alta o Ultra, pantalla completa y sincronía vertical.
+
 ### Controles
 
 | Taller | |
@@ -24,6 +39,7 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 | Clic derecho | Sacar la pieza |
 | Arrastrar / rueda | Girar la vista / acercar |
 | R | Dar vuelta el motor |
+| E | Subir o bajar el elevador |
 
 | Pista | Teclado | Joystick |
 |---|---|---|
@@ -40,7 +56,7 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 | Acelerar / frenar y marcha atrás | W / S | Gatillos |
 | Volante | A y D | Stick izquierdo |
 | Freno de mano | Espacio | B |
-| Ver un auto, entrar, revolver, cargar | F | A |
+| Ver un auto, entrar, revolver | F | A |
 | Bajar del auto o subir | G | Y |
 | Caminar / correr | W, S, A, D / Mayúsculas | Stick izquierdo / B |
 | Luces | L | |
@@ -52,12 +68,12 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 
 Hay 16 autos y 7 motores inventados, de un 1.4 de cuatro cilindros a un V12.
 
-**Salir a la ruta** está arriba a la derecha en el taller. Si tu auto no arranca, salís en una camioneta prestada.
+**Salir a la ruta** está arriba a la derecha en el taller. Si tu auto no está en condiciones, salís en una camioneta prestada.
 Hay tres pueblos, rutas, caminos de ripio y 67 lugares: granjas, casas abandonadas, desarmaderos, corralones de grúas, estancias y una concesionaria de clásicos.
 Los autos cambian cada tres días de juego. Los de colección y alta gama aparecen sobre todo en las estancias, que están lejos del asfalto.
 Hay tránsito en las rutas y las calles, y gente en las veredas. Los vehículos frenan si te cruzás. De noche se prenden faroles, ventanas y faros, y circula menos gente.
 A pie se pueden revolver las pilas de los desarmaderos y los galpones abandonados, donde aparecen repuestos usados.
-La pestaña **Encargos** del taller ofrece trabajos nuevos cada día: fletes entre lugares, repuestos pedidos y autos a medida.
+La pestaña **Encargos** del taller ofrece cinco trabajos nuevos cada día. Con más clientes contentos llegan autos de colección y de alta gama.
 Se puede regatear una vez por auto. La grúa lo lleva a tu taller, donde se restaura, se pinta, se modifica o se vende.
 
 ### En línea
@@ -75,6 +91,7 @@ La búsqueda de autos es de cada uno: si uno compra un auto, los demás lo sigue
 - **Armado**: orden de montaje, torque por tornillo y en etapas, luces de bancada, biela, pistón y aros, sobremedidas y submedidas.
 - **Motor**: llenado según leva y caudales, compresión, avance, mezcla, detonación, fricción, flotación de válvulas y presión de aceite.
 - **Roturas**: un armado o ajuste malo gasta o rompe aros, cojinetes, válvulas, junta o bielas.
+- **Estado del auto**: frenos, agarre, tiro hacia un lado y potencia salen del desgaste de cada pieza, del aceite, los filtros y la alineación.
 - **Auto**: embrague, caja, patinamiento y temperatura de cubiertas, transferencia de peso y aerodinámica.
 
 El orden de armado y los límites de planitud se contrastaron con *Ajuste de Motores* (INACAP). La tolerancia de torque, el reapriete de la tapa y los rangos de torques y luces, con el manual de armado de FRACO.
@@ -89,6 +106,8 @@ Son modelos simplificados, con valores verosímiles. No sirven como manual para 
 | `sim/` | Reglas y física, sin gráficos |
 | `net/` | Salas en línea |
 | `game/` | Taller, pista, mapa abierto, interfaz, modelos 3D y sonido |
+| `assets/` | Autos, texturas y luces, ya generados |
+| `tools/` | Programas en Python que generan los autos y las texturas |
 | `tests/` | `GODOT=/ruta/a/godot tests/run.sh` corre todo en paralelo; `tests/net.sh` conecta tres copias del juego |
 
 ## Próximas etapas
@@ -96,5 +115,7 @@ Son modelos simplificados, con valores verosímiles. No sirven como manual para 
 1. Lluvia y piso mojado.
 2. Más mapa y más lugares.
 3. Más piezas de motor, como turbo e inyección.
+
+Imágenes de luz del taller (`assets/luz`): [Poly Haven](https://polyhaven.com), dominio público (CC0), tomadas del paquete `@pmndrs/assets`.
 
 Tipografía: Barlow Condensed, licencia SIL OFL (`assets/fonts/OFL.txt`).

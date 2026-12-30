@@ -23,7 +23,7 @@ void sky() {
 		vec3 col = mix(low, top, pow(y, 0.42));
 		float m = max(dot(d, sun), 0.0);
 		col += sc * (pow(m, 7.0) * 0.10 + pow(m, 90.0) * 0.28) * (1.0 - night);
-		col += texture(stars, SKY_COORDS).rgb * night * 0.9 * smoothstep(0.02, 0.2, y);
+		col += texture(stars, SKY_COORDS).rrr * night * 0.9 * smoothstep(0.02, 0.2, y);
 		vec2 p = d.xz / (y + 0.10) * 0.085 + drift;
 		float n = cloud(p);
 		float k = smoothstep(cover, cover + 0.16, n) * smoothstep(0.0, 0.10, y);

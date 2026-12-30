@@ -115,7 +115,7 @@ func taller() -> void:
 	for i in 25: g._process(0.1)
 	await shot("taller_pistones")
 
-## Service y frenos de un cliente con clics, y chapa de una puerta.
+## Frenos de un cliente con clics.
 func mecanica() -> void:
 	main.career = Career.fresh()
 	var c: Career = main.career
@@ -126,7 +126,6 @@ func mecanica() -> void:
 		j = Jobs.make(d, 1)
 		if j["tasks"].size() == 1 and j["tasks"][0]["k"] == "slot" and j["tasks"][0]["slots"][0] == "pads_fl": break
 	j["until"] = 9
-	j["tasks"].append({"k": "oil", "id": "oil_mineral"})
 	Jobs.take(j, c)
 	c.car_id = j["car"]
 	main.show_garage("Mecánica")
@@ -173,10 +172,28 @@ func mecanica() -> void:
 	sh.select("pads_fr")
 	await frames(2)
 	ok(await press(Catalog.part("bp_std")["name"]) and c.state().wear("pads_fr") == 0.0 and c.state().is_tight("wheel_fr"), "el ayudante hace el otro lado")
-	# Aceite
+	ok(Jobs.done(j["tasks"][0], c.car()), "las pastillas quedan como pidió")
+
+## Cambio de aceite y filtro, líquido de frenos.
+func service() -> void:
+	main.career = Career.fresh()
+	var c: Career = main.career
+	c.world["day"] = 3.3
+	var j := Jobs.make(3, 0)
+	j["tasks"] = [{"k": "oil", "id": "oil_mineral"}, {"k": "fluid", "f": "brake"}]
+	Jobs.take(j, c)
+	c.car_id = j["car"]
+	main.show_garage("Mecánica")
+	await frames(4)
+	var g: Garage = main.screen
+	var sh := g.shop
+	var st := func() -> void:
+		await create_timer(1.6).timeout
+		for i in 25: g._process(0.1)
+		await frames(3)
 	sh.select("oil")
 	await st.call()
-	ok(sh.up() == 2, "arriba de todo para el aceite")
+	ok(sh.up() == 2 and sh._level_for("brake") == 0, "arriba de todo para el aceite, abajo para los líquidos")
 	await shot("mec_aceite")
 	ok(await press("Sacar el tapón") and c.state().oil["level"] == 0.0, "vacía el aceite")
 	ok(await press(Catalog.part("oil_mineral")["name"]), "filtro nuevo")

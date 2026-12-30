@@ -12,11 +12,8 @@ func _ready() -> void:
 	_car.position = Workshop.BAY
 	add_child(_car)
 	_car.setup("carancho", {"tires": "ti_semi", "rims": "ri_multi"})
-	var lift := Lift.new()
-	lift.position = Workshop.BAY
-	add_child(lift)
 	_cam = Camera3D.new()
-	_cam.fov = 34
+	_cam.fov = 42
 	add_child(_cam)
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -30,7 +27,7 @@ func _ready() -> void:
 	v.position = Vector2(96, 250)
 	v.custom_minimum_size.x = 380
 	v.add_child(UI.label("Taller y Picada", 92, UI.INK, "Bold"))
-	v.add_child(UI.label("Armá el motor. Ajustalo bien. Ganá en 400 metros.", 26, UI.DIM))
+	v.add_child(UI.label("Arreglá, armá y pintá. Después, ganá en 400 metros.", 26, UI.DIM))
 	var sp := Control.new()
 	sp.custom_minimum_size.y = 26
 	v.add_child(sp)
@@ -68,6 +65,6 @@ func _graphics(v: Control, opts: Control) -> void:
 func _process(dt: float) -> void:
 	_t += dt
 	var a := -0.62 + sin(_t * 0.09) * 0.3
-	_cam.position = Workshop.BAY + Vector3(sin(a) * 6.0, 1.3, cos(a) * 5.6)
+	_cam.position = Workshop.BAY + Vector3(sin(a) * 7.0, 1.35, cos(a) * 5.7)
 	_cam.look_at(Workshop.BAY + Vector3(0, 0.62, 0))
 	_cam.h_offset = -1.35

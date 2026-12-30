@@ -47,7 +47,7 @@ static func slot_names() -> Array:
 	return out + LOOSE
 
 static func type_of(slot: String) -> String: return slot if slot in LOOSE else slot.get_slice("_", 0)
-static func corner_of(slot: String) -> String: return "" if slot in LOOSE else slot.get_slice("_", 1)
+static func corner_of(slot: String) -> String: return slot.get_slice("_", 1) if slot.contains("_") and not slot in LOOSE else ""
 static func part_type(slot: String) -> String: return "tires" if type_of(slot) == "wheel" else type_of(slot)
 func drums() -> bool: return Catalog.car(model)["class"] in ["comun", "clasico"]
 

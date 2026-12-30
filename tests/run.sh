@@ -8,7 +8,7 @@ grep -A2 -E "SCRIPT ERROR|Parse Error" "$T/import" && S=1
 for p in armado tero nandu carancho rivales roturas mapa manejo transito encargos chapista; do
   "$G" --headless --path . -s tests/run_tests.gd -- $p >"$T/$p" 2>&1 & P="$P $!:$p"
 done
-for p in taller mecanica chapa varios pista mundo paseo; do
+for p in taller mecanica service chapa varios pista mundo paseo; do
   timeout 100 "$G" --headless --fixed-fps 60 --path . -s tests/play.gd -- "$T" $p >"$T/$p" 2>&1 & P="$P $!:$p"
 done
 for q in $P; do wait "${q%%:*}" || S=1; grep -v -e '^Godot' -e '^$' "$T/${q#*:}"; grep -q "SCRIPT ERROR" "$T/${q#*:}" && S=1; done

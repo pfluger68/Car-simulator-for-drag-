@@ -11,6 +11,9 @@ static func build(w: Node3D) -> Dictionary:
 	e.fog_density = 0.0011
 	e.fog_sky_affect = 0.15
 	e.ssao_enabled = false
+	(e.sky.sky_material as ShaderMaterial).set_shader_parameter("cloud_lit", Color("ffc48e"))
+	(e.sky.sky_material as ShaderMaterial).set_shader_parameter("cloud_dark", Color("7f6a7c"))
+	(e.sky.sky_material as ShaderMaterial).set_shader_parameter("cover", 0.46)
 	we.environment = e
 	w.add_child(we)
 	var sun := DirectionalLight3D.new()
@@ -32,7 +35,7 @@ static func build(w: Node3D) -> Dictionary:
 		return m
 	var grass := Geo.tex("pasto", 0.33, Color("c9b98c"))
 	put.call(Geo.bx(900, 0.1, 1700), grass, 0, -0.12, 520)
-	var road := Geo.tex("asfalto", 0.36, Color("d8d4cc"))
+	var road := Geo.tex("asfalto", 0.75, Color("d8d4cc"))
 	put.call(Geo.bx(12, 0.1, 1000), road, 0, -0.05, 460)
 	var rub: StandardMaterial3D = flat.call("1c1b1bb0", 0.55)
 	rub.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -92,47 +95,29 @@ static func build(w: Node3D) -> Dictionary:
 		tree.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(r, h, r)), Vector3(x, h * 0.92, z)))
 		tree.set_instance_color(i, Color("4b5a2c").lerp(Color("8a7a34"), rng.randf()))
 	_multi(w, tree, WorldView.leaf_mat())
-	var tm: StandardMaterial3D = flat.call("ffffff", 1.0)
-	tm.vertex_color_use_as_albedo = true
 	# Tribunas con público
 	var steel := Geo.mat("alu", Color("8b8f91"))
 	var crowd := MultiMesh.new()
 	crowd.transform_format = MultiMesh.TRANSFORM_3D
 	crowd.use_colors = true
-	var cap := CapsuleMesh.new()
-	cap.radius = 0.2
-	cap.height = 0.95
-	cap.radial_segments = 8
-	cap.rings = 3
-	crowd.mesh = cap
+	crowd.use_custom_data = true
+	crowd.mesh = Crowd.person(true)
 	var spots := []
 	for s in [-1.0, 1.0]:
 		for g in 2:
 			for r in 6:
 				put.call(Geo.box(0.75, 0.1, 26, 0.01), steel, s * (12 + r * 0.8), 0.6 + r * 0.45, 24 + g * 30)
 				put.call(Geo.box(0.06, 0.5 + r * 0.45, 26, 0.01), Geo.mat("black"), s * (12.35 + r * 0.8), 0.25 + r * 0.22, 24 + g * 30)
-				for k in 42: if rng.randf() < 0.62: spots.append(Vector3(s * (12 + r * 0.8), 1.1 + r * 0.45, 24 + g * 30 - 12.6 + k * 0.61))
+				for k in 42: if rng.randf() < 0.62: spots.append(Vector3(s * (12 + r * 0.8), 0.65 + r * 0.45, 24 + g * 30 - 12.6 + k * 0.61))
 	crowd.instance_count = spots.size()
 	var shirts := [Color("a83a2c"), Color("e4dcc8"), Color("2f5f8c"), Color("d8a13a"), Color("33383b"), Color("4c7a55")]
 	for i in spots.size():
-		crowd.set_instance_transform(i, Transform3D(Basis.IDENTITY, spots[i]))
-		crowd.set_instance_color(i, shirts[rng.randi() % shirts.size()])
-	_multi(w, crowd, tm)
-	var heads := MultiMesh.new()
-	heads.transform_format = MultiMesh.TRANSFORM_3D
-	heads.use_colors = true
-	var hs := SphereMesh.new()
-	hs.radius = 0.13
-	hs.height = 0.26
-	hs.radial_segments = 8
-	hs.rings = 5
-	heads.mesh = hs
-	heads.instance_count = spots.size()
-	var skins := [Color("c99b77"), Color("a87450"), Color("e0b795"), Color("6f4a34")]
-	for i in spots.size():
-		heads.set_instance_transform(i, Transform3D(Basis.IDENTITY, spots[i] + Vector3(0, 0.6, 0)))
-		heads.set_instance_color(i, skins[rng.randi() % 4])
-	_multi(w, heads, tm)
+		var tall := rng.randf_range(0.9, 1.06)
+		var face := Basis(Vector3.UP, -signf(spots[i].x) * PI / 2 + rng.randf_range(-0.5, 0.5))
+		crowd.set_instance_transform(i, Transform3D(face.scaled(Vector3(tall, tall, tall)), spots[i] + Vector3(rng.randf_range(-0.1, 0.1), 0, 0)))
+		crowd.set_instance_color(i, shirts[rng.randi() % shirts.size()].lerp(Color("8a8478"), rng.randf() * 0.5))
+		crowd.set_instance_custom_data(i, Color(rng.randf() * TAU, rng.randf_range(0.0, 0.9), rng.randf(), rng.randf()))
+	_multi(w, crowd, Crowd.clothes())
 	# Hangar, silos y arco de llegada
 	put.call(Geo.box(26, 8, 40, 0.1), Geo.mat("alu", Color("9a9489")), 62, 4, 120)
 	for k in 3:

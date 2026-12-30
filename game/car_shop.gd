@@ -77,8 +77,8 @@ func _aim() -> void:
 		g.orbit = Vector2(s * (1.15 if c.z > 0.0 else 2.0), 0.12)
 		g.dist_goal = 1.7
 	elif sel in ["muffler", "oil"] and up() == 2:
-		g.orbit = Vector2(-1.1, -0.25)
-		g.dist_goal = 1.9
+		g.orbit = Vector2(0.3, -0.42) if sel == "oil" else Vector2(-0.5, -0.45) # desde abajo
+		g.dist_goal = 1.7 if sel == "oil" else 2.4
 	elif body_tab():
 		g.orbit = Vector2(s * (0.75 if c.z > 0.6 else 1.5 if c.z > -0.7 else 2.4) if absf(c.x) > 0.2 else (-0.45 if c.z > -0.4 else -2.7), 0.28)
 		g.dist_goal = 3.4
@@ -431,7 +431,7 @@ func _fluid() -> void:
 				oil["life"] = (oil["life"] * oil["level"] + add) / (oil["level"] + add) if oil["level"] > 0.01 else 1.0
 				oil["level"] += add
 				if oil["level"] > 1.15: g.say("Te pasaste de nivel. Sacá un poco por el tapón.", true)
-				changed("click"), oil["plug"] > 20.0 and oil["level"] < 0.95)
+				changed("click"), oil["plug"] > 20.0 and oil["level"] < 0.95 and (oil["life"] > 0.6 or oil["level"] < 0.01))
 		"brake", "coolant":
 			var is_b := sel == "brake"
 			_state_row("Estado", 1.0 - cb().fluids[sel])

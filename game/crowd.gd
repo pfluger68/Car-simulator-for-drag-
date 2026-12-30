@@ -33,7 +33,7 @@ void fragment() {
 }
 """
 
-static func person() -> ArrayMesh:
+static func person(far := false) -> ArrayMesh: ## far: menos polígonos, para las tribunas
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var uv := PackedVector2Array()
@@ -50,15 +50,15 @@ static func person() -> ArrayMesh:
 		var c := CapsuleMesh.new()
 		c.radius = r
 		c.height = h
-		c.radial_segments = 10
-		c.rings = 3
+		c.radial_segments = 6 if far else 10
+		c.rings = 1 if far else 3
 		return c
 	var ball := func(r: float) -> SphereMesh:
 		var s := SphereMesh.new()
 		s.radius = r
 		s.height = r * 2
-		s.radial_segments = 12
-		s.rings = 8
+		s.radial_segments = 7 if far else 12
+		s.rings = 4 if far else 8
 		return s
 	add.call(cap.call(0.17, 0.62), Transform3D(Basis.from_scale(Vector3(1.08, 1, 0.72)), Vector3(0, 1.16, 0)), 0.0, 1.0)
 	add.call(ball.call(0.15), Transform3D(Basis.from_scale(Vector3(1.45, 0.62, 0.78)), Vector3(0, 1.35, 0)), 0.0, 1.0)
@@ -91,10 +91,13 @@ func _ready() -> void:
 	multimesh.instance_count = MAX
 	multimesh.visible_instance_count = 0
 	custom_aabb = AABB(Vector3(-6000, -200, -6000), Vector3(12000, 600, 12000))
+	material_override = clothes()
+
+static func clothes() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = Shader.new()
 	m.shader.code = CODE
-	material_override = m
+	return m
 
 func show_people(list: Array, map: WorldMap) -> void:
 	var n := mini(list.size(), MAX)

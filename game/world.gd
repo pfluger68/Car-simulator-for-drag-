@@ -130,13 +130,13 @@ func _sky() -> void:
 	_light()
 
 func _stars() -> ImageTexture:
-	var img := Image.create(2048, 1024, false, Image.FORMAT_RGB8)
+	var img := Image.create(4096, 2048, false, Image.FORMAT_L8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
-	for i in 2600:
+	for i in 3600:
 		var lat := asin(rng.randf()) # parejo sobre la media esfera de arriba
 		var b := pow(rng.randf(), 3.0) * 0.85 + 0.15
-		img.set_pixel(rng.randi() % 2048, int((0.5 - lat / PI) * 1023), Color(b, b, b * rng.randf_range(0.85, 1.0)))
+		img.set_pixel(rng.randi() % 4096, int((0.5 - lat / PI) * 2047), Color(b, b, b * rng.randf_range(0.85, 1.0)))
 	return ImageTexture.create_from_image(img)
 
 var _lit := -9.0

@@ -57,6 +57,8 @@ STYLE = {  # moderno: ópticas y paragolpes integrados. clasico: cromados y faro
 import json as _j, os as _o
 _f = _o.path.join(_o.path.dirname(_o.path.abspath(__file__)), 'flota.json')
 if _o.path.exists(_f): STYLE.update(_j.load(open(_f)))  # segunda tanda, ver flota.py
+from rasgos import RASGOS
+for _k, _v in RASGOS.items(): STYLE[_k].update({a: b for a, b in _v.items() if not a.startswith('b.')})  # lo que distingue a cada uno
 
 sm = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 bump = lambda x, c, w: np.exp(-((x - c) / w) ** 2)
@@ -65,7 +67,7 @@ class Body:
     def __init__(s, id, c):
         s.id, s.c, s.st = id, c, STYLE[id]; b = s.b = c['body']; s.mod = s.st['kind'] == 'moderno'
         s.L, s.W, s.R = b['length'], b['width'] / 2, c['wheel_r']; s.fz = s.L / 2 - b['front_axle']; s.rz = s.fz - c['wheelbase']
-        s.up = s.st.get('alto', 0); s.Ra = s.R + (.034 if s.mod else .046) + s.up * .22; s.flare = s.st.get('flare', .7); s.cr = s.st['crease']
+        s.up = s.st.get('alto', 0); s.Ra = s.R + (.034 if s.mod else .046) + s.up * .22; s.Rf = c.get('wheel_f', s.R); s.Raf = s.Ra - (s.R - s.Rf); s.flare = s.st.get('flare', .7); s.cr = s.st['crease']
         s.Z = lambda u: s.L / 2 - u * s.L
         s.outline(); s.top(); s.band(); s.cabin(); s.grids()
 
@@ -110,6 +112,7 @@ class Body:
         y = y + (.013 if s.mod else .008) * crease * hood * front
         if s.st.get('aletas'): y = y + .125 * sm(r, .70, .93) * (1 - sm(z, -s.L/2 + .05, -.05 * s.L)) ** 1.3
         if s.dome: y = y + .024 * (.5 * (np.tanh((.30 - r) / .04) + 1)) * hood * front * sm(z, s.zc - .1, s.zc + .5)
+        if s.st.get('nervio'): y = y + .030 * bump(r, 0, .16) * hood * front * sm(z, s.zc - .1, s.zc + .4)  # lomo fino al medio del capot
         return y
     # --- Banda ---
     def Dtop(s, u):
@@ -131,12 +134,12 @@ class Body:
         # lateral: panza suave, filo de cintura y zócalo metido
         side = -.050 * (1 - hh) ** 3.2 - .022 * hh ** 5 
         k = .74; side = side - s.cr * (.010 * (np.sqrt((h - k) ** 2 + .0012) - .035)) * 2.4
-        mid = sm(z, s.rz + s.Ra * .7, s.rz + s.Ra + .3) * (1 - sm(z, s.fz - s.Ra - .25, s.fz - s.Ra * .7))
+        mid = sm(z, s.rz + s.Ra * .7, s.rz + s.Ra + .3) * (1 - sm(z, s.fz - s.Raf - .25, s.fz - s.Raf * .7))
         if s.mod: 
-            side = side - .024 * bump(h, .40, .17) * mid * (1 - .45 * sm(z, s.rz + s.Ra, s.fz - s.Ra)) - .006 * mid
+            side = side - .024 * bump(h, .40, .17) * mid * (1 - .45 * sm(z, s.rz + s.Ra, s.fz - s.Raf)) - .006 * mid
             side = side + .010 * (np.tanh((.20 - h) / .03) + 1) * .5 * mid
-        for zc in (s.fz, s.rz):
-            rr = np.hypot(z - zc, y - s.R); side = side + s.flare * (.020 * bump(rr, s.Ra, .13) * (y > -1) + .010 * bump(z, zc, .5) * sm(h, .45, .85))
+        for zc, R, Ra in ((s.fz, s.Rf, s.Raf), (s.rz, s.R, s.Ra)):
+            rr = np.hypot(z - zc, y - R); side = side + s.flare * (.020 * bump(rr, Ra, .13) * (y > -1) + .010 * bump(z, zc, .5) * sm(h, .45, .85))
         if s.mod:
             fr = np.interp(h, [-.2, 0, .10, .30, .48, .62, .80, 1], [-.10, -.055, -.012, 0, -.006, -.026, -.058, -.085])
             rr_ = np.interp(h, [-.2, 0, .15, .42, .55, .64, .80, 1], [-.12, -.10, -.045, -.004, 0, -.030, -.045, -.035])
@@ -179,7 +182,7 @@ class Body:
         c = np.cumsum(N); s.ph = [phi[c[0]], phi[c[1]], phi[c[2]], phi[c[3]], phi[-1]]; s.base_loop, s.roof_loop = base, roof
         s.tb = .52 if H - b['belt'] > .3 else .4; s.kap = .11
     def Yr(s, x, z):
-        zm = (s.rf + s.rr_) / 2; l = max(.2, (s.rf - s.rr_) / 2 + .25); return s.H - .040 * (np.abs(x) / s.wr) ** 2.2 - .040 * np.clip((z - zm) / l, -1.6, 1.6) ** 2
+        zm = (s.rf + s.rr_) / 2; l = max(.2, (s.rf - s.rr_) / 2 + .25); return s.H + (.030 * bump(np.abs(x) / s.wr, .47, .27) if s.st.get('burbuja') else 0) - .040 * (np.abs(x) / s.wr) ** 2.2 - .040 * np.clip((z - zm) / l, -1.6, 1.6) ** 2
     def Q(s, P):
         """Cabina: P = (recorrido, altura); altura de 0 (cintura) a tb (techo), con canto redondeado."""
         a, t = P[:, 0], P[:, 1] / s.tb; b0, b1 = s.cb(a), s.ct(a); y0 = s.Y(b0[:, 0], b0[:, 1]) - .006; y1 = s.Yr(b1[:, 0], b1[:, 1])

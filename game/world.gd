@@ -518,7 +518,7 @@ func _process(dt: float) -> void:
 		_build_t = 0.12
 		_mount_find(to_build.pop_front())
 	_pose(view, car.pos, car.yaw, car.delta, dt)
-	view.wheels[0].rotation.x += car.v / view.R * dt
+	view.wheels[0].rotation.x += car.v / view.Rf * dt
 	view.wheels[1].rotation.x = view.wheels[0].rotation.x
 	for i in [2, 3]: view.wheels[i].rotation.x += car.wheel_w * dt
 	var lat := car.yaw_rate * car.v / 9.81
@@ -585,7 +585,7 @@ func _camera(dt: float) -> void:
 		cam.fov = 62.0
 		return
 	if cam_mode == 1:
-		cam.position = view.transform * Vector3(0, 1.12, 0.5)
+		cam.position = view.transform * Vector3(0, view.eye_y(), 0.5)
 		cam.look_at(cam.position + view.basis * Vector3(sin(orbit.x), -0.04 + orbit.y * 0.5, cos(orbit.x)))
 	else:
 		var far := 6.3 if cam_mode == 0 else 9.0

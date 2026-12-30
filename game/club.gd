@@ -160,6 +160,9 @@ func _cups() -> void:
 					break
 
 func _run(id: String, n: int) -> void:
+	if career.out_block(career.car_id) != "": # se desarmó algo con esta lista abierta
+		refresh()
+		return
 	career.save()
 	g.main.show_cup(id, n)
 

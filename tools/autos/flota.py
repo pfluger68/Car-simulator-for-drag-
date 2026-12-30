@@ -4,6 +4,7 @@ nombre evita que dos de la misma silueta queden iguales. Todos son inventados.
   python flota.py     reescribe data/cars.json y tools/autos/flota.json (estilos)
 """
 import json, os, random, zlib
+from rasgos import RASGOS, ruedas
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 K = ('length', 'width', 'height', 'front_axle', 'hood', 'roof_a', 'roof_b', 'deck', 'belt', 'nose', 'tail')
 c, m = 'clasico', 'moderno'
@@ -175,7 +176,7 @@ taruca|Taruca 7.0|N|musculo10|tor|41000|#7c1417|toma=.6
 guanaco|Guanaco Presidente|N|suv|tor|46500|#0f1113|front=musculo;llanta=doble;cola=tira''',
 }
 # pintura de fábrica: vinilo de CarBuild.DESIGNS, color, número
-LOOK = dict(colibri=(8, '#efece0', -1), tortuga=(8, '#e6dfc8', -1), bichofeo=(8, '#e9dcc0', -1), overo=(8, '#ece7d8', -1), boga=(8, '#c9c4b4', -1), payador=(8, '#d8d2bf', -1), gaviota=(8, '#f3f1e8', -1), cisne=(8, '#e8e4d8', -1), caraya=(5, '#c89a62', -1),
+LOOK = dict(colibri=(8, '#efece0', -1), tortuga=(8, '#e6dfc8', -1), bichofeo=(8, '#e9dcc0', -1), overo=(8, '#ece7d8', -1), boga=(8, '#c9c4b4', -1), payador=(8, '#d8d2bf', -1), gaviota=(8, '#f3f1e8', -1), cisne=(8, '#e8e4d8', -1),
     ratonera=(5, '#101113', -1), misto=(4, '#c9ccd0', -1), palometa=(5, '#b3201a', 14), patí=(2, '#e9e4d6', -1), viraro=(5, '#e0a81a', -1), aromo=(4, '#2b2f36', -1), zaino=(4, '#e6dfc8', -1), batara=(4, '#6b2a22', -1), macuco=(8, '#ece7d8', -1), peludo=(4, '#5a3c24', -1),
     dorado=(2, '#101113', -1), tararira=(7, '#101113', -1), ceibo=(1, '#101113', -1), timbo=(1, '#e9e4d6', -1), tala=(1, '#b3201a', -1), guayacan=(5, '#101113', -1), molle=(3, '#e9e4d6', -1), sabalo=(1, '#e9e4d6', -1), tobita=(1, '#e9e4d6', -1), overa=(1, '#c49a3c', -1), taruca=(1, '#101113', -1),
     guacamayo=(1, '#e9e4d6', 11), siriri=(2, '#6b2a22', 6), macagua=(5, '#b3201a', 23), milagro=(3, '#101113', -1), ibira=(5, '#1d4f91', 7), bagre=(8, '#efece0', 37), tapir=(1, '#e9e4d6', -1), pudu=(3, '#101113', 9), carancho=None)
@@ -209,6 +210,9 @@ def make():
             wb = min(wb, b['length'] - b['front_axle'] - wr - .20)
             cars[id] = dict(name=name, price=int(price), mass=int(round((ms + E[eng][1]) * kl * j(.02) / 10) * 10), front=round(fr + R.uniform(-.01, .01), 3), wheelbase=round(wb, 2), cg=round(cg, 2), cda=round(cda * j(.03), 2), wheel_r=wr,
                 engine=E[eng][0], color=color, body={k: round(v, 3) for k, v in b.items()}, **{'class': cls}, tail=R.choice(['round', 'bar', 'bar'] if base not in ('gt50', 'gt60', 'micro', 'redondo', 'medio60') else ['round']) if 'musculo' != base else 'triple', twin=E[eng][0] in ('quebracho_v8', 'toro_v8', 'andino_v12', 'lapacho_v10', 'yacare_v6', 'nandubay_l6t'), origin=CLS[org])
+            for k, v in RASGOS.get(id, {}).items():  # silueta propia
+                if k.startswith('b.'): cars[id]['body'][k[2:]] = round(cars[id]['body'][k[2:]] + v, 3)
+            q = cars[id]['body']; q['deck'] = min(q['deck'], .985)
             if base in D4: cars[id]['doors'] = 4
             if base in MID: cars[id]['mid'] = True
             if id in LOOK: cars[id]['look'] = dict(zip(('kind', 'col', 'num'), LOOK[id]))
@@ -223,6 +227,7 @@ if __name__ == '__main__':
     names = [v['name'] for v in [*old.values(), *cars.values()]]; assert len(set(names)) == len(names), [n for n in names if names.count(n) > 1]
     old.update(cars)
     for k, y in LOW.items(): old[k]['engine_y'] = y
+    for k in old: ruedas(old[k], k)
     old['ratona']['body'].update(hood=.285, roof_a=.395)
     with open(p, 'w') as f: f.write('{\n' + ',\n'.join('  %s: %s' % (json.dumps(k), json.dumps(v, ensure_ascii=False)) for k, v in old.items()) + '\n}\n')
     json.dump(style, open(os.path.join(ROOT, 'tools/autos/flota.json'), 'w'), ensure_ascii=False, indent=0)

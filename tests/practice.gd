@@ -64,6 +64,27 @@ func run() -> void:
 	await tap(KEY_ESCAPE)
 	await frames(3)
 	ok(main.screen is Garage and net.race.is_empty(), "salir antes de largar suspende la picada")
+	# Torneo contra la computadora
+	ok(await press("6") and await press("10") and await press("Armar torneo"), "arma un torneo de 6")
+	ok(net.tour.on() and net.tour.s["ids"].size() == 6 and net.tour.s["total"] == 10 and net.players.size() == 6, "se suman pilotos hasta completar")
+	ok(await wait(func(): return main.screen is RaceScreen, 6), "larga solo")
+	r = main.screen
+	await create_timer(0.4).timeout
+	await tap(KEY_ENTER)
+	ok(await wait(func(): return r.race.since_green() > 0.2, 12), "semáforo para seis")
+	r.mode = 1
+	key(KEY_W, true)
+	ok(await wait(func(): return r.over, 45), "termina la carrera")
+	key(KEY_W, false)
+	ok(net.tour.s["n"] == 1 and net.tour.s["pts"].values().reduce(func(x, y): return x + y) == 9, "reparte puntos: %s" % [net.tour.s["pts"]])
+	await press("Listo para la próxima")
+	ok(await wait(func(): return main.screen is RaceScreen and main.screen != r, 6), "con uno solo larga enseguida")
+	await tap(KEY_ESCAPE)
+	await frames(3)
+	ok(main.screen is Garage and await press("Dejar el torneo") and await press("Tocá otra vez"), "se puede dejar")
+	ok(net.tour.s.is_empty() and net.race.is_empty(), "y se suspende")
+	await frames(3)
+	ok(net.players.size() == 4, "quedan los tres de siempre")
 	main.show_menu()
 	await frames(2)
 	ok(not net.active() and net.bots == null, "al salir se cierra la sala")

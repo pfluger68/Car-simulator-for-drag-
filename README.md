@@ -110,6 +110,14 @@ Con amigos:
 2. Le pasa el código a sus amigos (hasta 8 jugadores en total).
 3. En la sala se desafían a picadas, con o sin apuesta, y se ven en el mapa abierto.
 
+**Torneo**: en la misma pestaña, uno elige 4, 5 o 6 pilotos y 8 o 10 carreras, y los demás se anotan. Corren todos a la vez.
+
+- El primero suma 5 puntos, el segundo 3 y el tercero 1. Del cuarto en adelante, los que hacen falta y los que no llegan no suman.
+- Si faltan jugadores, quien lo armó puede largar igual: los lugares libres los ocupan pilotos de la computadora. También se puede correr solo, desde la sala de práctica.
+- Entre carreras hay hasta 45 segundos para mirar la tabla o pasar por el taller. Si todos tocan **Listo**, larga antes.
+- Quien rompe el motor mira las carreras hasta que lo arregla. Quien se va deja su lugar a un piloto de la computadora, que empieza de cero.
+- Si hay empate en puntos, define quien ganó más carreras y después el mejor tiempo.
+
 Quien crea la sala hace de servidor. El juego intenta abrir solo el puerto UDP 47710 del router (UPnP) y lo cierra al salir.
 Si el router no lo permite, hay que abrirlo a mano. Todos necesitan la misma versión del juego.
 La búsqueda de autos es de cada uno: si uno compra un auto, los demás lo siguen viendo en venta.
@@ -136,7 +144,7 @@ Son modelos simplificados, con valores verosímiles. No sirven como manual para 
 | `game/` | Taller, pista, mapa abierto, interfaz, modelos 3D y sonido |
 | `assets/` | Autos, texturas y luces, ya generados |
 | `tools/` | Programas en Python que generan los autos, los motores y las texturas |
-| `tests/` | `GODOT=/ruta/a/godot tests/run.sh` corre todo en paralelo; `tests/net.sh` conecta tres copias del juego |
+| `tests/` | `GODOT=/ruta/a/godot tests/run.sh` corre todo en paralelo; `tests/net.sh` conecta tres copias del juego y `tests/tour.sh` corre un torneo con cuatro |
 
 ## Próximas etapas
 

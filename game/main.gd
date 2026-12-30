@@ -14,6 +14,7 @@ func _ready() -> void:
 	net.name = "Net"
 	net.main = self
 	add_child(net)
+	Gfx.apply(get_viewport())
 	show_menu()
 
 func _notification(what: int) -> void:

@@ -49,9 +49,7 @@ func _draw() -> void:
 	_text(Vector2(size.x - 34, 76), "Día %d, %02d:%02d" % [int(screen.career.world["day"]) + 1, int(h), int(fmod(h, 1.0) * 6) * 10], 22, UI.INK, "Medium", true)
 	var y := 112.0
 	for j in screen.career.world["jobs"]:
-		if j["kind"] != "flete": continue
-		var q := screen.map.poi(j["to"] if j["loaded"] else j["from"])
-		_text(Vector2(size.x - 34, y), ("Entregar en " if j["loaded"] else "Cargar en ") + q["name"], 20, UI.INK, "Medium", true)
+		_text(Vector2(size.x - 34, y), "En el taller: %s de %s" % [Catalog.car(j["model"])["name"], j["client"]], 20, UI.DIM, "Medium", true)
 		y += 26
 	if screen.on_foot: _text(size - Vector2(34, 30), "A pie", 34, UI.INK, "Bold", true)
 	# Mapa chico, orientado hacia donde mira la cámara
@@ -73,8 +71,6 @@ func _draw() -> void:
 		if not q["id"] in screen.career.world["known"]: continue
 		var p: Vector2 = px.call(q["pos"])
 		if p.distance_to(c) < R - 5: draw_circle(p, 5, UI.YELLOW if q["kind"] in ["taller", "pista"] else UI.INK)
-	for j in screen.career.world["jobs"]:
-		if j["kind"] == "flete": draw_circle(c + (px.call(screen.map.poi(j["to"] if j["loaded"] else j["from"])["pos"]) - c).limit_length(R - 8), 6, UI.GREEN)
 	for id in screen.others:
 		if not screen.others[id].has("pos"): continue
 		draw_circle(c + (px.call(screen.others[id]["pos"]) - c).limit_length(R - 6), 6, Color("6fb7e8"))

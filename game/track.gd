@@ -30,15 +30,9 @@ static func build(w: Node3D) -> Dictionary:
 		m.albedo_color = Color(col)
 		m.roughness = rough
 		return m
-	var grass: StandardMaterial3D = flat.call("ffffff")
-	grass.albedo_texture = _speckle(Color("5f5a33"), Color("8a7a48"), 0.02)
-	grass.uv1_triplanar = true
-	grass.uv1_scale = Vector3.ONE * 0.05
+	var grass := Geo.tex("pasto", 0.33, Color("c9b98c"))
 	put.call(Geo.bx(900, 0.1, 1700), grass, 0, -0.12, 520)
-	var road: StandardMaterial3D = flat.call("ffffff", 0.8)
-	road.albedo_texture = _speckle(Color("3b3a39"), Color("4b4947"), 0.25)
-	road.uv1_triplanar = true
-	road.uv1_scale = Vector3.ONE * 0.22
+	var road := Geo.tex("asfalto", 0.36, Color("d8d4cc"))
 	put.call(Geo.bx(12, 0.1, 1000), road, 0, -0.05, 460)
 	var rub: StandardMaterial3D = flat.call("1c1b1bb0", 0.55)
 	rub.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -54,7 +48,7 @@ static func build(w: Node3D) -> Dictionary:
 	_multi(w, dash, white)
 	for z in [2.0, DragRace.FINISH + 2.0]: put.call(Geo.bx(10.4, 0.007, 0.35), white, 0, 0.004, z)
 	# Muros de hormigón
-	var conc: StandardMaterial3D = flat.call("b5aea1")
+	var conc := Geo.tex("hormigon", 0.45, Color("d9d2c4"))
 	var wall := MultiMesh.new()
 	wall.transform_format = MultiMesh.TRANSFORM_3D
 	wall.mesh = Geo.extrude(PackedVector2Array([Vector2(-0.3, 0), Vector2(0.3, 0), Vector2(0.14, 0.3), Vector2(0.09, 0.85), Vector2(-0.09, 0.85), Vector2(-0.14, 0.3)]), 3.94, 0.02)
@@ -86,12 +80,7 @@ static func build(w: Node3D) -> Dictionary:
 	var tree := MultiMesh.new()
 	tree.transform_format = MultiMesh.TRANSFORM_3D
 	tree.use_colors = true
-	var sm := SphereMesh.new()
-	sm.radius = 1.0
-	sm.height = 2.0
-	sm.radial_segments = 9
-	sm.rings = 7
-	tree.mesh = sm
+	tree.mesh = WorldView.crown(46, 0.62)
 	tree.instance_count = 420
 	for i in 420:
 		var s := -1.0 if i % 2 == 0 else 1.0
@@ -102,9 +91,9 @@ static func build(w: Node3D) -> Dictionary:
 		var z := -80 + (i / 2) * 8.4 if tall else rng.randf_range(-100, 1150)
 		tree.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(r, h, r)), Vector3(x, h * 0.92, z)))
 		tree.set_instance_color(i, Color("4b5a2c").lerp(Color("8a7a34"), rng.randf()))
+	_multi(w, tree, WorldView.leaf_mat())
 	var tm: StandardMaterial3D = flat.call("ffffff", 1.0)
 	tm.vertex_color_use_as_albedo = true
-	_multi(w, tree, tm)
 	# Tribunas con público
 	var steel := Geo.mat("alu", Color("8b8f91"))
 	var crowd := MultiMesh.new()
@@ -190,17 +179,3 @@ static func _multi(w: Node3D, mm: MultiMesh, mat: Material) -> void:
 	i.multimesh = mm
 	i.material_override = mat
 	w.add_child(i)
-
-static func _speckle(a: Color, b: Color, freq: float) -> NoiseTexture2D:
-	var n := FastNoiseLite.new()
-	n.frequency = freq
-	n.fractal_octaves = 5
-	var t := NoiseTexture2D.new()
-	t.width = 512
-	t.height = 512
-	t.seamless = true
-	t.noise = n
-	var g := Gradient.new()
-	g.colors = PackedColorArray([a, b])
-	t.color_ramp = g
-	return t

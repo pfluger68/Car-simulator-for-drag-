@@ -48,6 +48,18 @@ static func spec_for(car_id: String, car_parts: Dictionary, curve: PackedFloat32
 		"curve": curve, "je": engine_inertia, "clutch_cap": Catalog.engine(c["engine"])["price_mult"] * 128.0 * clutch_grip,
 		"limiter": limiter, "drag_tq": peak * 0.16}
 
+## Suma el estado de frenos, cubiertas, suspensión y filtros.
+static func with_state(s: Dictionary, e: Dictionary) -> Dictionary:
+	s["mu"] *= e["grip"]
+	s["transfer"] = e["transfer"]
+	s["brake_f"] = e["brake_f"]
+	s["brake_r"] = e["brake_r"]
+	s["pull"] = e["pull"]
+	var c: PackedFloat32Array = s["curve"].duplicate()
+	for i in c.size(): c[i] *= e["power"] if c[i] > 0.0 else 1.0
+	s["curve"] = c
+	return s
+
 static func synth_curve(hp: float, hp_rpm: float) -> PackedFloat32Array:
 	var c := PackedFloat32Array()
 	var tq := hp * 7024.0 / hp_rpm
@@ -128,13 +140,13 @@ func _step() -> void:
 	# Ruedas traseras
 	var jw := 2.4 + 0.06 * gr * gr
 	var tw := tc * gr * 0.93 - fx * r
-	var brk := 0.0 if line_lock else brake * 1500.0
+	var brk: float = 0.0 if line_lock else brake * 1500.0 * spec.get("brake_r", 1.0)
 	wheel_w += tw / jw * DT
 	if brk > 0.0: wheel_w = move_toward(wheel_w, 0.0, brk / jw * DT)
 	# Chasis
 	var resist: float = 0.5 * AIR * spec["cda"] * v * v + 0.013 * m * G * clampf(v, 0.0, 1.0)
 	_ax = (fx - resist) / m
-	var fb := maxf(brake, 1.0 if line_lock else 0.0) * 1.0 * nf / m
+	var fb := maxf(brake, 1.0 if line_lock else 0.0) * minf(1.15, spec.get("brake_f", 1.0)) * nf / m
 	if v < 0.05 and fb > absf(_ax):
 		_ax = 0.0
 		v = 0.0

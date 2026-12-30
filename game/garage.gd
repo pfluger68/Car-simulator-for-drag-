@@ -3,8 +3,9 @@ extends Node3D
 ## Taller: armado interactivo del motor, rectificadora, puesta a punto,
 ## banco de pruebas, auto y picadas.
 
-const TABS := ["Motor", "Rectificadora", "Puesta a punto", "Banco", "Auto", "Picadas", "Encargos", "En línea"]
-const STAND := Vector3(0, 1.12, 0)
+const TABS := ["Motor", "Rectificadora", "Puesta a punto", "Banco", "Mecánica", "Chapa", "Autos", "Picadas", "Encargos", "En línea"]
+const STAND := Workshop.STAND
+const ON_CAR := ["Mecánica", "Chapa", "Autos", "Picadas", "Encargos", "En línea"]
 const FREE := ["rod_caps"]
 
 var main: Node
@@ -14,6 +15,11 @@ var career: Career
 var stand: Node3D
 var view: EngineView
 var car_view: CarView
+var shop: CarShop
+var lift: Lift
+var list_title: Label
+var lift_btn: Control
+var engine_only: Array = []
 var cam: Camera3D
 var orbit := Vector2(0.65, 0.42)
 var dist := 1.75
@@ -47,7 +53,13 @@ var last_curve := PackedFloat32Array()
 func _ready() -> void:
 	career = main.career
 	Workshop.build(self)
+	lift = Lift.new()
+	lift.position = Workshop.BAY
+	add_child(lift)
+	shop = CarShop.new(self)
+	shop.lift = lift
 	_build_stand()
+	_show_car()
 	cam = Camera3D.new()
 	cam.fov = 38
 	cam.near = 0.03
@@ -65,6 +77,7 @@ func _build_stand() -> void:
 	var frame := Node3D.new()
 	add_child(frame)
 	frame.name = "Soporte"
+	frame.position = Vector3(STAND.x, 0, STAND.z)
 	for s in [-1.0, 1.0]:
 		frame.add_child(Geo.inst(Geo.box(0.07, 0.07, 1.0, 0.008), red, Geo.at(s * 0.32, 0.1, -0.3)))
 		for z in [-0.78, 0.18]: frame.add_child(Geo.inst(Geo.cyl(0.05, 0.035), Geo.mat("rubber"), Geo.at(s * 0.32, 0.05, z, Vector3(0, 0, 90))))
@@ -112,6 +125,8 @@ func _build_ui() -> void:
 	h.add_child(money)
 	h.add_child(UI.button("Salir a la ruta", func():
 		if busy: return
+		if career.is_client():
+			_use_car(career.own_cars()[0]) # a la ruta se sale con el propio
 		career.save()
 		main.show_world(), true))
 	h.add_child(UI.button("Guardar y salir", func():
@@ -120,7 +135,8 @@ func _build_ui() -> void:
 		main.show_menu()))
 	var lv := UI.panel(ui, Control.PRESET_LEFT_WIDE, Rect2(14, 76, 270, -212))
 	left_panel = lv.get_parent()
-	lv.add_child(UI.label("Armado", 26, UI.INK, "Bold"))
+	list_title = UI.label("Armado", 26, UI.INK, "Bold")
+	lv.add_child(list_title)
 	var ls := ScrollContainer.new()
 	ls.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	ls.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -173,8 +189,12 @@ func _build_tools() -> void:
 	nm_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tools.add_child(nm_label)
 	tools.add_child(UI.button("+", func(): _set_nm(wrench_nm + 5)))
-	tools.add_child(UI.button("Girar motor (R)", func(): flip(not flipped)))
-	tools.add_child(UI.button("Que lo haga el ayudante (%s)" % UI.money(Career.HELPER_COST), _helper))
+	for q in [UI.button("Girar motor (R)", func(): flip(not flipped)), UI.button("Que lo haga el ayudante (%s)" % UI.money(Career.HELPER_COST), _helper)]:
+		tools.add_child(q)
+		engine_only.append(q)
+	lift_btn = HBoxContainer.new()
+	for q in [["Al piso", 0.0], ["Media altura", Lift.MID], ["Arriba", Lift.TOP]]: lift_btn.add_child(UI.button(q[0], func(): shop.raise(q[1])))
+	tools.add_child(lift_btn)
 	var a := UI.button("Guía", func(): pass)
 	a.toggle_mode = true
 	a.button_pressed = career.assist
@@ -206,32 +226,49 @@ func set_tab(t: String) -> void:
 	tab = t
 	tab_btns[t].button_pressed = true
 	selected = ""
-	var on_car := t in ["Auto", "Picadas", "Encargos", "En línea"]
+	var on_car := t in ON_CAR
+	var work := t in ["Mecánica", "Chapa"]
 	stand.visible = not on_car
-	get_node("Soporte").visible = not on_car
-	if on_car: _show_car()
-	elif car_view:
-		car_view.queue_free()
-		car_view = null
+	shop.sel = ""
+	car_view.highlight("")
+	if t != "Mecánica": shop.raise(0.0)
+	lift.show_frame(t != "Chapa")
+	if car_view.engine_view: car_view.engine_view.visible = on_car
+	if on_car and b().installed.size() != _shown: _show_car()
+	car_view.open_hood(t in ["Mecánica", "Autos"])
+	if t in ["Motor", "Rectificadora"] and career.is_client(): career.state().seen["motor"] = true
 	if on_car:
-		focus_goal = Vector3(0, 0.6, 0)
-		dist_goal = 6.4
-		orbit = Vector2(0.75, 0.24)
+		focus_goal = Workshop.BAY + Vector3(0, 0.6, 0)
+		dist_goal = 5.6
+		orbit = Vector2(-0.62, 0.2)
 	else:
 		focus_goal = STAND + Vector3(0, 0.12, 0)
 		dist_goal = 1.75 + (b().cylinders() - 4) * 0.06
-	left_panel.visible = t in ["Motor", "Rectificadora"]
-	bottom.visible = t == "Motor"
+	left_panel.visible = work or t in ["Motor", "Rectificadora"]
+	list_title.text = "Piezas" if t == "Mecánica" else "Chapa" if t == "Chapa" else "Armado"
+	bottom.visible = t in ["Motor", "Mecánica"]
+	for q in engine_only: q.visible = t == "Motor"
+	lift_btn.visible = t == "Mecánica"
 	if t != "Motor": flip(false)
 	refresh()
 
 func _show_car() -> void:
 	if car_view: car_view.queue_free()
+	career.sync()
 	car_view = CarView.new()
-	add_child(car_view)
-	car_view.setup(career.model(), career.car()["parts"], career.color(), career.car()["body"])
+	car_view.pickable = true
+	lift.deck.add_child(car_view)
+	car_view.setup(career.model(), career.car()["parts"], career.color(), career.state())
 	car_view.mount_engine(b())
-	car_view.open_hood(tab == "Auto", false)
+	_shown = b().installed.size()
+	car_view.engine_view.visible = tab in ON_CAR
+	car_view.open_hood(tab in ["Mecánica", "Autos"], false)
+
+var _shown := -1
+func redo_list() -> void:
+	if tab in ["Mecánica", "Chapa"]:
+		UI.clear(checklist)
+		shop.fill_list(checklist)
 
 func refresh() -> void:
 	money.text = UI.money(career.money)
@@ -242,11 +279,17 @@ func refresh() -> void:
 		"Rectificadora": _panel_machine()
 		"Puesta a punto": _panel_tune()
 		"Banco": _panel_dyno()
-		"Auto": _panel_car()
+		"Mecánica":
+			guide.text = shop.guide()
+			shop.panel_mech()
+			if shop.sel != "" and career.state().parts.has(shop.sel): car_view.refresh_bolts(shop.sel, career.state().next_bolt(shop.sel) if career.assist else -1)
+		"Chapa": shop.panel_body()
+		"Autos": _panel_car()
 		"Picadas": _panel_races()
 		"Encargos": _panel_jobs()
 		"En línea": _panel_online()
-	if left_panel.visible: _fill_checklist()
+	if tab in ["Mecánica", "Chapa"]: redo_list()
+	elif left_panel.visible: _fill_checklist()
 
 func _title(t: String, sub := "") -> void:
 	side.add_child(UI.label(t, 30, UI.INK, "Bold", true))
@@ -616,7 +659,7 @@ func _panel_car() -> void:
 	var c := Catalog.car(career.model())
 	_title(c["name"], "%d kg, motor %s" % [int(c["mass"]), Catalog.engine(c["engine"])["name"]])
 	var parts: Dictionary = career.car()["parts"]
-	for type in Catalog.CAR_TYPES:
+	for type in ["gearbox", "diff"]:
 		_head(Catalog.type_label(type))
 		for p in Catalog.parts()[type]:
 			if parts[type] == p["id"]:
@@ -627,38 +670,14 @@ func _panel_car() -> void:
 			bt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			bt.disabled = not own and career.money < p["price"]
 			side.add_child(bt)
-	var state: float = career.car()["body"]
-	_head("Chapa y pintura")
-	UI.row(side, "Estado", "%d %%" % int(round(state * 100)), UI.GREEN if state > 0.9 else UI.YELLOW if state > 0.5 else UI.RED)
-	if state < 0.995:
-		var rb := UI.button("Restaurar la carrocería  %s" % UI.money(career.restore_cost()), func():
-			if career.restore_body():
-				main.sound.fx("ratchet")
-				_show_car()
-				refresh())
-		rb.disabled = career.money < career.restore_cost()
-		side.add_child(rb)
-	else:
-		var hf := HFlowContainer.new()
-		for col in Finds.COLORS:
-			var cb := UI.button("  ", func():
-				career.money -= 120
-				career.car()["color"] = col
-				_show_car()
-				refresh())
-			cb.add_theme_stylebox_override("normal", UI.sb(Color(col), UI.LINE, 9))
-			cb.add_theme_stylebox_override("hover", UI.sb(Color(col).lightened(0.2), UI.INK, 9))
-			cb.disabled = career.money < 120
-			hf.add_child(cb)
-		side.add_child(UI.label("Pintar de otro color cuesta %s" % UI.money(120), 18, UI.DIM))
-		side.add_child(hf)
-	if career.cars.size() > 1:
+	if career.is_client(): side.add_child(UI.label("Es de un cliente: se entrega desde Encargos.", 20, UI.YELLOW, "Medium", true))
+	elif career.own_cars().size() > 1:
 		side.add_child(UI.confirm("Vender este auto  %s" % UI.money(career.sell_price(career.car_id)), "¿Seguro? Tocá otra vez para venderlo", func():
 			career.sell_car(career.car_id)
 			_use_car(career.car_id)))
 	_head("Otros autos")
 	for id in career.cars:
-		if id != career.car_id: side.add_child(UI.button("Trabajar en el " + career.car_name(id), func(): _use_car(id)))
+		if id != career.car_id: side.add_child(UI.button("Trabajar en el %s%s" % [career.car_name(id), " de " + Jobs.of_car(id, career).get("client", "un cliente") if career.is_client(id) else ""], func(): _use_car(id)))
 	for id in Catalog.cars().keys().filter(func(k): return Catalog.car(k).get("shop", false)):
 		var o := Catalog.car(id)
 		if not career.cars.values().any(func(k): return k["model"] == id):
@@ -670,6 +689,7 @@ func _panel_car() -> void:
 			side.add_child(bt)
 	_head("Vender repuestos sueltos")
 	for it in career.inventory:
+		if it.get("rim", "") != "": continue # las ruedas armadas se venden aparte
 		var from: String = "" if it["engine"] == "" or it["engine"] == b().engine_id else " (%s)" % Catalog.engine(it["engine"])["name"]
 		var bt := UI.button("%s%s  %s" % [_item_name(it), from, UI.money(career.resale(it))], func():
 			career.sell(it)
@@ -677,6 +697,13 @@ func _panel_car() -> void:
 		bt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		bt.add_theme_font_size_override("font_size", 17)
 		side.add_child(bt)
+
+	for it in career.inventory.filter(func(i): return i.get("rim", "") != ""):
+		var n := career.resale(it) + int(Catalog.price(it["rim"], "") * 0.35)
+		side.add_child(UI.button("%s  %s" % [shop.item_name(it), UI.money(n)], func():
+			career.money += n
+			career.inventory.erase(it)
+			refresh()))
 
 func _swap_part(type: String, id: String, own: bool) -> void:
 	var parts: Dictionary = career.car()["parts"]
@@ -696,17 +723,21 @@ func _use_car(id: String) -> void:
 	career.car_id = id
 	dyno = {}
 	last_curve = PackedFloat32Array()
+	shop.sel = ""
+	shop.last = {}
 	view.setup(b())
 	career.save()
 	_show_car()
-	refresh()
+	if tab in ["Mecánica", "Chapa"]: set_tab(tab)
+	else: refresh()
 
 ## --- Picadas ---
 
 func _panel_races() -> void:
 	_title("Picadas", "400 metros, luz verde y a fondo.")
-	var ready := b().can_start()
-	if not ready: side.add_child(UI.label("El motor no arranca todavía. Mirá el diagnóstico en Banco.", 20, UI.RED, "Medium", true))
+	var why := career.out_block()
+	var ready := why == ""
+	if not ready: side.add_child(UI.label(why, 20, UI.RED, "Medium", true))
 	if career.best_et > 0.0: UI.row(side, "Tu mejor tiempo", UI.num(career.best_et) + " s", UI.YELLOW)
 	var solo := UI.button("Pasada de prueba (%s por presentarte)" % UI.money(60), func(): _go(-1))
 	solo.disabled = not ready
@@ -737,42 +768,47 @@ func _go(i: int) -> void:
 
 ## --- Encargos ---
 
+var _last_car := ""
 func _panel_jobs() -> void:
 	var late := Jobs.expire(career)
-	_title("Encargos", "Trabajos para la gente de la zona. Hasta %d a la vez." % Jobs.LIMIT)
-	if late > 0: side.add_child(UI.label("Se venció un encargo." if late == 1 else "Se vencieron %d encargos." % late, 20, UI.RED))
+	_title("Encargos", "La gente te deja el auto para arreglarlo o mejorarlo. Hasta %d a la vez." % Jobs.LIMIT)
+	if late > 0 and not career.cars.has(_last_car): _use_car.call_deferred(career.car_id)
+	_last_car = career.car_id
+	if late > 0: side.add_child(UI.label("Un cliente se cansó de esperar y se llevó el auto." if late == 1 else "%d clientes se cansaron de esperar y se llevaron los autos." % late, 20, UI.RED))
 	var today := int(career.world["day"])
-	_head("En curso")
-	if career.world["jobs"].is_empty(): side.add_child(UI.label("Ninguno.", 20, UI.DIM))
+	UI.row(side, "Clientes contentos", str(int(career.world.get("rep", 0))), UI.YELLOW)
+	_head("En el taller")
+	if career.world["jobs"].is_empty(): side.add_child(UI.label("Ningún auto de cliente.", 20, UI.DIM))
 	for j in career.world["jobs"]:
-		_job_text(j, today)
-		if j["kind"] == "flete": side.add_child(UI.label("Ya está cargado. Falta entregarlo." if j["loaded"] else "Salí a la ruta y pasá a cargarlo.", 18, UI.YELLOW, "Medium", true))
-		else:
-			var ready := not Jobs.match_part(j, career).is_empty() if j["kind"] == "repuesto" else Jobs.match_car(j, career) != ""
-			var what := "Entregar el repuesto" if j["kind"] == "repuesto" else "Entregar el auto"
-			var done := func():
-				if not Jobs.deliver(j, career): return
-				say("Cobraste %s." % UI.money(int(j["pay"])))
-				main.sound.fx("place")
-				if j["kind"] == "auto": _use_car(career.car_id)
-				career.save()
-				refresh()
-			var bt := UI.confirm(what, "¿Seguro? El auto no vuelve", done) if j["kind"] == "auto" else UI.button(what, done, true)
-			bt.disabled = not ready
-			side.add_child(bt)
-			if not ready: side.add_child(UI.label("Todavía no tenés lo que pide.", 18, UI.DIM))
-		side.add_child(UI.button("Abandonar el encargo", func():
-			career.world["jobs"].erase(j)
-			refresh()))
+		_job_text(j, today, career.state(j["car"]))
+		var left := Jobs.pending(j, career)
+		if career.car_id != j["car"]: side.add_child(UI.button("Trabajar en este auto", func():
+			_use_car(j["car"])
+			set_tab("Mecánica"), true))
+		var cut := Jobs.penalty(j, career)
+		if cut > 0: side.add_child(UI.label("Le faltan piezas que traía o están peores: te descuentan %s." % UI.money(cut), 18, UI.RED, "Medium", true))
+		var bt := UI.button("Entregar el auto y cobrar", func():
+			var n := Jobs.deliver(j, career)
+			if n < 0: return
+			say("Cobraste %s." % UI.money(n))
+			main.sound.fx("place")
+			_use_car(career.car_id), left.is_empty())
+		bt.disabled = not left.is_empty()
+		side.add_child(bt)
+		if not left.is_empty(): side.add_child(UI.label("Falta: %s" % left[0] + (" Y %d cosas más." % (left.size() - 1) if left.size() > 1 else ""), 18, UI.DIM, "Medium", true))
+		side.add_child(UI.confirm("Devolverlo sin terminar", "¿Seguro? No cobrás nada", func():
+			Jobs.drop(j, career)
+			_use_car(career.car_id)))
 	_head("Ofertas de hoy")
 	var list := Jobs.offers(career)
 	if list.is_empty(): side.add_child(UI.label("No quedan. Mañana hay más.", 20, UI.DIM))
 	for j in list:
 		_job_text(j, today)
 		var tk := UI.button("Aceptar el encargo", func():
-			Jobs.take(j, career)
-			career.save()
-			refresh())
+			if Jobs.take(j, career):
+				say("%s te dejó el auto en el taller." % (j["client"].left(1).to_upper() + j["client"].substr(1)))
+				_use_car(j["car"])
+			career.save())
 		tk.disabled = career.world["jobs"].size() >= Jobs.LIMIT
 		side.add_child(tk)
 	_head("Descanso")
@@ -783,10 +819,11 @@ func _panel_jobs() -> void:
 		say("Empieza otro día.")
 		refresh()))
 
-func _job_text(j: Dictionary, today: int) -> void:
+func _job_text(j: Dictionary, today: int, cb: CarBuild = null) -> void:
 	var left := int(j["until"]) - today
 	UI.row(side, j["client"].left(1).to_upper() + j["client"].substr(1), UI.money(int(j["pay"])), UI.GREEN)
-	side.add_child(UI.label(Jobs.text(j), 20, UI.INK, "Medium", true))
+	side.add_child(UI.label("%s %s" % [Catalog.car(j["model"])["name"], Jobs.COLOR_NAME[j["color"]]], 20, UI.INK, "SemiBold"))
+	side.add_child(UI.label(Jobs.text(j, cb), 20, UI.INK, "Medium", true))
 	side.add_child(UI.label("Vence hoy" if left <= 0 else "Vence mañana" if left == 1 else "Quedan %d días" % left, 18, UI.RED if left <= 0 else UI.DIM))
 
 ## --- En línea ---
@@ -878,7 +915,7 @@ func _net_changed() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
-		if e.button_index == MOUSE_BUTTON_WHEEL_UP: dist_goal = maxf(dist_goal * 0.9, 0.55 if stand.visible else 3.4)
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP: dist_goal = maxf(dist_goal * 0.9, 0.55 if stand.visible else 0.8)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: dist_goal = minf(dist_goal * 1.1, 3.2 if stand.visible else 6.6)
 		elif e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
 			if e.pressed:
@@ -886,27 +923,36 @@ func _unhandled_input(e: InputEvent) -> void:
 				dragged = 0.0
 			else:
 				drag = false
-				if dragged < 6.0 and tab == "Motor": _click(e.position, e.button_index == MOUSE_BUTTON_RIGHT)
+				if dragged < 6.0:
+					if tab == "Motor": _click(e.position, e.button_index == MOUSE_BUTTON_RIGHT)
+					elif tab in ["Mecánica", "Chapa"]: shop.click(_pick(e.position, 2 if tab == "Chapa" else 1), e.button_index == MOUSE_BUTTON_RIGHT)
 	elif e is InputEventMouseMotion:
 		if drag:
 			dragged += e.relative.length()
 			if dragged >= 6.0:
 				orbit.x -= e.relative.x * 0.006
-				orbit.y = clampf(orbit.y + e.relative.y * 0.005, 0.02, 1.4)
+				orbit.y = clampf(orbit.y + e.relative.y * 0.005, -0.5 if shop.up() == 2 else 0.02, 1.4)
 		elif tab == "Motor": _hover_at(e.position)
+		elif tab in ["Mecánica", "Chapa"]:
+			hover.text = shop.hover(_pick(e.position, 2 if tab == "Chapa" else 1))
+			hover.visible = hover.text != ""
+			hover.reset_size()
+			hover.position = e.position + Vector2(18, 14)
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_R: if tab == "Motor": flip(not flipped)
 			KEY_ESCAPE:
 				selected = ""
-				refresh()
+				if tab in ["Mecánica", "Chapa"]: shop.select("")
+				else: refresh()
+			KEY_E: if tab == "Mecánica": shop.raise([Lift.MID, Lift.TOP, 0.0][shop.up()])
 
-func _pick(pos: Vector2) -> Dictionary:
+func _pick(pos: Vector2, layer := 1) -> Dictionary:
 	var from := cam.project_ray_origin(pos)
-	var q := PhysicsRayQueryParameters3D.create(from, from + cam.project_ray_normal(pos) * 8.0)
+	var q := PhysicsRayQueryParameters3D.create(from, from + cam.project_ray_normal(pos) * 9.0, layer)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty(): return {}
-	return {"slot": hit["collider"].get_meta("slot", ""), "bolt": hit["collider"].get_meta("bolt", -1)}
+	return {"panel": hit["collider"].get_meta("panel", ""), "slot": hit["collider"].get_meta("slot", ""), "bolt": hit["collider"].get_meta("bolt", -1)}
 
 func _click(pos: Vector2, right: bool) -> void:
 	var h := _pick(pos)
@@ -950,8 +996,8 @@ func _process(dt: float) -> void:
 	focus = focus.lerp(focus_goal, k)
 	dist = lerpf(dist, dist_goal, k)
 	cam.position = focus + Vector3(sin(orbit.x) * cos(orbit.y), sin(orbit.y), cos(orbit.x) * cos(orbit.y)) * dist
-	cam.position = cam.position.clamp(Vector3(-7.7, 0.15, -6.1), Vector3(7.7, 3.8, 6.3))
+	cam.position = cam.position.clamp(Vector3(-7.7, 0.12, -6.1), Vector3(7.7, 3.85, 6.2))
 	cam.look_at(focus)
 	cam.h_offset = dist * (0.07 if left_panel.visible else 0.14)
 	cam.v_offset = -dist * (0.06 if bottom.visible else 0.0)
-	if tab != "Motor": hover.visible = false
+	if tab not in ["Motor", "Mecánica", "Chapa"]: hover.visible = false

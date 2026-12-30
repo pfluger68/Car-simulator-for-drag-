@@ -14,7 +14,8 @@ var _grass_mat: ShaderMaterial
 var _blade: ArrayMesh
 var patches := {}     # pasto cercano
 var _gjobs := {}
-var _leaf: StandardMaterial3D
+var _leaf: ShaderMaterial
+var _crown: ArrayMesh
 var _blob: ArrayMesh
 var _trunk: Mesh
 var _bark: StandardMaterial3D
@@ -25,89 +26,18 @@ var _lamps: Array = []       # posición de cada farol
 var _pool: Array[OmniLight3D] = []
 
 const PATCH := 32.0
-const GROUND := """
-shader_type spatial;
-render_mode cull_disabled;
-uniform sampler2D fine : repeat_enable, filter_linear_mipmap_anisotropic;
-varying vec3 wp;
-void vertex() { wp = VERTEX; }
-void fragment() {
-	float a = texture(fine, wp.xz * 0.011).r;
-	float b = texture(fine, wp.zx * 0.13 + 0.3).r;
-	float c = texture(fine, wp.xz * 0.9).r;
-	vec3 base = COLOR.rgb * COLOR.rgb;
-	float v = 0.55 + 0.35 * a + 0.35 * b + 0.45 * (c - 0.5);
-	ALBEDO = mix(base * v, base * vec3(1.12, 0.98, 0.8) * v, smoothstep(0.5, 0.7, b));
-	ROUGHNESS = 1.0; SPECULAR = 0.05;
-}
-"""
-const FACADE := """
-shader_type spatial;
-varying vec3 lp; varying flat vec3 sz; varying vec3 ln; varying flat float style; varying flat float tint;
-uniform float night = 0.0;
-void vertex() {
-	sz = INSTANCE_CUSTOM.xyz; style = floor(INSTANCE_CUSTOM.w); tint = fract(INSTANCE_CUSTOM.w);
-	lp = VERTEX * sz; ln = NORMAL;
-}
-float hash(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
-void fragment() {
-	float h = lp.y + sz.y * 0.5;
-	bool side = abs(ln.y) < 0.5;
-	bool xf = abs(ln.x) > 0.5;
-	float u = xf ? lp.z : lp.x;
-	float wide = xf ? sz.z : sz.x;
-	vec3 pal[6] = vec3[](vec3(0.72,0.66,0.54), vec3(0.62,0.42,0.32), vec3(0.75,0.73,0.68), vec3(0.50,0.56,0.55), vec3(0.72,0.58,0.36), vec3(0.58,0.50,0.45));
-	vec3 col = pal[int(tint * 5.99)];
-	float rough = 0.9; float metal = 0.0; vec3 glow = vec3(0.0);
-	if (style == 1.0) { // chapa acanalada
-		float w = mix(0.5, sin(u * 22.0) * 0.5 + 0.5, clamp(1.5 - fwidth(u) * 14.0, 0.0, 1.0));
-		vec3 tin[3] = vec3[](vec3(0.50,0.52,0.52), vec3(0.42,0.22,0.16), vec3(0.32,0.42,0.38));
-		col = tin[int(tint * 2.99)] * (0.75 + 0.25 * w);
-		col = mix(col, vec3(0.32, 0.18, 0.11), smoothstep(0.55, 0.9, hash(vec2(floor(u * 1.1), tint))) * (1.0 - h / sz.y) * 0.8);
-		rough = 0.75;
-		if (sz.y > 2.9 && side && !xf && ln.z > 0.5 && abs(u) < min(2.6, wide * 0.36) && h < min(3.4, sz.y * 0.75)) { col = vec3(0.035); rough = 1.0; metal = 0.0; }
-	} else if (side) {
-		float n = max(1.0, floor((wide - 0.8) / 2.9));
-		float cell = (u / wide + 0.5) * n;
-		float cw = wide / n;
-		vec2 w = vec2((fract(cell) - 0.5) * cw, mod(h, 3.2));
-		bool top = floor(h / 3.2) * 3.2 + 2.6 < sz.y;
-		bool front = !xf && ln.z > 0.5;
-		bool win = abs(w.x) < 0.62 && w.y > 1.0 && w.y < 2.25 && top;
-		bool frame = abs(w.x) < 0.72 && w.y > 0.92 && w.y < 2.35 && top;
-		if (style == 2.0 && front) { win = h > 0.35 && h < sz.y - 1.3 && abs(fract(u / 3.0) - 0.5) < 0.47; frame = false; }
-		if (style == 3.0) { frame = false; if (win) { win = false; col = vec3(0.03); } }
-		if (frame) col = mix(col, vec3(0.85, 0.82, 0.75), 0.6);
-		if (win) {
-			float k = hash(vec2(floor(cell), floor(h / 3.2)) + tint * 40.0);
-			col = mix(vec3(0.05, 0.07, 0.08), vec3(0.30, 0.27, 0.20), step(0.7, k) * 0.7); if (k > 0.55 || (style == 2.0 && front)) glow = vec3(1.0, 0.62, 0.28) * night * (0.5 + fract(k * 13.0)) * 0.8; rough = 0.12; metal = 0.2;
-			if (style != 2.0 && k < 0.35 && w.y > 1.5) { col = vec3(0.34, 0.30, 0.24); rough = 0.8; metal = 0.0; }
-		}
-		if (front && style != 2.0 && abs(u) < 0.5 && h < 2.15) { col = mix(vec3(0.24, 0.14, 0.08), vec3(0.12, 0.22, 0.2), step(0.5, tint)); }
-		if (!win) col *= mix(0.55, 1.0, smoothstep(0.0, 0.7, h));
-		if (h > sz.y - 0.22) col *= 0.8;
-		if (style == 3.0) col = mix(col, vec3(0.33, 0.30, 0.22), 0.5 * hash(floor(vec2(u, h) * 2.0)));
-	} else col = vec3(0.36, 0.34, 0.32);
-	EMISSION = glow;
-	ALBEDO = col * col; ROUGHNESS = rough; METALLIC = metal; SPECULAR = 0.35;
-}
-"""
 
 func setup(focus: Vector2) -> void:
-	_ground = ShaderMaterial.new()
-	_ground.shader = Shader.new()
-	_ground.shader.code = GROUND
-	_ground.set_shader_parameter("fine", _noise_tex(0.045, 5))
+	_ground = Studio.world_mat("suelo")
 	_blade = _make_tuft()
 	_grass_mat = ShaderMaterial.new()
 	_grass_mat.shader = Shader.new()
 	_grass_mat.shader.code = "shader_type spatial;\nrender_mode cull_disabled;\nvoid fragment() { ALBEDO = COLOR.rgb * COLOR.rgb * 1.1; ROUGHNESS = 1.0; SPECULAR = 0.05; NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); }"
-	_leaf = _flat(Color.WHITE)
-	_leaf.vertex_color_use_as_albedo = true
-	_leaf.vertex_color_is_srgb = true
+	_leaf = leaf_mat()
+	_crown = crown(46, 0.62)
 	_bark = _flat(Color("5a4a3a"))
 	_trunk = Geo.cyl(0.16, 1.0, 0.1, 6)
-	_blob = _make_blob()
+	_blob = crown(16, 1.0) # de lejos, menos tarjetas y más grandes
 	_roads()
 	_buildings()
 	_sidewalks()
@@ -184,28 +114,44 @@ func _collect(most: int) -> void:
 
 ## --- Pasto alrededor del auto ---
 
-func _noise_tex(freq: float, oct: int) -> NoiseTexture2D:
-	var n := FastNoiseLite.new()
-	n.frequency = freq
-	n.fractal_octaves = oct
-	var t := NoiseTexture2D.new()
-	t.width = 512
-	t.height = 512
-	t.seamless = true
-	t.generate_mipmaps = true
-	t.noise = n
-	return t
+static func leaf_mat() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://game/shaders/hojas.gdshader")
+	m.set_shader_parameter("leaf", preload("res://assets/texturas/hojas.webp"))
+	return m
+
+## Copa de radio 1 hecha con n tarjetas de hojas.
+static func crown(n: int, size: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in n:
+		var y := 1.0 - 2.0 * (i + 0.5) / n
+		var a := i * 2.39996
+		var d := Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y))
+		var at := d * rng.randf_range(0.42, 0.80)
+		var b := Basis.looking_at((d + Vector3(rng.randf_range(-0.8, 0.8), rng.randf_range(-0.8, 0.8), rng.randf_range(-0.8, 0.8))).normalized(), Vector3(0.13, 1, 0.07)).rotated(d, rng.randf() * TAU)
+		var s := size * rng.randf_range(0.75, 1.15)
+		var shade := lerpf(0.55, 1.0, clampf(y * 0.5 + 0.5, 0.0, 1.0)) * rng.randf_range(0.85, 1.0)
+		for q in [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]:
+			var p: Vector3 = at + b * Vector3(q[0] * s, q[1] * s, 0)
+			st.set_normal((p.normalized() + Vector3(0, 0.35, 0)).normalized())
+			st.set_uv(Vector2(q[0], q[1]) * 0.5 + Vector2(0.5, 0.5))
+			st.set_color(Color(shade, shade, shade))
+			st.add_vertex(p)
+	return st.commit()
 
 func _make_tuft() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
-	for i in 11:
+	for i in 22:
 		var a := rng.randf() * TAU
-		var root := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.02, 0.24)
-		var side := Vector3(-sin(a), 0, cos(a)) * 0.022
-		var tip := root * 1.9 + Vector3(0, rng.randf_range(0.22, 0.5), 0)
+		var root := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.02, 0.30)
+		var side := Vector3(-sin(a), 0, cos(a)) * rng.randf_range(0.006, 0.011)
+		var tip := root * 1.9 + Vector3(0, rng.randf_range(0.10, 0.42), 0)
 		for q in [root - side, tip, root + side]:
 			st.set_normal(Vector3.UP)
 			st.set_color(Color(0.62, 0.62, 0.62) if q != tip else Color.WHITE)
@@ -231,7 +177,7 @@ func _grass_compute(key: Vector2i) -> Array:
 	var xf := []
 	var co := []
 	var near_poi := map.pois.filter(func(q): return ((Vector2(key) + Vector2(0.5, 0.5)) * PATCH).distance_to(q["pos"]) < q["r"] + 60.0)
-	for i in 420:
+	for i in 700:
 		var p := (Vector2(key) + Vector2(rng.randf(), rng.randf())) * PATCH
 		var s := rng.randf_range(0.6, 1.5)
 		if map.in_town(p, 6.0) >= 0: continue
@@ -308,22 +254,6 @@ func _mount(d: Dictionary, lod: int) -> Dictionary:
 	if not d["trees"].is_empty(): _trees(node, d["trees"], d["seed"], lod)
 	return {"lod": lod, "node": node, "trees": d["trees"]}
 
-func _make_blob() -> ArrayMesh:
-	var sm := SphereMesh.new()
-	sm.radius = 1.0
-	sm.height = 2.0
-	sm.radial_segments = 10
-	sm.rings = 6
-	var arr := sm.get_mesh_arrays()
-	var n := FastNoiseLite.new()
-	n.frequency = 0.9
-	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	for i in vs.size(): vs[i] *= 1.0 + 0.55 * n.get_noise_3dv(vs[i] * 1.3)
-	arr[Mesh.ARRAY_VERTEX] = vs
-	var out := ArrayMesh.new()
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	return out
-
 func _trees(parent: Node3D, list: Array, sd: int, lod: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = sd
@@ -343,7 +273,7 @@ func _trees(parent: Node3D, list: Array, sd: int, lod: int) -> void:
 		for b in blobs:
 			var off := Vector3(cos(turn + b[4]) * b[0] * h, b[1] * h, sin(turn + b[4]) * b[0] * h)
 			leaf.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(b[2], b[3], b[2]) * h * rng.randf_range(0.88, 1.12)), base + off), col.darkened(rng.randf() * 0.18)])
-	_multi(parent, _blob, _leaf, leaf.map(func(q): return q[0]), leaf.map(func(q): return q[1]))
+	_multi(parent, _crown if lod == 0 else _blob, _leaf, leaf.map(func(q): return q[0]), leaf.map(func(q): return q[1]))
 	if lod == 0: _multi(parent, _trunk, _bark, trunk)
 
 func _multi(parent: Node, mesh: Mesh, mat: Material, xfs: Array, colors: Array = [], custom: Array = []) -> MultiMeshInstance3D:
@@ -365,37 +295,9 @@ func _multi(parent: Node, mesh: Mesh, mat: Material, xfs: Array, colors: Array =
 
 ## --- Rutas ---
 
-func _road_tex(kind: String) -> ImageTexture:
-	var img := Image.create(128, 256, true, Image.FORMAT_RGBA8)
-	var n := FastNoiseLite.new()
-	n.frequency = 0.05
-	for y in 256:
-		for x in 128:
-			var u := absf(x - 63.5) / 64.0
-			var g := n.get_noise_2d(x, y) * 0.05 + randf_range(-0.03, 0.03)
-			var c: Color
-			if kind == "tierra":
-				c = Color("8b7352").lerp(Color("a38b68"), clampf(1.0 - absf(u - 0.45) * 4.0, 0, 1) * 0.8).lerp(Color("8a7f4e"), clampf(1.0 - u * 6.0, 0, 1) * 0.6).lightened(maxf(g, 0.0)).darkened(maxf(-g, 0.0))
-				c.a = clampf((1.0 - u) * 5.0 + g * 6.0, 0, 1)
-			else:
-				var v := (0.36 if kind == "ruta" else 0.41) + g - 0.05 * clampf(1.0 - absf(u - 0.5) * 6.0, 0, 1)
-				c = Color(v, v * 0.985, v * 0.96)
-				if kind == "ruta":
-					if u > 0.90 and u < 0.935: c = Color(0.78, 0.76, 0.7)
-					if u < 0.02 and y < 110: c = Color(0.82, 0.68, 0.25)
-			img.set_pixel(x, y, c)
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
-
 func _roads() -> void:
 	var lift := {"tierra": 0.035, "calle": 0.05, "ruta": 0.075}
 	var mats := {}
-	for k in lift:
-		var m := _flat(Color.WHITE, 0.88)
-		m.albedo_texture = _road_tex(k)
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		if k == "tierra": m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mats[k] = m
 	for r in map.roads:
 		var pts: PackedVector2Array = r["pts"]
 		var chunk := 60
@@ -425,7 +327,12 @@ func _roads() -> void:
 			arr[Mesh.ARRAY_INDEX] = ix
 			var m := ArrayMesh.new()
 			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-			var mat: StandardMaterial3D = mats[r["kind"]]
+			var key: String = "%s:%s" % [r["kind"], r["w"]]
+			if not mats.has(key):
+				mats[key] = Studio.world_mat("camino" if r["kind"] != "calle" else "calle")
+				mats[key].set_shader_parameter("kind", ["tierra", "calle", "ruta"].find(r["kind"]))
+				mats[key].set_shader_parameter("width", float(r["w"]))
+			var mat: ShaderMaterial = mats[key]
 			var mi := Geo.inst(m, mat)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.visibility_range_end = 2600.0
@@ -451,11 +358,7 @@ func night(amount: float, eye: Vector3) -> void:
 		_pool[i].light_energy = amount * 7.0 * (1.0 - smoothstep(70.0, 105.0, sqrt(near[i][0])))
 
 func _sidewalks() -> void:
-	var m := _flat(Color("a39d90"), 0.9)
-	m.albedo_texture = Track._speckle(Color("c9c9c9"), Color("ffffff"), 0.05)
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3.ONE * 0.4
+	var m := Geo.tex("hormigon", 0.4, Color("d6cfc2"))
 	var w := WorldMap.BLOCK - WorldMap.STREET
 	for t in WorldMap.TOWNS:
 		var xf := []
@@ -468,20 +371,18 @@ func _sidewalks() -> void:
 func _gable() -> ArrayMesh: ## techo a dos aguas de 1 x 1 x 1, apoyado en y = 0
 	return Geo.extrude(PackedVector2Array([Vector2(-0.53, -0.02), Vector2(0.53, -0.02), Vector2(0.53, 0.02), Vector2(0, 1), Vector2(-0.53, 0.02)]), 1.06)
 
-static func hulk() -> ArrayMesh: ## auto prensado
-	return Geo.extrude(PackedVector2Array([Vector2(-2.2, 0.15), Vector2(2.2, 0.15), Vector2(2.25, 0.62), Vector2(1.0, 0.8), Vector2(0.55, 1.2), Vector2(-0.8, 1.22), Vector2(-1.4, 0.85), Vector2(-2.2, 0.78)]), 1.65, 0.07)
-
 func _buildings() -> void:
-	var fac := ShaderMaterial.new()
+	var fac := Studio.world_mat("fachada")
 	_facade = fac
-	fac.shader = Shader.new()
-	fac.shader.code = FACADE
 	var tint := _flat(Color.WHITE, 0.8)
 	tint.vertex_color_use_as_albedo = true
 	tint.vertex_color_is_srgb = true
 	var box := Geo.bx(1, 1, 1)
 	var gable := _gable()
-	var wreck := hulk()
+	var junk := Studio.world_mat("chatarra")
+	var heap := (load("res://assets/autos/chatarra.glb") as PackedScene).instantiate()
+	var hulls: Array = heap.find_children("*", "MeshInstance3D", true, false).map(func(m): return m.mesh)
+	heap.free()
 	var silo := Geo.cyl(0.5, 1.0, -1.0, 20)
 	var cone := Geo.cyl(0.52, 1.0, 0.04, 20)
 	var groups := {}
@@ -550,9 +451,14 @@ func _buildings() -> void:
 		_pool.append(o)
 	for g in groups:
 		var G: Dictionary = groups[g]
-		for k in {"roof": gable, "wreck": wreck, "silo": silo, "cone": cone, "plain": box, "leaf": _blob}:
+		for k in {"roof": gable, "wreck": null, "silo": silo, "cone": cone, "plain": box, "leaf": _crown}:
 			if G[k][0].is_empty(): continue
-			var mi := _multi(self, {"roof": gable, "wreck": wreck, "silo": silo, "cone": cone, "plain": box, "leaf": _blob}[k], tint, G[k][0], G[k][1])
+			if k == "wreck": # se reparten entre los modelos aplastados
+				for w in hulls.size():
+					var own := range(G[k][0].size()).filter(func(i): return i % hulls.size() == w)
+					if not own.is_empty(): _multi(self, hulls[w], junk, own.map(func(i): return G[k][0][i]), own.map(func(i): return G[k][1][i])).visibility_range_end = 900.0
+				continue
+			var mi := _multi(self, {"roof": gable, "silo": silo, "cone": cone, "plain": box, "leaf": _crown}[k], {"wreck": junk, "leaf": _leaf}.get(k, tint), G[k][0], G[k][1])
 			mi.visibility_range_end = 2600.0
 		if not G["box"][0].is_empty(): _multi(self, box, fac, G["box"][0], [], G["box"][1]).visibility_range_end = 2600.0
 	for q in map.pois: # rueda de los molinos

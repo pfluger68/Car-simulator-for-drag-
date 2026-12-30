@@ -47,7 +47,7 @@ var _hull := Vector3.ZERO
 
 func _ready() -> void:
 	career = main.career
-	own = career.build().can_start() and career.world.get("ride", "own") == "own"
+	own = career.out_block() == "" and career.world.get("ride", "own") == "own"
 	_sky()
 	cam = Camera3D.new()
 	cam.near = 0.15
@@ -107,7 +107,7 @@ func _spawn_car(at: Vector2, yaw: float) -> void:
 	if view: view.queue_free()
 	view = CarView.new()
 	add_child(view)
-	if own: view.setup(career.model(), career.car()["parts"], career.color(), career.car()["body"])
+	if own: view.setup(career.model(), career.car()["parts"], career.color(), career.state())
 	else: view.setup("churrinche", LOANER, Color("6f7f8a"), 0.72)
 	beam = CarBake.headlight(Vector3(0, view.body["nose"], view.L / 2), true)
 	view.add_child(beam)
@@ -125,7 +125,7 @@ func _sky() -> void:
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 220
-	(env.sky.sky_material as ProceduralSkyMaterial).sky_cover = _stars()
+	(env.sky.sky_material as ShaderMaterial).set_shader_parameter("stars", _stars())
 	add_child(sun)
 	_light()
 
@@ -139,29 +139,36 @@ func _stars() -> ImageTexture:
 		img.set_pixel(rng.randi() % 2048, int((0.5 - lat / PI) * 1023), Color(b, b, b * rng.randf_range(0.85, 1.0)))
 	return ImageTexture.create_from_image(img)
 
+var _lit := -9.0
 func hour() -> float: return career.hour()
 
-func _light() -> void:
+func _light(now := false) -> void:
+	# El cielo cambia lento: no hace falta rehacerlo en cada cuadro
+	if not now and absf(float(career.world["day"]) - _lit) < 0.0006: return
+	_lit = career.world["day"]
 	dark = career.darkness()
 	var k := sin(clampf(inverse_lerp(6.2, 20.2, hour()), 0, 1) * PI) # 0 al alba y al ocaso, 1 al mediodía
 	var warm := pow(1.0 - k, 1.6)
 	sun.rotation_degrees = Vector3(-8.0 - 50.0 * k, 100.0 + clampf(inverse_lerp(6.2, 20.2, hour()), 0, 1) * 160.0, 0)
 	sun.light_color = Color("fff3df").lerp(Color("ffb878"), warm)
 	sun.light_energy = lerpf(0.9, 1.5, k)
-	var sm: ProceduralSkyMaterial = env.sky.sky_material
-	sm.sky_top_color = Color("4a7db8").lerp(Color("46608a"), warm)
-	sm.sky_horizon_color = Color("cfd8dc").lerp(Color("f0b884"), warm)
+	var sm: ShaderMaterial = env.sky.sky_material
+	var put := func(k: String, day: Color, night: Color) -> void: sm.set_shader_parameter(k, day.lerp(night, dark))
+	put.call("top", Color("3f74b4").lerp(Color("4a6794"), warm), Color("0a1022"))
+	put.call("low", Color("c3d3de").lerp(Color("f0b884"), warm), Color("222d42"))
+	put.call("cloud_lit", Color("f6f5f1").lerp(Color("ffcf9e"), warm), Color("2c3548"))
+	put.call("cloud_dark", Color("8f9caa").lerp(Color("8a7480"), warm), Color("131a28"))
+	put.call("ground_far", Color("98957a"), Color("0b0e14"))
+	put.call("ground_near", Color("77704f"), Color("050608"))
+	sm.set_shader_parameter("night", smoothstep(0.5, 1.0, dark))
+	sm.set_shader_parameter("cover", 0.50 + 0.12 * sin(career.world["day"] * 2.3))
+	sm.set_shader_parameter("drift", Vector2(0.9, 0.4) * float(career.world["day"]) * 0.8)
 	env.fog_light_color = Color("c3cfd4").lerp(Color("dcab80"), warm)
 	# De noche: luna tenue, cielo azul oscuro y estrellas
 	if dark > 0.5: sun.rotation_degrees = Vector3(-42, 200, 0)
 	sun.light_color = sun.light_color.lerp(Color("9db4e0"), dark)
 	sun.light_energy = lerpf(sun.light_energy, 0.0, smoothstep(0.0, 0.5, dark)) if dark <= 0.5 else 0.32 * smoothstep(0.5, 1.0, dark)
 	sun.light_specular = 0.5 * (1.0 - dark)
-	sm.sky_top_color = sm.sky_top_color.lerp(Color("0a1022"), dark)
-	sm.sky_horizon_color = sm.sky_horizon_color.lerp(Color("222d42"), dark)
-	sm.ground_horizon_color = Color("98957a").lerp(Color("0b0e14"), dark)
-	sm.ground_bottom_color = Color("77704f").lerp(Color("050608"), dark)
-	sm.sky_cover_modulate = Color(1, 1, 1) * smoothstep(0.5, 1.0, dark) * 0.9
 	env.fog_light_color = env.fog_light_color.lerp(Color("0c121d"), dark)
 	env.ambient_light_energy = lerpf(0.75, 2.2, dark)
 
@@ -260,7 +267,7 @@ func open_menu() -> void:
 	var fee := _tow()
 	v.add_child(UI.label("Pausa", 40, UI.INK, "Bold"))
 	v.add_child(UI.button("Seguir manejando", close_panel, true))
-	if _at("taller") and career.build().can_start(): v.add_child(UI.button("Salir en la camioneta" if own else "Salir en tu " + career.car_name(), func():
+	if _at("taller") and career.out_block() == "": v.add_child(UI.button("Salir en la camioneta" if own else "Salir en tu " + career.car_name(), func():
 		career.world["ride"] = "loaner" if own else "own"
 		own = not own
 		_spawn_car(car.pos, car.yaw)
@@ -275,10 +282,17 @@ func open_menu() -> void:
 		reset_to_road()
 		close_panel()))
 	v.add_child(UI.button("Volver al taller en grúa  %s" % UI.money(fee), _go_home))
+	v.add_child(UI.button("Gráficos", _graphics))
 	v.add_child(UI.button("Guardar y salir al menú", func():
 		_remember()
 		career.save()
 		main.show_menu()))
+
+func _graphics() -> void:
+	var v := _card(430)
+	v.add_child(UI.label("Gráficos", 36, UI.INK, "Bold"))
+	Gfx.panel(v, get_viewport(), _graphics)
+	v.add_child(UI.button("Volver", open_menu))
 
 func _at(id: String) -> bool:
 	var q := map.poi(id)
@@ -291,9 +305,10 @@ func _go_home() -> void:
 	var h := map.poi("taller")
 	car.pos = WorldMap.to_world(h, Vector2(0, 12))
 	car.yaw = h["rot"]
-	_enter("Auto")
+	_enter("Mecánica")
 
 func _enter(tab: String) -> void:
+	_wear()
 	if own: career.build().heat_cycle()
 	if _at("taller"): # el auto queda estacionado en la puerta
 		car.pos = WorldMap.to_world(map.poi("taller"), Vector2(0, 12))
@@ -370,7 +385,6 @@ func _toggle_map() -> void:
 func _use() -> void:
 	if busy() or target.is_empty(): return
 	if target.has("f"): open_find(target)
-	elif target.has("job"): _cargo(target["job"])
 	elif target.has("search"): _rummage(target)
 	elif target.has("ride"): _toggle_foot()
 	elif target["kind"] == "taller": _enter("Motor")
@@ -419,7 +433,12 @@ func _physics_process(dt: float) -> void:
 	if on_foot: _walk(dt)
 	if car.bump > 2.5:
 		main.sound.fx("place")
-		if own: career.car()["body"] = maxf(0.05, career.car()["body"] - car.bump * 0.0022)
+		if own:
+			var cb := career.state()
+			cb.hit(car.bump, car.bump_dir)
+			for p in view.panels: view.refresh_panel(p)
+			career.sync()
+			car.spec["pull"] = cb.effects()["pull"]
 	if own and not dead:
 		var b := career.build()
 		# En la ruta se cuida más que en la picada: el desgaste es una fracción
@@ -429,16 +448,31 @@ func _physics_process(dt: float) -> void:
 			car.broken = true
 			main.sound.fx("break")
 			say("Se rompió el motor. Con Esc podés llamar a la grúa.", 12.0)
+		_km += absf(car.v) * dt / 1000.0
+		_brk += absf(car.v) * dt / 1000.0 * car.brake
+		_slid += absf(car.v) * dt / 1000.0 * clampf(absf(car.slip) + absf(car.vy) * 0.1, 0.0, 1.0)
+		if _km > 0.5: _wear()
 	_send_t += dt
 	if _send_t > 0.05 and main.net.active():
 		_send_t = 0.0
 		main.net.send_roam(Roam.pack_walk(feet["pos"], feet["yaw"], feet["v"], main.net.now()) if on_foot else Roam.pack(car, main.net.now()))
 
+var _km := 0.0
+var _brk := 0.0
+var _slid := 0.0
+func _wear() -> void:
+	if not own or _km <= 0.0: return
+	career.state().drive(_km, _brk / _km, _slid / _km)
+	career.sync()
+	_km = 0.0
+	_brk = 0.0
+	_slid = 0.0
+
 func _process(dt: float) -> void:
 	var before := int(career.world["day"])
 	career.world["day"] = float(career.world["day"]) + dt / DAY_LENGTH
 	if int(career.world["day"]) != before:
-		say("Empieza otro día." if Jobs.expire(career) == 0 else "Empieza otro día. Se venció un encargo.")
+		say("Empieza otro día." if Jobs.expire(career) == 0 else "Empieza otro día. Un cliente pasó a buscar su auto.")
 	_light()
 	world.update(here(), dt)
 	_night_lights()
@@ -607,7 +641,7 @@ func _rummage(t: Dictionary) -> void:
 	else: UI.row(v, "Desgaste", "%d %%" % int(it["wear"] * 100), UI.GREEN if it["wear"] < 0.25 else UI.YELLOW)
 	UI.row(v, "Nueva cuesta", UI.money(r["new"]))
 	UI.row(v, "Te la dejan en", UI.money(r["price"]), UI.YELLOW)
-	for j in career.world["jobs"]: if j["kind"] == "repuesto" and j["part"] == it["id"] and j["engine"] == it["engine"] and it["wear"] < 0.4: v.add_child(UI.label("Sirve para un encargo.", 20, UI.GREEN))
+	for k in career.cars: if career.is_client(k) and career.cars[k]["engine"].engine_id == it["engine"] and it["engine"] != "": v.add_child(UI.label("Es para el motor de un cliente que tenés en el taller.", 20, UI.GREEN, "Medium", true))
 	var buy := UI.button("Comprar  %s" % UI.money(r["price"]), func():
 		career.money -= int(r["price"])
 		career.inventory.append(it)
@@ -619,18 +653,6 @@ func _rummage(t: Dictionary) -> void:
 	buy.disabled = career.money < r["price"]
 	v.add_child(buy)
 	v.add_child(UI.button("Dejarlo", close_panel))
-
-func _cargo(j: Dictionary) -> void:
-	if j["loaded"]:
-		Jobs.deliver(j, career)
-		say("Entregaste el flete y cobraste %s." % UI.money(int(j["pay"])))
-	else:
-		j["loaded"] = true
-		hud.goal = map.poi(j["to"])["pos"]
-		say("Cargaste %s. Llevalo a %s." % [j["cargo"], map.poi(j["to"])["name"]], 7.0)
-	main.sound.fx("place")
-	career.save()
-	_scan()
 
 ## --- Tránsito, gente y luces ---
 
@@ -722,18 +744,13 @@ func _scan() -> void:
 				best = d
 				target = e
 	if held: return
-	for q in map.pois: # los fletes van primero
-		if me.distance_to(q["pos"]) > q["r"]: continue
-		var j := Jobs.at_place(q["id"], career)
-		if not j.is_empty(): target = {"job": j}
 	if target.is_empty() and on_foot:
 		var s := map.searchable(me)
 		if s >= 0 and not Finds.search_id(s, career) in career.world["searched"]: target = {"search": s}
 		elif me.distance_to(car.pos) < 3.6: target = {"ride": true}
 	if target.is_empty(): for id in ["taller", "pista"]: if _at(id): target = map.poi(id)
 	prompt.text = ""
-	if absf(car.v) < 4.0 and target.has("job"): prompt.text = "F  Entregar el flete" if target["job"]["loaded"] else "F  Cargar %s" % target["job"]["cargo"]
-	elif target.has("search"): prompt.text = "F  Revolver " + ("la pila" if map.solids[target["search"]]["kind"] == "pila" else "el galpón")
+	if target.has("search"): prompt.text = "F  Revolver " + ("la pila" if map.solids[target["search"]]["kind"] == "pila" else "el galpón")
 	elif target.has("ride"): prompt.text = "G  Subir al auto"
 	elif absf(car.v) < 4.0 and not target.is_empty():
 		prompt.text = "F  Ver el %s" % Catalog.car(target["f"]["model"])["name"] if target.has("f") else "F  Entrar al taller" if target["kind"] == "taller" else "F  Ir a las picadas"
@@ -745,7 +762,7 @@ func _mount_find(t: Array) -> void:
 	var f: Dictionary = t[1]
 	var v := CarView.new()
 	add_child(v)
-	v.setup(f["model"], {"tires": "ti_street"}, Color(f["color"]), f["body"])
+	v.setup(f["model"], {}, Color(f["color"]), Career.state_of_found(f))
 	_pose(v, f["pos"], f["rot"], 0.0, 1.0)
 	if f["engine"] == "desarmado": v.open_hood(true, false)
 	if f["body"] < 0.45: # abandonado: hundido y con una goma en el piso
@@ -777,13 +794,13 @@ func _others(dt: float) -> void:
 			_drop_other(id)
 			continue
 		var p: Dictionary = main.net.players[id]
-		var look: String = str([p["ride"], p["color"], p["tires"]])
+		var look: String = str([p["ride"], p["color"], p["tires"], p["rims"], snappedf(p["body"], 0.1)])
 		if o["view"] == null or o["ride"] != look:
 			if o["view"]: o["view"].queue_free()
 			o["ride"] = look
 			var v := CarView.new()
 			add_child(v)
-			v.setup(p["ride"] if p["ride"] != "" else p["model"], {"tires": p["tires"]}, Color(p["color"]))
+			v.setup(p["ride"] if p["ride"] != "" else p["model"], {"tires": p["tires"], "rims": p["rims"]}, Color(p["color"]), p["body"])
 			var tag := Label3D.new()
 			tag.text = p["name"]
 			tag.font = UI.font("Bold")

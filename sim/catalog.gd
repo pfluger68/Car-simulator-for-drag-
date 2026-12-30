@@ -17,7 +17,7 @@ static func rivals() -> Array: return _load("rivals")
 static func engine(id: String) -> Dictionary: return engines()[id]
 static func car(id: String) -> Dictionary: return cars()[id]
 
-const CAR_TYPES := ["gearbox", "diff", "tires", "suspension"]
+const CAR_TYPES := ["gearbox", "diff", "tires", "suspension", "rims", "disc", "pads", "caliper", "shock", "spring", "arm", "muffler", "air_filter", "fuel_filter", "battery", "belt"]
 
 static func part(id: String) -> Dictionary:
 	if not _cache.has("_index"):
@@ -48,4 +48,6 @@ static func type_label(type: String) -> String:
 		"spark_plugs": "Bujías", "distributor": "Encendido", "water_pump": "Bomba de agua",
 		"damper": "Polea", "flywheel": "Volante motor", "clutch": "Embrague",
 		"gearbox": "Caja de cambios", "diff": "Diferencial", "tires": "Cubiertas", "suspension": "Suspensión",
+		"rims": "Llantas", "disc": "Disco de freno", "pads": "Pastillas", "caliper": "Cáliper", "shock": "Amortiguador", "spring": "Espiral", "arm": "Brazo de suspensión",
+		"muffler": "Silenciador", "air_filter": "Filtro de aire", "fuel_filter": "Filtro de nafta", "battery": "Batería", "belt": "Correa",
 	}.get(type, type)

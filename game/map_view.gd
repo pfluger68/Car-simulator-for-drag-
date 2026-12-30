@@ -75,13 +75,6 @@ static func draw_people(c: Control, s: WorldScreen, px: Callable) -> void:
 		var p: Vector2 = px.call(s.others[id]["pos"])
 		c.draw_circle(p, 6, Color("6fb7e8"))
 		c.draw_string(f, p + Vector2(10, 6), s.main.net.name_of(id), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("6fb7e8"))
-	for j in s.career.world["jobs"]:
-		if j["kind"] != "flete": continue
-		var q := s.map.poi(j["to"] if j["loaded"] else j["from"])
-		var g: Vector2 = px.call(q["pos"])
-		c.draw_circle(g, 8, UI.GREEN)
-		c.draw_string_outline(f, g + Vector2(12, 6), "Entregar" if j["loaded"] else "Cargar", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 7, Color("14171a"))
-		c.draw_string(f, g + Vector2(12, 6), "Entregar" if j["loaded"] else "Cargar", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, UI.GREEN)
 	var me: Vector2 = px.call(s.here())
 	var yaw: float = s.feet["yaw"] if s.on_foot else s.car.yaw
 	var d := Vector2(sin(yaw), cos(yaw))

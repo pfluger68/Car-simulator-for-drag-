@@ -44,6 +44,26 @@ static func mat(name: String, tint := Color(0, 0, 0, 0)) -> StandardMaterial3D:
 	_mats[key] = m
 	return m
 
+## Material con textura propia (color, relieve y rugosidad) que repite por metro.
+static func tex(name: String, per_meter := 0.5, tint := Color.WHITE, bump := 1.0, rough := 1.0) -> StandardMaterial3D:
+	var key := "t:%s:%s:%s:%s:%s" % [name, per_meter, tint.to_html(), bump, rough]
+	if _mats.has(key): return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint
+	m.albedo_texture = CarMat.tex(name + "_c")
+	m.normal_enabled = true
+	m.normal_texture = CarMat.tex(name + "_n")
+	m.normal_scale = bump
+	m.roughness_texture = CarMat.tex(name + "_r")
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	m.roughness = rough
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE * per_meter
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_mats[key] = m
+	return m
+
 static func inst(mesh: Mesh, material: Material, xf := Transform3D.IDENTITY) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh

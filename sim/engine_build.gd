@@ -29,6 +29,7 @@ func _init(p_engine_id := "chingolo_l4", block := {}) -> void:
 	items["block"] = block if not block.is_empty() else new_item("block_std", engine_id)
 	_make_slots()
 
+var oil_film := 1.0 # estado del aceite; lo pone el auto
 static var _uid := 0
 static func new_item(part_id: String, p_engine := "", size := 0.0, wear := 0.0) -> Dictionary:
 	_uid += 1

@@ -1,12 +1,17 @@
 class_name CarView
 extends Node3D
-## Carrocería paramétrica. Frente = +Z, piso en y = 0. Los modelos son
-## originales: salen de las proporciones de data/cars.json.
+## Auto armado con los modelos de assets/autos (salen de tools/autos). Frente
+## = +Z, piso en y = 0. Cada chapa y cada pieza muestra su estado.
 
-const ACROSS := 15  # filas de medio perfil
+const DIR := "res://assets/autos/%s.glb"
+const RIM := 0.66
+
+static var _scenes := {}
+static var _pieces := {}
 
 var car_id := ""
 var parts := {}
+var state: CarBuild
 var c := {}
 var body := {}
 var L: float
@@ -20,13 +25,18 @@ var engine_view: EngineView
 var smoke: Array[GPUParticles3D] = []
 var brake_mat: StandardMaterial3D
 var head_mat: StandardMaterial3D
-var paint_mat: Material
 var hull: Node3D
+var pickable := false
+var panels := {}   # chapa -> MeshInstance3D
+var slots := {}    # pieza -> Node3D
+var bolts := {}    # pieza -> [Node3D]
+var _wheel_at: Array[Node3D] = []
+var _glow := {}
+var _nuts := []
+var _eng := AABB(Vector3(-0.2, -0.12, -0.3), Vector3(0.4, 0.57, 0.6)) # lugar que ocupa el motor
 
-var cond := 1.0 # estado de la chapa
-
-func setup(id: String, p_parts: Dictionary, color := Color(0, 0, 0, 0), p_cond := 1.0) -> void:
-	cond = p_cond
+## cond: estado de la chapa 0..1, o un CarBuild con todo el detalle.
+func setup(id: String, p_parts: Dictionary, color := Color(0, 0, 0, 0), cond: Variant = 1.0) -> void:
 	car_id = id
 	parts = p_parts
 	c = Catalog.car(id)
@@ -36,396 +46,301 @@ func setup(id: String, p_parts: Dictionary, color := Color(0, 0, 0, 0), p_cond :
 	R = c["wheel_r"]
 	front_z = L / 2 - body["front_axle"]
 	rear_z = front_z - c["wheelbase"]
-	hull = Node3D.new()
-	add_child(hull)
-	_build(color if color.a > 0.0 else Color(c["color"]))
+	if cond is CarBuild: state = cond
+	else: state = CarBuild.generate(id, hash(id) + int(float(cond) * 997.0), float(cond), clampf(0.7 - float(cond) * 0.7, 0.0, 0.7), "#" + (color if color.a > 0.0 else Color(c["color"])).to_html(false), parts.get("rims", "ri_estrella" if parts.get("tires", "") != "ti_street" else "ri_chapa"), parts.get("tires", "ti_street"))
+	if hull == null:
+		hull = Node3D.new()
+		add_child(hull)
+		head_mat = CarMat.light(Color("e9e6de"), Color("ffe9bd"), 0.25)
+		brake_mat = CarMat.light(Color("7d0a08"), Color("ff2010"), 0.5)
+		_shell()
+		for i in 4:
+			var n := Node3D.new()
+			add_child(n)
+			_wheel_at.append(n)
+			var sp := Node3D.new()
+			n.add_child(sp)
+			wheels.append(sp)
+			if i >= 2: _smoke(n)
+	for p in panels: refresh_panel(p)
+	refresh_slots()
 
-static func paint(col: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.metallic = 0.15
-	m.roughness = 0.32
-	m.clearcoat_enabled = true
-	m.clearcoat = 0.8
-	m.clearcoat_roughness = 0.14
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m
+static func scene(n: String) -> PackedScene:
+	if not _scenes.has(n): _scenes[n] = load(DIR % n)
+	return _scenes[n]
 
-## Pintura gastada: se apaga, y el óxido sale en manchas que empiezan abajo.
-const WORN := """
-shader_type spatial;
-render_mode cull_disabled;
-uniform vec3 col : source_color; uniform float bad; uniform float seed;
-uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
-varying vec3 p;
-void vertex() { p = VERTEX; }
-void fragment() {
-	vec2 q = vec2(p.z + p.x * 0.6, p.y + p.x * 0.35) + seed;
-	float a = texture(noise, q * 0.32).r;
-	float b = texture(noise, q.yx * 1.7).r;
-	float r = a * 0.58 + b * 0.42;
-	float low = 1.0 - smoothstep(0.22, 0.95, p.y);
-	float t = 0.87 - bad * 0.24 - low * bad * 0.24;
-	float rust = smoothstep(t, t + 0.045, r);
-	float edge = smoothstep(t - 0.07, t, r) * (1.0 - rust);
-	vec3 old = mix(col, vec3(dot(col, vec3(0.35)) + 0.12), bad * 0.45) * (0.82 + 0.3 * b);
-	old = mix(old, vec3(0.24, 0.17, 0.10), low * bad * 0.55 * (0.4 + b)); // barro y polvo
-	old *= 1.0 - edge * 0.35;
-	vec3 ox = mix(vec3(0.075, 0.03, 0.014), vec3(0.23, 0.085, 0.03), b);
-	ALBEDO = mix(old, ox, rust);
-	ROUGHNESS = mix(mix(0.35, 0.85, bad), 0.97, rust);
-	METALLIC = 0.0;
-	CLEARCOAT = 0.7 * max(0.0, 1.0 - bad * 2.2) * (1.0 - rust);
-	CLEARCOAT_ROUGHNESS = 0.2;
-}
-"""
-static var _worn: Shader
-static var _worn_noise: NoiseTexture2D
+## Malla suelta de piezas.glb.
+static func piece(n: String) -> Mesh:
+	if _pieces.is_empty():
+		var s := scene("piezas").instantiate()
+		for mi: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false): _pieces[String(mi.name)] = mi.mesh
+		s.free()
+	return _pieces[n]
 
-static func worn_paint(col: Color, state: float) -> Material:
-	if state > 0.93: return paint(col)
-	if _worn == null:
-		_worn = Shader.new()
-		_worn.code = WORN
-		var n := FastNoiseLite.new()
-		n.frequency = 0.014
-		n.fractal_octaves = 5
-		_worn_noise = NoiseTexture2D.new()
-		_worn_noise.width = 512
-		_worn_noise.height = 512
-		_worn_noise.seamless = true
-		_worn_noise.generate_mipmaps = true
-		_worn_noise.noise = n
-	var m := ShaderMaterial.new()
-	m.shader = _worn
-	m.set_shader_parameter("col", col)
-	m.set_shader_parameter("bad", 1.0 - state)
-	m.set_shader_parameter("seed", fmod(state * 137.0, 10.0))
-	m.set_shader_parameter("noise", _worn_noise)
-	return m
-
-static func _curve(pts: Array, u: float) -> float:
-	for i in pts.size() - 1:
-		if u <= pts[i + 1][0]:
-			var t := inverse_lerp(pts[i][0], pts[i + 1][0], u)
-			var a: float = pts[maxi(i - 1, 0)][1]
-			var d: float = pts[mini(i + 2, pts.size() - 1)][1]
-			return cubic_interpolate(pts[i][1], pts[i + 1][1], a, d, t) if pts[i].size() < 3 else lerpf(pts[i][1], pts[i + 1][1], t)
-	return pts[-1][1]
-
-func top_y(u: float) -> float:
-	return _curve([[0.0, body["nose"] - 0.05, 0], [0.025, body["nose"], 0], [body["hood"], body["belt"], 0], [body["deck"], body["belt"] + 0.01, 0], [0.985, body["tail"], 0], [1.0, body["tail"] - 0.05, 0]], u)
-
-func half_w(u: float) -> float:
-	return W * _curve([[0.0, 0.88], [0.08, 0.945], [0.25, 0.99], [0.55, 1.0], [0.8, 0.985], [0.95, 0.94], [1.0, 0.89]], u)
-
-func bottom_y(z: float) -> float:
-	var y: float = 0.21
-	for a in [front_z, rear_z]:
-		var ar: float = R + 0.055
-		var d := absf(z - a)
-		if d < ar: y = maxf(y, R + sqrt(ar * ar - d * d) - 0.015)
-	return y
-
-## Punto de la chapa: u a lo largo, k = fila 0 (zócalo) .. ACROSS-1 (centro).
-func skin(u: float, k: int, side: float) -> Vector3:
-	var w := half_w(u)
-	var z0 := L / 2 - u * L
-	var yt := top_y(u)
-	var yb := minf(bottom_y(z0), yt - 0.14)
-	var sh := yt - 0.055
-	var x := 0.0
-	var y := 0.0
-	if k <= 7:
-		var t := k / 7.0
-		y = lerpf(yb, sh, t)
-		var h := inverse_lerp(0.2, sh, y)
-		x = w * (0.955 + 0.045 * sin(clampf(h * 1.15, 0.0, 1.0) * PI)) - 0.012 * clampf((h - 0.62) * 8.0, 0.0, 1.0)
-	elif k <= 11:
-		var a := (k - 7) / 4.0 * PI / 2
-		x = w * 0.955 - 0.012 - 0.075 * (1.0 - cos(a))
-		y = sh + 0.045 * sin(a)
-	else:
-		x = (w * 0.955 - 0.087) * (1.0 - (k - 11) / float(ACROSS - 12))
-		y = sh + 0.045 + 0.022 * (1.0 - pow(x / w, 2))
-	var bow := 0.09 * pow(x / W, 2)
-	var z := z0 - bow * clampf(1.0 - u * 8.0, 0.0, 1.0) + bow * clampf(1.0 - (1.0 - u) * 8.0, 0.0, 1.0)
-	return Vector3(x * side, y, z)
-
-func _quad(st: SurfaceTool, a: Vector3, b: Vector3, d: Vector3, e: Vector3, side: float) -> void:
-	for q in ([a, b, d, a, d, e] if side < 0.0 else [a, d, b, a, e, d]): st.add_vertex(q)
-
-func _finish(st: SurfaceTool, m: Material, parent: Node3D, smooth := true) -> MeshInstance3D:
-	if smooth: st.index()
-	st.generate_normals()
-	var mi := Geo.inst(st.commit(), m)
-	parent.add_child(mi)
+static func put(n: String, xf: Transform3D, bad := 0.0, swap := {}) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = piece(n)
+	mi.transform = xf
+	for s in mi.mesh.get_surface_count():
+		var m: String = mi.mesh.surface_get_material(s).resource_name
+		mi.set_surface_override_material(s, CarMat.worn(swap.get(m, m), bad))
 	return mi
 
-func _surface(smooth := true) -> SurfaceTool:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(0 if smooth else -1)
-	return st
-
-func _build(col: Color) -> void:
-	var pm := worn_paint(col, cond)
-	paint_mat = pm
-	var dark := Geo.mat("black")
-	var chrome := Geo.mat("chrome")
-	var rubber := Geo.mat("rubber")
-	var us := []
-	for i in 121: us.append(i / 120.0)
-	for e in [0.025, 0.035, body["hood"] - 0.012, body["hood"], body["deck"], 0.985]: us.append(e)
-	for a in [front_z, rear_z]:
-		for s in [-1.0, 1.0]:
-			for f in [1.0, 0.985, 0.95]: us.append((L / 2 - (a + s * f * (R + 0.055))) / L)
-	us.sort()
-	var shell := _surface()
-	var hood := _surface()
-	var hood_u0 := 0.035
-	var hood_u1: float = body["hood"] - 0.012
-	for side in [-1.0, 1.0]:
-		for i in us.size() - 1:
-			var u0: float = us[i]
-			var u1: float = us[i + 1]
-			if u1 - u0 < 0.0004: continue
-			for k in ACROSS - 1:
-				if k >= 11 and u0 > body["hood"] + 0.004 and u1 < (0.978 if c.get("style", "") == "pickup" else body["deck"] - 0.004): continue # hueco del habitáculo
-				var st := hood if k >= 11 and u0 >= hood_u0 - 0.0005 and u1 <= hood_u1 + 0.0005 else shell
-				_quad(st, skin(u0, k, side), skin(u1, k, side), skin(u1, k + 1, side), skin(u0, k + 1, side), side)
-	_finish(shell, pm, hull)
+func _shell() -> void:
+	var s := scene(car_id).instantiate()
 	hood_pivot = Node3D.new()
-	hood_pivot.position = Vector3(0, top_y(hood_u1), L / 2 - hood_u1 * L)
+	hood_pivot.position = Vector3(0, body["belt"] + 0.02, L / 2 - body["hood"] * L + 0.04)
 	hull.add_child(hood_pivot)
-	var hm := _finish(hood, pm, hood_pivot)
-	hm.position = -hood_pivot.position
-	# Trompa y cola
-	for e in [[0.0, 1.0], [1.0, -1.0]]:
-		var st := _surface(false)
-		for k in ACROSS - 1:
-			var a := skin(e[0], k, 1.0)
-			var b := skin(e[0], k + 1, 1.0)
-			_quad(st, a, b, Vector3(-b.x, b.y, b.z), Vector3(-a.x, a.y, a.z), e[1])
-		_finish(st, pm, hull, false)
-	_greenhouse(pm)
-	_underbody(dark)
-	_details(pm, dark, chrome, rubber)
-	_wheels()
-
-func roof_y(u: float) -> float:
-	var H: float = body["height"]
-	var b: float = body["belt"] - 0.012
-	return _curve([[body["hood"], b, 0], [body["roof_a"], H - 0.03, 0], [(body["roof_a"] + body["roof_b"]) / 2, H, 0], [body["roof_b"], H - 0.025, 0], [body["deck"], b + 0.01, 0]], u)
-
-func _cab(u: float, k: int, side: float) -> Vector3:
-	## k 0..5 lateral, 5..8 esquina, 8..11 techo
-	var b: float = body["belt"] - 0.012
-	var g := maxf(roof_y(u), b + 0.002)
-	var wb := half_w(u) * 0.955 - 0.075
-	var full: float = body["height"] - b
-	var h := g - b
-	var c0 := minf(0.05, h * 0.5)
-	var x: float
-	var y: float
-	if k <= 5:
-		y = b + (h - c0) * k / 5.0
-		x = wb - (y - b) / full * 0.17 * W / 0.8
-	else:
-		var xs := wb - (h - c0) / full * 0.17 * W / 0.8
-		if k <= 8:
-			var a := (k - 5) / 3.0 * PI / 2
-			x = xs - 0.07 * (1.0 - cos(a)) * c0 / 0.05
-			y = g - c0 + (c0 - 0.012 * h / full) * sin(a)
-		else:
-			var xe := xs - 0.07 * c0 / 0.05
-			x = xe * (1.0 - (k - 8) / 3.0)
-			y = g - 0.012 * h / full * pow(x / maxf(xe, 0.01), 2)
-	return Vector3(x * side, y, L / 2 - u * L)
-
-func _greenhouse(pm: Material) -> void:
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.05, 0.07, 0.075, 0.62)
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.metallic = 0.3
-	glass.roughness = 0.04
-	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var h0: float = body["hood"]
-	var ra: float = body["roof_a"]
-	var rb: float = body["roof_b"]
-	var dk: float = body["deck"]
-	var mid := lerpf(ra, rb, 0.62)
-	var us := [h0, h0 + 0.012, ra - 0.012, ra, ra + 0.012, mid - 0.009, mid + 0.009, rb - 0.02, rb, rb + 0.014, dk - 0.012, dk]
-	for i in 7:
-		us.append(lerpf(h0 + 0.012, ra - 0.012, (i + 1) / 8.0))
-		us.append(lerpf(ra + 0.012, mid - 0.009, (i + 1) / 8.0))
-		us.append(lerpf(rb + 0.014, dk - 0.012, (i + 1) / 8.0))
-	for i in 3: us.append(lerpf(mid + 0.009, rb - 0.02, (i + 1) / 4.0))
-	us.sort()
-	var metal := _surface()
-	var gl := _surface()
-	for side in [-1.0, 1.0]:
-		for i in us.size() - 1:
-			var u0: float = us[i]
-			var u1: float = us[i + 1]
-			var m := (u0 + u1) / 2
-			for k in 11:
-				var is_glass := false
-				if k < 5:
-					is_glass = (m > lerpf(h0, ra, 0.3) and m < mid - 0.009) or (m > mid + 0.009 and m < rb - 0.0)
-				elif k >= 8:
-					is_glass = (m > h0 + 0.012 and m < ra - 0.012) or (m > rb + 0.014 and m < dk - 0.012)
-				_quad(gl if is_glass else metal, _cab(u0, k, side), _cab(u1, k, side), _cab(u1, k + 1, side), _cab(u0, k + 1, side), side)
-	_finish(metal, pm, hull)
-	_finish(gl, glass, hull)
-	# Marcos cromados
-	var ch := Geo.mat("chrome")
-	for side in [-1.0, 1.0]:
-		var pts := []
-		for i in 9: pts.append(_cab(lerpf(h0 + 0.03, rb + 0.02, i / 8.0), 0, side) + Vector3(0.003 * side, 0.004, 0))
-		hull.add_child(Geo.inst(Geo.tube(pts, 0.006, 6, 2), ch))
-
-func _underbody(dark: Material) -> void:
-	var fl := Geo.inst(Geo.bx(W * 1.5, 0.03, L * 0.94), dark, Geo.at(0, 0.2, 0))
-	hull.add_child(fl)
-	var fw: float = L / 2 - body["hood"] * L
-	hull.add_child(Geo.inst(Geo.bx(W * 1.62, 0.5, 0.02), dark, Geo.at(0, 0.45, fw + 0.02)))
-	hull.add_child(Geo.inst(Geo.bx(W * 1.62, 0.5, 0.02), dark, Geo.at(0, 0.45, L / 2 - body["deck"] * L)))
-	for a in [front_z, rear_z]: # guardabarros interiores
-		for s in [-1.0, 1.0]:
-			var pts := []
-			for k in 9: pts.append(Vector2.from_angle(PI * k / 8.0) * (R + 0.053))
-			var st := _surface()
-			for k in 8:
-				var p0 := Vector3(0, pts[k].y + R - 0.015, pts[k].x + a)
-				var p1 := Vector3(0, pts[k + 1].y + R - 0.015, pts[k + 1].x + a)
-				var x0: float = s * W * 0.95
-				var x1: float = s * (W - 0.42)
-				_quad(st, Vector3(x0, p0.y, p0.z), Vector3(x0, p1.y, p1.z), Vector3(x1, p1.y, p1.z), Vector3(x1, p0.y, p0.z), 1.0)
-			var m: StandardMaterial3D = dark.duplicate()
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
-			_finish(st, m, hull)
-	if c.get("style", "") == "pickup": # caja de carga
-		var z0: float = L / 2 - body["deck"] * L
-		var z1 := -L / 2 + 0.06
-		var inner := (W - 0.09) * 2.0
-		hull.add_child(Geo.inst(Geo.bx(inner, 0.03, z0 - z1), dark, Geo.at(0, 0.62, (z0 + z1) / 2)))
-		for s in [-1.0, 1.0]: hull.add_child(Geo.inst(Geo.bx(0.02, 0.3, z0 - z1), dark, Geo.at(s * inner * 0.49, 0.76, (z0 + z1) / 2)))
-		hull.add_child(Geo.inst(Geo.bx(inner, 0.3, 0.03), dark, Geo.at(0, 0.76, z1)))
-		hull.add_child(Geo.inst(Geo.bx(inner, 0.5, 0.03), dark, Geo.at(0, 0.74, z0)))
-	# Interior
-	var seat := Geo.mat("rubber", Color("2a2522"))
-	var sz := L / 2 - lerpf(body["roof_a"], body["roof_b"], 0.35) * L
-	for s in [-1.0, 1.0]:
-		hull.add_child(Geo.inst(Geo.rbox(0.46, 0.16, 0.46, 0.05, 0.03), seat, Geo.at(s * W * 0.42, 0.4, sz)))
-		hull.add_child(Geo.inst(Geo.rbox(0.46, 0.55, 0.13, 0.08, 0.03), seat, Geo.at(s * W * 0.42, 0.7, sz - 0.27, Vector3(-14, 0, 0))))
-	hull.add_child(Geo.inst(Geo.rbox(W * 1.6, 0.16, 0.24, 0.05, 0.02), dark, Geo.at(0, body["belt"] - 0.13, fw - 0.16)))
-	hull.add_child(Geo.inst(Geo.ring(0.165, 0.19), dark, Geo.at(W * 0.42, body["belt"] - 0.04, fw - 0.42, Vector3(68, 0, 0))))
-
-func _details(pm: Material, dark: Material, chrome: Material, rubber: Material) -> void:
-	# Paragolpes
-	for e in [[0.0, 1.0, 0.40], [1.0, -1.0, 0.43]]:
-		var pts := []
-		for i in 11:
-			var x := lerpf(-1.02, 1.02, i / 10.0) * half_w(e[0])
-			pts.append(Vector3(x, e[2], e[1] * (L / 2 + 0.05 - 0.13 * pow(absf(x) / W, 3))))
-		hull.add_child(Geo.inst(Geo.tube(pts, 0.05, 12, 3), chrome))
-	# Parrilla y faros
-	var ny: float = body["nose"]
-	var gy := (ny + 0.42) / 2 + 0.03
-	var gh := clampf(ny - 0.52, 0.1, 0.2)
-	var hl := half_w(0.0)
-	hull.add_child(Geo.inst(Geo.rbox(hl * 1.72, gh + 0.03, 0.03, 0.03, 0.008), dark, Geo.at(0, gy, L / 2 - 0.012)))
-	for i in 4: hull.add_child(Geo.inst(Geo.box(hl * 1.0, 0.007, 0.012, 0.002), chrome, Geo.at(0, gy - gh / 2 + gh * (i + 0.5) / 4.0, L / 2 + 0.008)))
-	var lens := StandardMaterial3D.new()
-	head_mat = lens
-	lens.albedo_color = Color("f4efe0")
-	lens.roughness = 0.08
-	lens.emission_enabled = true
-	lens.emission = Color("ffe9bd")
-	lens.emission_energy_multiplier = 0.25
-	var twin: bool = c["twin"]
-	for s in [-1.0, 1.0]:
-		for k in (2 if twin else 1):
-			var x: float = s * (hl * 0.74 - k * 0.165)
-			var r := 0.072 if twin else 0.088
-			var xf := Geo.at(x, gy, L / 2 + 0.004, Vector3(90, 0, 0))
-			hull.add_child(Geo.inst(Geo.lathe([Vector2(r + 0.012, 0), Vector2(r + 0.012, 0.012), Vector2(r, 0.018), Vector2(r, 0.006)]), chrome, xf))
-			hull.add_child(Geo.inst(Geo.lathe([Vector2(r, 0.004), Vector2(r * 0.8, 0.016), Vector2(r * 0.45, 0.023), Vector2(0.0001, 0.026)]), lens, xf))
-	# Luces traseras, patente
-	brake_mat = StandardMaterial3D.new()
-	brake_mat.albedo_color = Color("7a1410")
-	brake_mat.roughness = 0.15
-	brake_mat.emission_enabled = true
-	brake_mat.emission = Color("ff2a14")
-	brake_mat.emission_energy_multiplier = 0.25
-	var ty: float = body["tail"] - 0.15
-	for s in [-1.0, 1.0]:
-		if c["tail"] == "triple":
-			for k in 3: hull.add_child(Geo.inst(Geo.rbox(0.09, 0.1, 0.03, 0.012, 0.006), brake_mat, Geo.at(s * (hl * 0.80 - k * 0.11), ty, -L / 2 - 0.0)))
-		elif c["tail"] == "round":
-			for k in 2: hull.add_child(Geo.inst(Geo.cyl(0.055, 0.03), brake_mat, Geo.at(s * (hl * 0.76 - k * 0.13), ty, -L / 2, Vector3(90, 0, 0))))
-		else: hull.add_child(Geo.inst(Geo.rbox(0.13, 0.19, 0.03, 0.02, 0.006), brake_mat, Geo.at(s * hl * 0.80, ty - 0.02, -L / 2)))
-	hull.add_child(Geo.inst(Geo.rbox(0.38, 0.11, 0.012, 0.01, 0.003), Geo.mat("ceramic"), Geo.at(0, ty - 0.02, -L / 2 - 0.006)))
-	# Puertas, zócalo, manijas, espejos
-	var du0: float = body["hood"] + 0.025
-	var du1 := lerpf(body["roof_a"], body["roof_b"], 0.62)
-	for s in [-1.0, 1.0]:
-		for u in ([du0, du1] if c.get("doors", 2) != 4 else [du0, du1, body["roof_b"] + 0.045]):
-			var pts := []
-			for k in 8: pts.append(skin(u, k, s) + Vector3(s * 0.0005, 0, 0))
-			hull.add_child(Geo.inst(Geo.tube(pts, 0.0032, 6, 2), dark))
-		var h := skin(du1 - 0.03, 6, s)
-		hull.add_child(Geo.inst(Geo.rbox(0.02, 0.018, 0.12, 0.006, 0.004), chrome, Transform3D(Basis.IDENTITY, h + Vector3(s * 0.012, -0.03, 0))))
-		var m := _cab(lerpf(body["hood"], body["roof_a"], 0.55), 0, s)
-		hull.add_child(Geo.inst(Geo.rbox(0.15, 0.085, 0.04, 0.03, 0.01), chrome, Transform3D(Basis.IDENTITY, m + Vector3(s * 0.12, 0.05, 0))))
-		var trim := []
-		for i in 13:
-			var u := lerpf((L / 2 - front_z + R + 0.08) / L, (L / 2 - rear_z - R - 0.08) / L, i / 12.0)
-			trim.append(skin(u, 3, s) + Vector3(s * 0.003, 0, 0))
-		hull.add_child(Geo.inst(Geo.tube(trim, 0.008, 6, 2), chrome))
-	# Escape
-	hull.add_child(Geo.inst(Geo.tube([Vector3(-W * 0.55, 0.23, -L / 2 + 0.5), Vector3(-W * 0.55, 0.235, -L / 2 - 0.05)], 0.028), chrome))
-	# Franjas del Carancho
-	if c.get("stripes", false):
-		var sm := paint(Color("e9e4d6"))
-		for s in [-1.0, 1.0]:
-			var st := _surface()
-			for i in 24:
-				var u0 := lerpf(0.037, body["hood"] - 0.014, i / 24.0)
-				var u1 := lerpf(0.037, body["hood"] - 0.014, (i + 1) / 24.0)
-				var y := func(u: float, x: float) -> Vector3: return Vector3(x, top_y(u) + 0.0145 - 0.022 * pow(x / W, 2), L / 2 - u * L)
-				_quad(st, y.call(u0, s * 0.30), y.call(u1, s * 0.30), y.call(u1, s * 0.09), y.call(u0, s * 0.09), s)
-			var mi := _finish(st, sm, hood_pivot)
+	for mi: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
+		mi.get_parent().remove_child(mi)
+		mi.owner = null
+		var n := String(mi.name)
+		panels[n] = mi
+		if n == "hood":
+			hood_pivot.add_child(mi)
 			mi.position = -hood_pivot.position
+		else: hull.add_child(mi)
+		if n in ["interior", "under", "frame"]: mi.visibility_range_end = 60.0 if n != "frame" else 0.0
+		if n in ["interior", "under"]: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if n == "interior" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if n == "muffler": mi.visible = false
+		if pickable and CarBuild.PANEL_LABEL.has(n): _body(mi, "panel", n, 2)
+	s.free()
 
-func _wheels() -> void:
-	var tire := Catalog.part(parts["tires"])
+func _body(mi: MeshInstance3D, key: String, val: String, layer: int) -> void:
+	var b := StaticBody3D.new()
+	b.collision_layer = layer
+	b.collision_mask = 0
+	b.set_meta(key, val)
+	var sh := CollisionShape3D.new()
+	sh.shape = mi.mesh.create_trimesh_shape()
+	b.add_child(sh)
+	mi.add_child(b)
+
+func refresh_panel(p: String) -> void:
+	var mi: MeshInstance3D = panels[p]
+	var d: Dictionary = state.panels.get(p, {})
+	var low := 1.0 - state.body()
+	var bad: float = d.get("rust", low * 0.8)
+	var sd := float(hash(car_id + p) % 100) * 0.1
+	var pm: ShaderMaterial
+	for s in mi.mesh.get_surface_count():
+		var n: String = mi.mesh.surface_get_material(s).resource_name
+		var m: Material
+		match n:
+			"paint", "paintin":
+				if pm == null or n == "paintin":
+					pm = CarMat.paint(Color(d.get("color", state.color)), {"rust": bad if d.has("rust") else low * 0.5, "dent": d.get("dent", 0.0), "fade": d.get("fade", low * 0.8), "stage": int(d.get("stage", 0)), "dirt": state.dirt * 0.8, "seed": sd}, c.get("stripes", false) and p in ["hood", "roof", "trunk", "bumper_f", "bumper_r"] and n == "paint")
+				m = pm
+			"glass": m = CarMat.glass(clampf(state.dirt * 0.9, 0.0, 1.0), clampf(d.get("wear", 0.0) * 1.3 - 0.35, 0.0, 1.0))
+			"headlight", "drl": m = head_mat
+			"tail": m = brake_mat
+			"lens", "lensrib": m = CarMat.fixed(n) if d.get("wear", 0.0) < 0.35 else CarMat.clear(Color(0.72, 0.64, 0.45, 0.25 + d["wear"] * 0.6), 0.6)
+			_: m = CarMat.fixed(n) if CarMat.fixed(n) != null else CarMat.worn(n, clampf(maxf(bad, state.dirt * 0.5 if n in ["trim", "carpet", "seat", "seatside", "dash", "under", "chassis"] else 0.0), 0.0, 1.0))
+		mi.set_surface_override_material(s, m)
+
+## --- Ruedas, frenos y suspensión ---
+
+func _track(i: int) -> float: ## ancho de cubierta de esa rueda
+	return Catalog.part(state.parts["wheel_" + CarBuild.CORNERS[i]]["id"])["width"] if state.parts.has("wheel_" + CarBuild.CORNERS[i]) else 0.185
+
+func refresh_slots() -> void:
+	for s in slots.values() + _nuts: s.queue_free()
+	_nuts = []
+	slots = {}
+	bolts = {}
+	var drop := 0.0
 	for i in 4:
-		var rear := i >= 2
+		var q: String = CarBuild.CORNERS[i]
 		var s := 1.0 if i % 2 == 0 else -1.0
-		var tw: float = tire["width"] if rear else 0.165
-		var n := Node3D.new()
-		n.position = Vector3(s * (W - 0.035 - tw / 2), R, rear_z if rear else front_z)
-		add_child(n)
-		var sp := Node3D.new()
-		n.add_child(sp)
-		var rim := R * 0.62
-		var h := tw / 2
-		var rubber := Geo.mat("rubber", Color("1a1a1b"))
-		var xf := Geo.at(0, 0, 0, Vector3(0, 0, -90 * s))
-		sp.add_child(Geo.inst(Geo.lathe([Vector2(rim, -h * 0.85), Vector2(R * 0.86, -h), Vector2(R * 0.97, -h * 0.9), Vector2(R, -h * 0.7), Vector2(R, h * 0.7), Vector2(R * 0.97, h * 0.9), Vector2(R * 0.86, h), Vector2(rim, h * 0.85)], 48), rubber, xf))
-		var alloy := Geo.mat("alu") if parts["tires"] != "ti_street" else Geo.mat("steel", Color("8f9294"))
-		sp.add_child(Geo.inst(Geo.lathe([Vector2(rim * 0.94, -h * 0.8), Vector2(rim * 0.94, h * 0.5), Vector2(rim, h * 0.86), Vector2(rim * 1.03, h * 0.86)].map(func(q): return q), 40), alloy, xf))
-		sp.add_child(Geo.inst(Geo.lathe([Vector2(rim * 1.03, h * 0.86), Vector2(rim * 0.94, h * 0.8), Vector2(rim * 0.92, h * 0.1)], 40), alloy, xf))
-		sp.add_child(Geo.inst(Geo.cyl(rim * 0.93, 0.01, -1.0, 40), Geo.mat("black"), xf * Geo.at(0, h * 0.05, 0)))
-		for k in 5:
-			var a := TAU * k / 5
-			sp.add_child(Geo.inst(Geo.box(rim * 0.30, 0.022, rim * 0.92, 0.006), alloy, xf * Transform3D(Basis(Vector3.UP, a), Vector3(sin(a), 0, cos(a)) * rim * 0.48 + Vector3(0, h * 0.42, 0))))
-			sp.add_child(Geo.inst(Geo.cyl(0.009, 0.014, -1.0, 6), Geo.mat("steel"), xf * Geo.at(cos(a) * rim * 0.24, h * 0.42 + 0.018, sin(a) * rim * 0.24)))
-		sp.add_child(Geo.inst(Geo.lathe([Vector2(rim * 0.30, h * 0.3), Vector2(rim * 0.28, h * 0.42 + 0.014), Vector2(rim * 0.15, h * 0.42 + 0.03), Vector2(0.0001, h * 0.42 + 0.032)], 24), Geo.mat("chrome"), xf))
-		wheels.append(sp)
-		if rear: _smoke(n)
+		var tw := _track(i) if i >= 2 else minf(_track(i), 0.205)
+		var side := Transform3D(Basis.from_scale(Vector3.ONE) if s > 0 else Basis(Vector3.UP, PI), Vector3.ZERO)
+		_wheel_at[i].position = Vector3(s * (W - 0.03 - tw / 2), R, rear_z if i >= 2 else front_z)
+		var sp := wheels[i]
+		drop += float(state.part("spring_" + q).get("low", 0.0)) / 4
+		_corner(q, _wheel_at[i], sp, side, tw, i >= 2)
+	hull.position.y = -drop
+	set_meta("drop", drop)
+	if not slots.has("puente"):
+		var ax := put("puente", Transform3D(Basis.from_scale(Vector3(2.0 * (W - 0.20), 1, 1)), Vector3(0, R, rear_z)), 0.25)
+		add_child(ax)
+		slots["puente"] = ax
+	_loose()
+	if pickable:
+		for id in slots: if id != "puente": for mi: MeshInstance3D in ([slots[id]] if slots[id] is MeshInstance3D else slots[id].find_children("*", "MeshInstance3D", true, false)): _body(mi, "slot", id, 1)
+		for id in slots: if CarBuild.BOLTS.has(CarBuild.type_of(id)): _bolts(id)
+
+func _add(id: String, parent: Node3D, list: Array) -> void:
+	var n := Node3D.new()
+	for m in list: n.add_child(m)
+	parent.add_child(n)
+	slots[id] = n
+
+func _corner(q: String, at: Node3D, spin: Node3D, side: Transform3D, tw: float, rear: bool) -> void:
+	var k := R * 0.49 / 0.14 # el cáliper está dibujado para un disco de 28 cm
+	var rd := R * 0.49
+	var dx := 0.10 * tw - 0.052
+	var drum := rear and state.drums()
+	var got := func(t: String) -> bool: return state.parts.has("%s_%s" % [t, q])
+	var bad := func(t: String) -> float: return state.wear("%s_%s" % [t, q])
+	var lv := func(t: String) -> String: return state.parts["%s_%s" % [t, q]]["id"]
+	at.add_child(_deco(q, put("punta", side * Transform3D(Basis.IDENTITY, Vector3(dx - 0.05, 0, 0)), 0.3)))
+	if got.call("arm"): _add("arm_" + q, at, [put("parrilla", side * Transform3D(Basis.IDENTITY, Vector3(dx - 0.07, -0.125, 0)), bad.call("arm"), {"chassis": "springred"} if lv.call("arm") == "ar_sport" else {})])
+	var sx := dx - 0.155
+	if got.call("shock"):
+		var sport: bool = lv.call("shock") != "sh_std"
+		_add("shock_" + q, at, [put("amortiguador_sport" if sport else "amortiguador", side * Transform3D(Basis.from_euler(Vector3(0, 0, 0.10)), Vector3(sx, -0.105, 0)), bad.call("shock"))])
+	if got.call("spring"):
+		var low: bool = lv.call("spring") == "es_low"
+		_add("spring_" + q, at, [put("espiral_corto" if low else "espiral", side * Transform3D(Basis.from_euler(Vector3(0, 0, 0.10)), Vector3(sx - 0.008, -0.02 if low else 0.0, 0)), bad.call("spring"))])
+	if got.call("disc"):
+		if drum: _add("disc_" + q, spin, [put("campana", side * Transform3D(Basis.from_scale(Vector3(0.14, rd * 0.86, rd * 0.86)), Vector3(dx - 0.01, 0, 0)), bad.call("disc"))])
+		else: _add("disc_" + q, spin, [put("disco", side * Transform3D(Basis.from_scale(Vector3(0.147, rd, rd)), Vector3(dx, 0, 0)), bad.call("disc") * 0.8)])
+	if got.call("pads"):
+		if drum: _add("pads_" + q, at, [put("cintas", side * Transform3D(Basis.from_scale(Vector3(0.14, rd * 0.84, rd * 0.84)), Vector3(dx - 0.012, 0, 0)), bad.call("pads"))])
+		else: _add("pads_" + q, at, [put("pastillas", side * Transform3D(Basis(Vector3.RIGHT, -PI / 2 if not rear else PI / 2).scaled(Vector3(1, k, k)), Vector3(dx, 0, 0)), bad.call("pads"))])
+	if got.call("caliper"):
+		if drum: _add("caliper_" + q, at, [put("pinza", side * Transform3D(Basis.from_scale(Vector3(0.45, 0.45, 0.45)), Vector3(dx - 0.015, rd * 0.62 - 0.053, 0)), bad.call("caliper"))])
+		else: _add("caliper_" + q, at, [put("pinza", side * Transform3D(Basis(Vector3.RIGHT, -PI / 2 if not rear else PI / 2).scaled(Vector3(1, k, k)), Vector3(dx, 0, 0)), bad.call("caliper"), {"caliper": "caliper_red"} if lv.call("caliper") == "bc_sport" else {})])
+	if got.call("wheel"):
+		var it: Dictionary = state.parts["wheel_" + q]
+		_add("wheel_" + q, spin, wheel(it, side, tw, R))
+
+func _deco(q: String, m: MeshInstance3D) -> Node3D:
+	slots["puente_" + q] = m
+	return m
+
+static func wheel(it: Dictionary, xf: Transform3D, tw: float, r: float) -> Array:
+	var kind: String = {"ti_semi": "semi", "ti_slick": "slick"}.get(it["id"], "calle")
+	var st: String = Catalog.part(it.get("rim", "ri_chapa"))["style"]
+	var b := xf * Transform3D(Basis.from_scale(Vector3(tw, r, r)), Vector3.ZERO)
+	return [put("cubierta_" + kind, b, it["wear"] * 0.8), put("llanta_" + st, b, clampf(it["wear"] * 1.2 - 0.2, 0.0, 1.0))]
+
+func engine_z() -> float: return L / 2 - body["hood"] * L + 0.12
+
+func _loose() -> void:
+	var zf: float = L / 2 - body["hood"] * L - 0.03
+	if state.parts.has("muffler"):
+		var m: MeshInstance3D = _extra("muffler", "exhaust" if state.parts["muffler"]["id"] == "mf_std" else "chrome", state.wear("muffler"))
+		hull.add_child(m)
+		slots["muffler"] = m
+	var ez := engine_z()
+	var len_ := engine_view.length if engine_view else 0.6
+	if state.parts.has("air_filter"):
+		var sport: bool = state.parts["air_filter"]["id"] == "af_sport"
+		var top := minf(0.32 + _eng.end.y, hood_y(ez + len_ * 0.5) - 0.075)
+		var n := [Geo.inst(Geo.lathe([Vector2(0.03, -0.028), Vector2(0.135, -0.028), Vector2(0.135, 0.024), Vector2(0.03, 0.03)], 40), CarMat.worn("rubber" if not sport else "springred", state.wear("air_filter")))]
+		for y in [-0.032, 0.03]: n.append(Geo.inst(Geo.lathe([Vector2(0.0001, y + 0.008), Vector2(0.142, y + 0.006), Vector2(0.147, y), Vector2(0.142, y - 0.006), Vector2(0.0001, y - 0.006)], 40), CarMat.worn("chrome" if sport else "trimgloss", state.wear("air_filter") * 0.5)))
+		_add("air_filter", hull, n)
+		slots["air_filter"].position = Vector3(0, top, ez + len_ * 0.5)
+	if state.parts.has("fuel_filter"):
+		_add("fuel_filter", hull, [Geo.inst(Geo.cyl(0.024, 0.075), CarMat.worn("alu", state.wear("fuel_filter"))), Geo.inst(Geo.cyl(0.006, 0.14), CarMat.worn("steel"))])
+		slots["fuel_filter"].transform = Geo.at(W - 0.58, 0.56, zf + 0.42, Vector3(90, 0, 0))
+	if state.parts.has("battery"):
+		var w := state.wear("battery")
+		var n := [Geo.inst(Geo.rbox(0.17, 0.17, 0.23, 0.012, 0.006), CarMat.worn("battery", w * 0.6))]
+		for z in [-0.07, 0.07]: n.append(Geo.inst(Geo.cyl(0.011, 0.02), CarMat.worn("steel", w), Geo.at(0, 0.094, z)))
+		n.append(Geo.inst(Geo.box(0.10, 0.002, 0.12, 0.001), CarMat.fixed("plate"), Geo.at(0, 0.0865, 0)))
+		_add("battery", hull, n)
+		slots["battery"].position = Vector3(-(W - 0.60), 0.60, zf + 0.29)
+	if state.parts.has("belt"):
+		var z := ez + len_ + 0.012
+		var pts := []
+		for i in 25:
+			var a := TAU * i / 24.0
+			pts.append(Vector3(cos(a) * 0.075, 0.42 + sin(a) * 0.12 + 0.05, z))
+		_add("belt", hull, [Geo.inst(Geo.tube(pts, 0.006, 6, 2), CarMat.worn("rubber", state.wear("belt")))])
+	if pickable: # tapón del cárter
+		_add("drain", hull, [Geo.inst(Geo.cyl(0.013, 0.016, -1.0, 6), CarMat.worn("steel")), Geo.inst(Geo.cyl(0.018, 0.005), CarMat.worn("alu"), Geo.at(0, 0.01, 0))])
+		slots["drain"].position = Vector3(0.0, 0.32 - -_eng.position.y, ez + len_ * 0.35)
+		slots["drain"].visible = state.oil["plug"] >= 0.0
+
+func hood_y(z: float) -> float: return lerpf(body["belt"] + 0.02, body["nose"], clampf((z - (L / 2 - body["hood"] * L)) / (body["hood"] * L), 0.0, 1.0))
+
+func _extra(n: String, mat: String, bad: float) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = panels[n].mesh
+	for s in m.mesh.get_surface_count(): m.set_surface_override_material(s, CarMat.worn(mat, bad))
+	return m
+
+func center_of(id: String) -> Vector3: ## centro de la pieza o chapa, en coordenadas del auto
+	var n: Node3D = slots.get(id, panels.get(id))
+	if n == null:
+		var cr := CarBuild.corner_of(id)
+		return _wheel_at[CarBuild.CORNERS.find(cr)].position if cr != "" else Vector3(0, 0.5, L / 4)
+	var box := AABB()
+	var first := true
+	for mi: MeshInstance3D in ([n] if n is MeshInstance3D else n.find_children("*", "MeshInstance3D", true, false)):
+		var b: AABB = (global_transform.affine_inverse() * mi.global_transform) * mi.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	return box.get_center()
+
+## Tornillos que se pueden tocar. Se ven del color de su estado.
+func _bolts(id: String) -> void:
+	var t := CarBuild.type_of(id)
+	var q := CarBuild.corner_of(id)
+	var i := CarBuild.CORNERS.find(q)
+	var s := 1.0 if i % 2 == 0 else -1.0
+	var tw := _track(i) if i >= 2 else minf(_track(maxi(i, 0)), 0.205)
+	var pos := []
+	match t:
+		"wheel": for k in 5:
+			var a := TAU * (k + 0.5) / 5.0
+			pos.append(Vector3(s * (0.27 * tw), cos(a) * 0.155 * R, s * sin(a) * 0.155 * R))
+		"caliper": for z in [-0.045, 0.045]: pos.append(Vector3(s * (-0.03), z, (1.0 if i < 2 else -1.0) * R * 0.40) if not (i >= 2 and state.drums()) else Vector3(s * -0.06, R * 0.3, z * 0.6))
+		"shock": for k in 3: pos.append(Vector3(s * (-0.17 + cos(TAU * k / 3) * 0.028), 0.305, sin(TAU * k / 3) * 0.028))
+		"arm": for z in [-0.13, 0.13]: pos.append(Vector3(s * -0.37, -0.125, z * 1.28))
+		"muffler": for z in [-0.27, 0.27]: pos.append(center_of(id) + Vector3(0.05, 0, z))
+		"battery": for z in [-0.07, 0.07]: pos.append(slots[id].position + Vector3(0, 0.108, z))
+	var list := []
+	for k in pos.size():
+		var n := MeshInstance3D.new()
+		n.mesh = Geo.cyl(0.0115 if t != "battery" else 0.008, 0.016, -1.0, 6)
+		(wheels[i] if t == "wheel" else _wheel_at[i] if q != "" else hull).add_child(n)
+		n.position = pos[k]
+		if t in ["wheel", "arm", "muffler", "caliper"]: n.rotation = Vector3(0, 0, PI / 2) if t != "arm" else Vector3(PI / 2, 0, 0)
+		var b := StaticBody3D.new()
+		b.collision_layer = 1
+		b.collision_mask = 0
+		b.set_meta("slot", id)
+		b.set_meta("bolt", k)
+		var sh := CollisionShape3D.new()
+		var sp := SphereShape3D.new()
+		sp.radius = 0.022
+		sh.shape = sp
+		b.add_child(sh)
+		n.add_child(b)
+		_nuts.append(n)
+		list.append(n)
+	bolts[id] = list
+	refresh_bolts(id)
+
+func refresh_bolts(id: String, next := -1) -> void:
+	if not bolts.has(id): return
+	for k in bolts[id].size():
+		var v: float = state.parts[id]["bolts"][k]
+		var ok: bool = absf(v - CarBuild.spec(id)[1]) <= CarBuild.spec(id)[1] * 0.15
+		var m := StandardMaterial3D.new()
+		m.metallic = 0.9
+		m.roughness = 0.3
+		m.albedo_color = Color("b4b7ba") if ok else Color("e0b63a") if v == 0.0 else Color("d9603c")
+		if k == next or not ok:
+			m.emission_enabled = true
+			m.emission = Color("f2c230") if k == next else m.albedo_color
+			m.emission_energy_multiplier = 1.6 if k == next else 0.35
+		bolts[id][k].material_override = m
+
+## Resalta la pieza o chapa elegida.
+func highlight(id: String) -> void:
+	for mi in _glow: if is_instance_valid(mi): mi.material_overlay = null
+	_glow = {}
+	var n: Node3D = slots.get(id, panels.get(id))
+	if n == null: return
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://game/shaders/resalte.gdshader")
+	for mi: MeshInstance3D in ([n] if n is MeshInstance3D else n.find_children("*", "MeshInstance3D", true, false)):
+		mi.material_overlay = m
+		_glow[mi] = true
 
 func _smoke(n: Node3D) -> void:
 	var p := GPUParticles3D.new()
@@ -485,8 +400,17 @@ func mount_engine(b: EngineBuild) -> void:
 	engine_view.pickable = false
 	hull.add_child(engine_view)
 	engine_view.setup(b)
-	var fw: float = L / 2 - body["hood"] * L
-	engine_view.position = Vector3(0, 0.32, fw + 0.12 + engine_view.length / 2)
+	var first := true
+	for mi: MeshInstance3D in engine_view.find_children("*", "MeshInstance3D", true, false):
+		var q := (engine_view.global_transform.affine_inverse() * mi.global_transform if is_inside_tree() else mi.transform) * mi.get_aabb()
+		_eng = q if first else _eng.merge(q)
+		first = false
+	engine_view.position = Vector3(0, 0.32, engine_z() + engine_view.length / 2)
+	var bx := put("caja", Transform3D(Basis.IDENTITY, Vector3(0, 0, -engine_view.length / 2)), 0.2)
+	engine_view.add_child(bx)
+	var z0 := engine_z() - 0.68
+	engine_view.add_child(Geo.inst(Geo.tube([Vector3(0, 0, z0) - engine_view.position + Vector3(0, 0.32, 0), Vector3(0, R, rear_z + 0.18) - engine_view.position], 0.032), CarMat.worn("chassis", 0.2)))
+	refresh_slots()
 
 func open_hood(on: bool, animate := true) -> void:
 	var a := -1.05 if on else 0.0
@@ -499,8 +423,10 @@ func apply(sim: VehicleSim, lane_x: float, dt: float) -> void:
 	rotation.y = sim.yaw
 	var g := clampf(sim.accel / 9.81, -1.2, 1.6)
 	hull.rotation.x = lerpf(hull.rotation.x, -g * 0.035, 1.0 - exp(-dt * 7.0))
-	hull.position.y = lerpf(hull.position.y, absf(g) * 0.012, 1.0 - exp(-dt * 7.0))
+	hull.position.y = lerpf(hull.position.y, absf(g) * 0.012 - get_meta("drop", 0.0), 1.0 - exp(-dt * 7.0))
 	for i in 4:
 		wheels[i].rotation.x += (sim.wheel_w if i >= 2 else sim.v / R) * dt
 	for p in smoke: p.emitting = sim.slip > 0.35 and sim.wheel_w * R > 4.0
 	brake_mat.emission_energy_multiplier = 3.0 if sim.brake > 0.1 or sim.line_lock else 0.25
+
+static func paint(col: Color) -> Material: return CarMat.paint(col)

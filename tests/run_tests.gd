@@ -67,6 +67,7 @@ func _init() -> void:
 			"manejo": test_driving()
 			"transito": test_traffic()
 			"encargos": test_jobs()
+			"chapista": test_shop()
 			_: test_power(part)
 	print("%d comprobaciones, %d fallas" % [checks, fails])
 	quit(1 if fails or checks == 0 else 0)
@@ -134,7 +135,11 @@ func test_power(car: String) -> void:
 		near(s["hp"], lim[car][2 if race else 0], lim[car][3 if race else 1], car + " potencia")
 		ok(s["safe_rpm"] > s["hp_rpm"], car + " la potencia máxima está en zona segura")
 		if race:
-			c.car()["parts"] = {"gearbox": "gb_4c", "diff": "df_411", "tires": "ti_slick", "suspension": "su_drag"}
+			c.car()["parts"].merge({"gearbox": "gb_4c", "diff": "df_411"}, true)
+			for q in ["rl", "rr"]:
+				c.state().parts["wheel_" + q].merge({"id": "ti_slick", "wear": 0.0}, true)
+				c.state().parts["shock_" + q].merge({"id": "sh_drag", "wear": 0.0}, true)
+			c.sync()
 		var r := run_quarter(c.vehicle_spec(), minf(s["safe_rpm"], s["hp_rpm"] * 1.06))
 		print("   402 m: %.2f s a %.0f km/h, 18 m %.2f, %.2f g" % [r["et"], r["kmh"], r["t18"], r["g"]])
 		ok(not r["foul"], car + " sin falsa largada")
@@ -214,14 +219,20 @@ func test_world() -> void:
 		for s in m.car_spots(q): ok(not m.push_out(s[0], 1.2, [])["hit"], "%s: auto a la vista en %s" % [q["name"], s[0]])
 	for id in Catalog.cars():
 		var cv := CarView.new()
-		cv.c = Catalog.car(id)
-		cv.body = cv.c["body"]
-		cv.L = cv.body["length"]
-		var fu: float = cv.body["front_axle"] / cv.L
-		for u in [fu, fu + cv.c["wheelbase"] / cv.L]:
-			var room: float = cv.top_y(u) - (2.0 * cv.c["wheel_r"] + 0.038) - 0.012
-			ok(room > 0.0, "%s: la rueda entra bajo la chapa (%.3f)" % [id, room])
+		root.add_child(cv)
+		cv.setup(id, {})
+		for p in CarBuild.panel_names(id): ok(cv.panels.has(p), "%s tiene %s" % [id, p])
+		ok(cv.wheels.size() == 4, id + " tiene cuatro ruedas")
+		for w in cv.wheels:
+			ok(absf(w.get_parent().position.y - cv.R) < 0.06, "%s: la rueda apoya en el piso" % id)
+			var q: AABB = cv.panels["fender_l"].get_aabb().merge(cv.panels["quarter_l"].get_aabb())
+			ok(absf(w.get_parent().position.x) < q.end.x + 0.02, "%s: la rueda no sobresale" % id)
 		cv.free()
+	var ids := {}
+	for ty in Catalog.parts():
+		for q in Catalog.parts()[ty]:
+			ok(not ids.has(q["id"]), "código repetido: " + q["id"])
+			ids[q["id"]] = ty
 	print("== autos encontrados ==")
 	var count := {}
 	var c := Career.fresh()
@@ -441,38 +452,53 @@ func test_jobs() -> void:
 	var kinds := {}
 	for day in 40:
 		for i in Jobs.PER_DAY:
-			var j := Jobs.make(day, i)
-			kinds[j["kind"]] = kinds.get(j["kind"], 0) + 1
-			ok(j["pay"] > 0 and Jobs.text(j).length() > 10, "encargo válido")
-			if j["kind"] == "flete": ok(j["from"] != j["to"], "va a otro lugar")
+			var j := Jobs.make(day, i, day)
+			for t in j["tasks"]: kinds[t["k"]] = kinds.get(t["k"], 0) + 1
+			ok(j["pay"] > 20 and not j["tasks"].is_empty() and Jobs.text(j).length() > 10, "encargo válido")
 	print(kinds)
+	ok(kinds.size() == Jobs.LABOR.size(), "aparecen todos los tipos de trabajo")
 	c.world["day"] = 5.1
 	for j in Jobs.offers(c).slice(0, 4): Jobs.take(j, c)
-	ok(c.world["jobs"].size() == Jobs.LIMIT and Jobs.offers(c).size() == 2, "hasta tres a la vez")
-	var fl: Dictionary = c.world["jobs"][0]
-	ok(Jobs.at_place(fl["from"], c) == fl and not Jobs.deliver(fl, c), "primero hay que cargar")
-	fl["loaded"] = true
-	var m0 := c.money
-	ok(Jobs.at_place(fl["to"], c) == fl and Jobs.deliver(fl, c) and c.money == m0 + fl["pay"], "cobra el flete")
-	var rep: Dictionary = c.world["jobs"].filter(func(j): return j["kind"] == "repuesto")[0]
-	c.inventory = c.inventory.filter(func(i): return i["id"] != rep["part"])
-	ok(not Jobs.deliver(rep, c), "sin el repuesto no cobra")
-	c.inventory.append(EngineBuild.new_item(rep["part"], rep["engine"], 0.0, 0.6))
-	ok(not Jobs.deliver(rep, c), "muy gastado no lo acepta")
-	c.inventory[-1]["wear"] = 0.1
-	ok(Jobs.deliver(rep, c), "entrega el repuesto")
-	c.world["jobs"] = [{"id": "j:5:4", "kind": "auto", "model": "tero", "hp": 0, "body": 0.9, "pay": 3000, "until": 9, "client": "x", "loaded": false}]
-	ok(not Jobs.deliver(c.world["jobs"][0], c), "no vende el único auto ni uno desarmado")
-	var f := Finds.make("clasicos", "z:1")
-	f.merge({"model": "tero", "engine": "andando", "wear": 0.05, "tuned": false}, true)
-	var key := c.add_found(f)
-	ok(Jobs.match_car(c.world["jobs"][0], c) == key and Jobs.deliver(c.world["jobs"][0], c) and not c.cars.has(key), "entrega el auto pedido")
-	c.world["jobs"] = [fl]
+	ok(c.world["jobs"].size() == Jobs.LIMIT and Jobs.offers(c).size() == 2 and c.cars.size() == 4, "hasta tres autos a la vez")
+	ok(c.own_cars().size() == 1 and not c.sell_car(c.world["jobs"][0]["car"]), "no se vende el auto de un cliente")
+	c.car_id = c.world["jobs"][0]["car"]
+	ok(c.out_block() != "", "ni se sale a pasear con él")
 	c.world["day"] = 20.0
-	ok(Jobs.expire(c) == 1 and c.world["jobs"].is_empty(), "los vencidos se van")
-	var again: Variant = JSON.parse_string(JSON.stringify(Jobs.make(3, 2)))
-	c.inventory.append(EngineBuild.new_item(again["part"], again["engine"]))
-	ok(not Jobs.match_part(again, c).is_empty(), "un encargo guardado sigue valiendo")
+	ok(Jobs.expire(c) == 3 and c.world["jobs"].is_empty() and c.cars.size() == 1 and not c.is_client(), "si se vence, el dueño se lo lleva")
+	# Resolver de verdad encargos de muchos días
+	var gain_all := 0
+	var worst := 1e9
+	for day in range(30, 50):
+		c.world["day"] = float(day)
+		for i in Jobs.PER_DAY:
+			var j := Jobs.make(day, i, 20)
+			c.money = 20000
+			ok(Jobs.take(j, c), "toma")
+			ok(not Jobs.pending(j, c).is_empty() and Jobs.deliver(j, c) == -1, "sin arreglar no se entrega: " + Jobs.text(j))
+			ok(Jobs.penalty(j, c) == 0, "recién llegado no hay descuento")
+			var m0 := c.money
+			solve(j, c)
+			var left := Jobs.pending(j, c)
+			ok(left.is_empty(), "queda listo: %s" % [left])
+			ok(Jobs.penalty(j, c) == 0, "sin descuento por arreglarlo bien")
+			ok(Jobs.deliver(j, c) == j["pay"], "cobra lo pactado")
+			gain_all += c.money - m0
+			worst = minf(worst, c.money - m0)
+	print("100 encargos: ganancia media %d, la peor %d" % [gain_all / 100, int(worst)])
+	near(gain_all / 100.0, 40, 700, "ganancia media por encargo")
+	ok(worst > -30.0, "ningún encargo da pérdida haciéndolo a mano: %d" % int(worst))
+	# Robarle piezas al cliente se paga
+	var k := Jobs.make(60, 0)
+	c.world["day"] = 60.0
+	Jobs.take(k, c)
+	solve(k, c)
+	c.state(k["car"]).parts["shock_fl"]["wear"] = 1.0
+	c.state(k["car"]).parts["wheel_fl"]["wear"] = 1.0
+	ok(Jobs.penalty(k, c) > 0, "piezas peores se descuentan: %d" % Jobs.penalty(k, c))
+	c.save()
+	var re := Career.load_saved()
+	var kj: Dictionary = re.world["jobs"][0]
+	ok(Jobs.pending(kj, re).is_empty() and Jobs.deliver(kj, re) >= 0, "un encargo guardado se puede entregar después")
 	var found := 0
 	var gain := 0
 	var perf := 0
@@ -488,3 +514,130 @@ func test_jobs() -> void:
 	Finds.mark_searched("r:1:5", c)
 	Finds.mark_searched("r:2:5", c)
 	ok(c.world["searched"] == ["r:2:5"], "las pilas se renuevan")
+
+## Hace todo lo que pide un encargo, comprando lo que falta.
+func solve(j: Dictionary, c: Career) -> void:
+	var cb := c.state(j["car"])
+	var e: EngineBuild = c.cars[j["car"]]["engine"]
+	var buy := func(id: String) -> void: c.money -= Catalog.price(id, e.engine_id)
+	var fit := func(s: String, id: String, rim := "") -> void:
+		var it := CarBuild.item(id)
+		if CarBuild.type_of(s) == "wheel": it["rim"] = rim if rim != "" else cb.rim(CarBuild.corner_of(s))
+		var old := CarShop.swap(cb, s, it)
+		if not old.is_empty() and rim == "": c.money += c.resale(old)
+	for t in j["tasks"]:
+		match t["k"]:
+			"slot": for s in t["slots"]:
+				buy.call(CarBuild.DEFAULTS[CarBuild.type_of(s)])
+				fit.call(s, CarBuild.DEFAULTS[CarBuild.type_of(s)])
+			"fit":
+				var type: String = {"tires": "wheel", "rims": "wheel"}.get(t["type"], t["type"])
+				for s in CarBuild.slot_names().filter(func(q): return CarBuild.type_of(q) == type):
+					buy.call(t["id"])
+					if t["type"] == "rims": cb.parts[s]["rim"] = t["id"]
+					else: fit.call(s, t["id"])
+			"oil":
+				buy.call(t["id"])
+				c.money -= 36
+				e.items["oil_filter"] = EngineBuild.new_item(t["id"], e.engine_id)
+				cb.oil = {"level": 1.0, "life": 1.0, "plug": 30.0}
+			"fluid":
+				c.money -= 18
+				cb.fluids[t["f"]] = 1.0
+			"panel": for p in t["panels"]:
+				c.money -= cb.work_cost(p)
+				cb.finish(p)
+			"color":
+				cb.color = t["color"]
+				for p in cb.panels: if p not in CarBuild.ITEMS:
+					c.money -= cb.work_cost(p)
+					cb.finish(p)
+			"engine":
+				var id: String = Catalog.parts()[t["type"]][0]["id"]
+				buy.call(id)
+				e.items[t["type"]] = EngineBuild.new_item(id, e.engine_id, e.items[t["type"]]["size"])
+				if t["type"] == "head_gasket": c.money -= 40
+	for t in j["tasks"]: if t["k"] == "align":
+		c.money -= CarShop.ALIGN
+		cb.align = 0.0
+	c.sync(j["car"])
+
+func test_shop() -> void:
+	print("== mecánica y chapa ==")
+	for car in ["tero", "carancho"]:
+		var cb := CarBuild.generate(car, 3, 1.0, 0.0)
+		ok(cb.problems().is_empty() and cb.body() > 0.99, car + " nuevo sale andando")
+		var e0 := cb.effects()
+		near(e0["brake_f"], 0.95, 1.05, "freno de serie")
+		near(e0["grip"], 0.97, 1.03, "agarre de serie")
+		near(e0["power"], 0.97, 1.03, "potencia de serie")
+		ok(cb.remove("disc_fl")["error"] != "", "el disco no sale con la rueda puesta")
+		# Desarma y arma una esquina entera, delantera y trasera
+		for q in ["fl", "rr"]:
+			var out := {}
+			for n in 20:
+				for s in CarBuild.BY_CORNER.map(func(t): return "%s_%s" % [t, q]):
+					if cb.parts.has(s) and cb.holding(s).is_empty(): out[s] = cb.remove(s)["item"]
+			ok(out.size() == CarBuild.BY_CORNER.size(), "se desarma la esquina %s: %d" % [q, out.size()])
+			ok(not cb.problems().is_empty(), "así no puede salir")
+			for n in 20:
+				for s in out: if not cb.parts.has(s) and cb.missing(s).is_empty(): ok(cb.install(s, out[s]) == "", "pone " + s)
+			ok(cb.problems().any(func(t): return t.begins_with("Sin apretar")), "avisa lo flojo")
+			for s in out:
+				var n := 0
+				while cb.next_bolt(s) >= 0 and n < 9:
+					cb.tighten(s, cb.next_bolt(s), CarBuild.spec(s)[1])
+					n += 1
+				ok(cb.is_tight(s), "aprieta " + s)
+		ok(cb.problems().is_empty(), "queda para salir")
+		ok(cb.fluids["brake"] < 0.5 and cb.effects()["brake_f"] < e0["brake_f"], "hay que purgar los frenos")
+		ok(cb.align > 0.5, "y alinear")
+		ok(cb.tighten("wheel_fl", 0, 200.0) != "" and not cb.is_tight("wheel_fl"), "pasarse de torque barre la rosca")
+	# Mejores piezas, mejor auto. Gastadas, peor.
+	var a := CarBuild.generate("carancho", 3, 1.0, 0.0)
+	var b0 := a.effects()
+	for q in CarBuild.CORNERS:
+		CarShop.swap(a, "pads_" + q, CarBuild.item("bp_sport"))
+		CarShop.swap(a, "disc_" + q, CarBuild.item("bd_sport"))
+	ok(a.problems().is_empty() and a.effects()["brake_f"] > b0["brake_f"] * 1.1, "frenos deportivos frenan más")
+	for q in CarBuild.CORNERS: a.parts["pads_" + q]["wear"] = 1.0
+	ok(a.effects()["brake_f"] < b0["brake_f"] * 0.6, "sin pastillas casi no frena")
+	a.parts["wheel_fl"]["wear"] = 1.0
+	ok(a.effects()["grip"] < b0["grip"], "la goma lisa agarra menos")
+	a.drive(100.0, 0.2, 0.1)
+	ok(a.oil["life"] < 0.6 and a.dirt == 1.0 and a.wear("air_filter") > 0.3, "andar gasta el aceite, el filtro y ensucia")
+	# Chapa: cada etapa en orden hasta terminar
+	for sd in 30:
+		var d := CarBuild.generate("carancho", sd, 0.3, 0.6)
+		near(d.body(), 0.24, 0.36, "chapa pedida")
+		for p in d.panels:
+			var cost := d.work_cost(p)
+			var paid := 0
+			var n := 0
+			while d.next_work(p) != "" and n < 12:
+				ok(d.next_work(p) == "paint" or d.work(p, "paint") != "", "no deja pintar sobre óxido o masilla")
+				paid += CarBuild.WORK[d.next_work(p)]
+				d.work(p)
+				n += 1
+			if p in CarBuild.ITEMS: d.renew(p)
+			else: ok(paid == cost, "el presupuesto coincide: %d y %d" % [paid, cost])
+		d.polish()
+		ok(d.body() > 0.99, "queda como nuevo: %.2f" % d.body())
+	var h := CarBuild.generate("tero", 1, 1.0, 0.0)
+	h.hit(14.0, Vector2(0.1, 1.0))
+	ok(h.panels["bumper_f"]["dent"] > 0.3 and h.panels["bumper_r"]["dent"] == 0.0 and h.align > 0.3, "un golpe de frente abolla la trompa")
+	h.hit(1.5, Vector2(0, -1))
+	ok(h.panels["bumper_r"]["dent"] == 0.0, "un toque suave no")
+	var back := CarBuild.from_dict(JSON.parse_string(JSON.stringify(h.to_dict())))
+	ok(absf(back.body() - h.body()) < 0.001 and back.problems().is_empty() and back.effects()["grip"] == h.effects()["grip"], "se guarda y vuelve igual")
+	# Partida vieja, sin el estado nuevo
+	var c := Career.fresh()
+	c.save()
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Career.path))
+	for id in raw["cars"]: raw["cars"][id].erase("state")
+	raw["world"]["jobs"] = [{"id": "j:5:4", "kind": "auto", "model": "tero", "hp": 0, "body": 0.9, "pay": 3000, "until": 9, "client": "x", "loaded": false}]
+	var f := FileAccess.open(Career.path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(raw))
+	f.close()
+	var o := Career.load_saved()
+	ok(o != null and o.state().parts.size() == CarBuild.slot_names().size() and o.world["jobs"].is_empty(), "abre partidas de la versión anterior")

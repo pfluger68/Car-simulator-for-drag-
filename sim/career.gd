@@ -9,7 +9,7 @@ var money := 1900
 var car_id := "tero" # auto en uso: clave de "cars", no el modelo
 var cars := {}        # clave -> {"model", "parts": {tipo: id}, "engine": EngineBuild, "color", "body"}
 var player_name := "Piloto"
-var world := {"day": 0.3, "known": ["taller", "pista"], "bought": [], "haggled": [], "searched": [], "jobs": [], "jobs_seen": []}
+var world := {"day": 0.3, "known": ["taller", "pista"], "bought": [], "haggled": [], "searched": [], "jobs": [], "jobs_seen": [], "rep": 0}
 var inventory: Array = []
 var beaten := 0
 var best_et := 0.0
@@ -29,6 +29,28 @@ func sleep() -> void: world["day"] = floorf(float(world["day"])) + 1.02
 
 func car() -> Dictionary: return cars[car_id]
 func build() -> EngineBuild: return cars[car_id]["engine"]
+func state(id := car_id) -> CarBuild: return cars[id]["state"]
+## Motivo por el que este auto no puede salir del taller, o "".
+func out_block(id := car_id) -> String:
+	if is_client(id): return "Este auto es de un cliente. Elegí uno tuyo en la pestaña Autos."
+	var pr := state(id).problems()
+	if not pr.is_empty(): return "Así no puede salir. %s" % pr[0]
+	return "" if cars[id]["engine"].can_start() else "El motor no arranca todavía. Mirá el diagnóstico en Banco."
+
+func own_cars() -> Array: return cars.keys().filter(func(k): return not cars[k].has("owner"))
+func is_client(id := car_id) -> bool: return cars[id].has("owner")
+
+## Pasa el estado del auto a los datos que usan el manejo, la vista y la red.
+func sync(id := car_id) -> void:
+	var c: Dictionary = cars[id]
+	var s: CarBuild = c["state"]
+	c["body"] = s.body()
+	c["color"] = s.color
+	c["parts"]["tires"] = s.parts["wheel_rl"]["id"] if s.parts.has("wheel_rl") else "ti_street"
+	c["parts"]["rims"] = s.rim("rl")
+	c["parts"]["suspension"] = "su_drag" if s.parts.get("shock_rl", {}).get("id", "") == "sh_drag" else "su_std"
+	c["engine"].oil_film = s.effects()["film"]
+
 func model(id := car_id) -> String: return cars[id]["model"]
 func car_name(id := car_id) -> String: return Catalog.car(model(id))["name"]
 func color(id := car_id) -> Color: return Color(cars[id]["color"])
@@ -54,7 +76,8 @@ func add_car(id: String, disassembled: bool) -> String:
 	rng.seed = hash(id) + (0 if id == "tero" else randi())
 	var block := EngineBuild.new_item("block_std", eng, 0.0, rng.randf_range(0.10, 0.14))
 	var b := EngineBuild.new(eng, block)
-	cars[key] = {"model": id, "color": Catalog.car(id)["color"], "body": 1.0, "parts": {"gearbox": "gb_4", "diff": "df_373" if id != "carancho" else "df_323", "tires": "ti_street", "suspension": "su_std"}, "engine": b}
+	cars[key] = {"model": id, "color": Catalog.car(id)["color"], "body": 1.0, "parts": {"gearbox": "gb_4", "diff": "df_373" if id != "carancho" else "df_323", "tires": "ti_street", "suspension": "su_std"}, "engine": b, "state": CarBuild.generate(id, hash(key), 0.93, 0.12)}
+	sync(key)
 	if disassembled:
 		for p in ["crank_cast", "caps_std", "cam_208", "ts_std", "tc_std", "op_std", "pan_std", "head_std", "vt_std", "vc_std", "in_std", "carb_1", "ex_std", "di_points", "wp_std", "da_std", "fw_std", "cl_std"]:
 			var it := EngineBuild.new_item(p, eng)
@@ -139,12 +162,17 @@ func add_found(f: Dictionary) -> String:
 			if not p.get("single_use", false) and not type in ["rings", "main_bearings", "rod_bearings", "oil_filter", "spark_plugs"] and rng.randf() < 0.85: inventory.append(b.items[type])
 		b = EngineBuild.new(eng, b.items["block"])
 	cars[key] = {"model": f["model"], "color": f["color"], "body": f["body"], "engine": b,
-		"parts": {"gearbox": "gb_4c" if f["tuned"] else "gb_4", "diff": "df_373", "tires": "ti_street", "suspension": "su_std"}}
+		"parts": {"gearbox": "gb_4c" if f["tuned"] else "gb_4", "diff": "df_373", "tires": "ti_street", "suspension": "su_std"}, "state": state_of_found(f)}
+	sync(key)
 	return key
+
+static func state_of_found(f: Dictionary) -> CarBuild:
+	var fine: bool = f["class"] in ["coleccion", "alta"]
+	return CarBuild.generate(f["model"], int(f["seed"]), f["body"], clampf(1.05 - f["body"], 0.05, 0.9), f["color"], "ri_plato" if f["class"] == "clasico" else "ri_rayos" if fine and int(f["seed"]) % 2 == 0 else "ri_doble" if fine else "ri_chapa")
 
 static func value_of(model_id: String, body: float, wear: float, engine_ok: bool, tuned := false) -> int:
 	var c := Catalog.car(model_id)
-	var v: float = c["price"] * (0.28 + 0.72 * clampf(body, 0, 1))
+	var v: float = c["price"] * (0.24 + 0.96 * pow(clampf(body, 0, 1), 1.3))
 	var eng: float = 1500.0 * Catalog.engine(c["engine"])["price_mult"]
 	v += eng * (0.45 * (1.0 - 0.7 * wear) if engine_ok else 0.1) * (1.5 if tuned else 1.0)
 	return int(v)
@@ -154,24 +182,34 @@ func car_value(id: String) -> int:
 	var b: EngineBuild = c["engine"]
 	var worst := 0.0
 	for h in b.health.values(): worst = maxf(worst, 1.0 - h)
-	return value_of(c["model"], c["body"], worst, b.can_start())
+	var v := value_of(c["model"], c["body"], worst, b.can_start())
+	var s: CarBuild = c["state"] # lo que vale de más o de menos la mecánica
+	for q in s.parts:
+		v += int((Catalog.price(s.parts[q]["id"], "") * (1.0 - s.wear(q)) - Catalog.price(CarBuild.DEFAULTS[CarBuild.type_of(q)], "") * 0.7) * 0.5)
+		if s.parts[q].get("rim", "ri_chapa") != "ri_chapa": v += int(Catalog.price(s.parts[q]["rim"], "") * 0.4)
+	for q in CarBuild.slot_names(): if not s.parts.has(q): v -= Catalog.price(CarBuild.DEFAULTS[CarBuild.type_of(q)], "")
+	return maxi(50, v)
 
 func sell_price(id: String) -> int: return int(car_value(id) * 0.8)
 
 func sell_car(id: String) -> bool:
-	if cars.size() < 2 or not cars.has(id): return false
+	if not cars.has(id) or is_client(id) or own_cars().size() < 2: return false
 	money += sell_price(id)
 	cars.erase(id)
-	if car_id == id: car_id = cars.keys()[0]
+	if car_id == id: car_id = own_cars()[0]
 	return true
 
 func restore_cost(id := car_id) -> int:
-	return int(Catalog.car(model(id))["price"] * 0.42 * (1.0 - cars[id]["body"])) + 40
+	var n := 40.0
+	for p in state(id).panels: n += state(id).work_cost(p) * 1.6
+	return int(n)
 
 func restore_body() -> bool:
 	if car()["body"] >= 0.995 or money < restore_cost(): return false
 	money -= restore_cost()
-	car()["body"] = 1.0
+	for p in state().panels: state().finish(p)
+	state().polish()
+	sync()
 	return true
 
 ## Rectificadora. Devuelve "" o el motivo del rechazo.
@@ -210,12 +248,14 @@ func machine_cost(job: String) -> int:
 func vehicle_spec() -> Dictionary:
 	var b := build()
 	var safe := EngineModel.safe_rpm(b)
-	return VehicleSim.spec_for(model(), car()["parts"], EngineModel.curve(b), EngineModel.inertia(b), Catalog.part(b.items["clutch"]["id"])["grip"], minf(safe * 1.12, 9200.0))
+	sync()
+	var s := VehicleSim.spec_for(model(), car()["parts"], EngineModel.curve(b), EngineModel.inertia(b), Catalog.part(b.items["clutch"]["id"])["grip"], minf(safe * 1.12, 9200.0))
+	return VehicleSim.with_state(s, state().effects())
 
 ## Lo que ven los demás jugadores de la sala.
 func profile() -> Dictionary:
 	var ok := build().can_start()
-	return {"name": player_name, "model": model(), "color": cars[car_id]["color"], "tires": car()["parts"]["tires"], "hp": EngineModel.summary(build())["hp"] if ok else 0.0, "ok": ok, "money": money}
+	return {"name": player_name, "model": model(), "color": cars[car_id]["color"], "tires": car()["parts"]["tires"], "rims": car()["parts"].get("rims", "ri_chapa"), "body": car()["body"], "hp": EngineModel.summary(build())["hp"] if ok else 0.0, "ok": ok, "money": money}
 
 static func rival_spec(r: Dictionary) -> Dictionary:
 	var s := VehicleSim.spec_for(r["car"], {"gearbox": "gb_4c" if r["skill"] > 0.7 else "gb_4", "diff": "df_373" if r["hp"] < 400 else "df_411", "tires": "ti_street", "suspension": "su_drag" if r["skill"] > 0.7 else "su_std"},
@@ -228,6 +268,7 @@ func save() -> void:
 	for id in cars:
 		out["cars"][id] = cars[id].duplicate()
 		out["cars"][id]["engine"] = cars[id]["engine"].to_dict()
+		out["cars"][id]["state"] = cars[id]["state"].to_dict()
 	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	f.store_string(JSON.stringify(out))
 	f.close()
@@ -250,6 +291,18 @@ static func load_saved() -> Career:
 		var k: Dictionary = d["cars"][id]
 		var mod: String = k.get("model", id) # las partidas viejas usaban el modelo como clave
 		c.cars[id] = {"model": mod, "color": k.get("color", Catalog.car(mod)["color"]), "body": k.get("body", 1.0), "parts": k["parts"], "engine": EngineBuild.from_dict(k["engine"])}
+		if k.has("owner"): c.cars[id]["owner"] = k["owner"]
+		if k.has("state"): c.cars[id]["state"] = CarBuild.from_dict(k["state"])
+		else: # partidas de antes del taller completo
+			var s := CarBuild.generate(mod, hash(id), k.get("body", 1.0), 0.15, c.cars[id]["color"], "ri_chapa", k["parts"].get("tires", "ti_street"))
+			if k["parts"].get("suspension", "") == "su_drag": for w in ["rl", "rr"]: s.parts["shock_" + w]["id"] = "sh_drag"
+			c.cars[id]["state"] = s
+		c.sync(id)
+	c.world["jobs"] = c.world["jobs"].filter(func(j): return j.has("tasks") and c.cars.has(j.get("car", "")))
+	for it in c.inventory.duplicate():
+		if it["type"] == "suspension": # las viejas venían en juego: quedan los dos traseros
+			c.inventory.erase(it)
+			for n in 2: c.inventory.append(EngineBuild.new_item("sh_drag" if it["id"] == "su_drag" else "sh_std", "", 0.0, it["wear"]))
 	return c
 
 ## Arma todo lo que se pueda siguiendo el procedimiento. Lo usan las pruebas y

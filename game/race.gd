@@ -39,7 +39,7 @@ func _ready() -> void:
 	if not watching: car = VehicleSim.new(career.vehicle_spec())
 	var cars := [car]
 	if not watching:
-		_add_view(career.model(), career.car()["parts"], career.color())
+		_add_view(career.model(), career.car()["parts"], career.color(), career.state())
 		views.push_front(views.pop_back()) # el propio siempre primero
 	if rival >= 0:
 		var r: Dictionary = Catalog.rivals()[rival]
@@ -47,7 +47,7 @@ func _ready() -> void:
 		foe.tire_temp = 0.55
 		ai = DriverAI.new(foe, r["skill"], r["rpm"] * 1.04, _rng)
 		cars.append(foe)
-		_add_view(r["car"], {"tires": "ti_slick" if r["tire"] > 1.4 else "ti_semi" if r["tire"] > 1.1 else "ti_street"}, Color.from_hsv(fmod(rival * 0.37 + 0.08, 1.0), 0.55, 0.5))
+		_add_view(r["car"], {"tires": "ti_slick" if r["tire"] > 1.4 else "ti_semi" if r["tire"] > 1.1 else "ti_street", "rims": ["ri_plato", "ri_rayos", "ri_estrella", "ri_doble", "ri_multi"][rival % 5]}, Color.from_hsv(fmod(rival * 0.37 + 0.08, 1.0), 0.55, 0.5))
 		foe_sound = Sound.new()
 		add_child(foe_sound)
 		foe_sound.volume = 0.35
@@ -88,7 +88,7 @@ func _setup_online() -> void:
 	watching = not net.me() in [online["a"], online["b"]]
 	var ids: Array = [online["a"], online["b"]] if watching else [online["b"] if net.me() == online["a"] else online["a"]]
 	for i in ids.size():
-		var p: Dictionary = net.players.get(ids[i], {"model": "tero", "tires": "ti_street", "color": "#888888"})
+		var p: Dictionary = net.players.get(ids[i], {"model": "tero", "tires": "ti_street", "rims": "ri_chapa", "body": 1.0, "color": "#888888"})
 		var sim := VehicleSim.new(VehicleSim.spec_for(p["model"], {"gearbox": "gb_5", "diff": "df_373", "tires": p["tires"], "suspension": "su_std"}, VehicleSim.synth_curve(150, 5500), 0.2, 2.0, 7500))
 		var g := Ghost.new()
 		net.ghosts[ids[i]] = g
@@ -98,7 +98,7 @@ func _setup_online() -> void:
 		else:
 			foe = sim
 			ghosts.append([1, g])
-		_add_view(p["model"], {"tires": p["tires"]}, Color(p["color"]))
+		_add_view(p["model"], {"tires": p["tires"], "rims": p["rims"]}, Color(p["color"]), p["body"])
 		var s := Sound.new()
 		add_child(s)
 		s.volume = 0.35
@@ -122,10 +122,10 @@ func _on_verdict(v: Dictionary) -> void:
 
 var car_sound: Sound
 
-func _add_view(id: String, parts: Dictionary, col: Color) -> void:
+func _add_view(id: String, parts: Dictionary, col: Color, cond: Variant = 1.0) -> void:
 	var v := CarView.new()
 	add_child(v)
-	v.setup(id, parts, col)
+	v.setup(id, parts, col, cond)
 	views.append(v)
 
 func _start() -> void:
@@ -375,5 +375,5 @@ func _slip(me: Dictionary, win: bool, gain: int) -> void:
 	for d in [] if watching else career.build().diagnose().slice(0, 3): v.add_child(UI.label("!  " + d["text"], 20, UI.RED if d["sev"] == 2 else UI.YELLOW, "Medium", true))
 	var h := HBoxContainer.new()
 	v.add_child(h)
-	if online.is_empty() and career.build().can_start(): h.add_child(UI.button("Correr de nuevo", func(): main.show_race(rival)))
+	if online.is_empty() and career.out_block() == "": h.add_child(UI.button("Correr de nuevo", func(): main.show_race(rival)))
 	h.add_child(UI.button("Volver al taller", func(): main.show_garage("Picadas" if online.is_empty() else "En línea"), true))

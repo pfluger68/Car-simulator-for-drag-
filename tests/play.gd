@@ -4,6 +4,7 @@ extends SceneTree
 var main: Node
 var out: String
 var fails := 0
+var only := OS.get_environment("FOTOS").split(",", false) # sacar sólo estas
 
 func _init() -> void: run.call_deferred()
 func ok(c: bool, w: String) -> void:
@@ -11,7 +12,7 @@ func ok(c: bool, w: String) -> void:
 	if not c: fails += 1
 func frames(n: int) -> void: for i in n: await process_frame
 func shot(n: String) -> void:
-	if DisplayServer.get_name() == "headless": return
+	if DisplayServer.get_name() == "headless" or not (only.is_empty() or n in only): return
 	RenderingServer.render_loop_enabled = true # sólo se dibuja para la foto
 	await frames(3)
 	root.get_texture().get_image().save_png("%s/%s.png" % [out, n])
@@ -58,6 +59,9 @@ func run() -> void:
 	out = a[0]
 	Career.path = "user://prueba_%s.json" % a[1]
 	root.size = Vector2i(1600, 900) if a.size() < 3 else Vector2i(1280, 720)
+	if OS.has_environment("CALIDAD"):
+		Gfx._loaded = true
+		Gfx.level = int(OS.get_environment("CALIDAD"))
 	main = load("res://game/main.tscn").instantiate()
 	RenderingServer.render_loop_enabled = false
 	root.add_child(main)
@@ -111,6 +115,121 @@ func taller() -> void:
 	for i in 25: g._process(0.1)
 	await shot("taller_pistones")
 
+## Service y frenos de un cliente con clics, y chapa de una puerta.
+func mecanica() -> void:
+	main.career = Career.fresh()
+	var c: Career = main.career
+	c.money = 3000
+	c.world["day"] = 3.3
+	var j := {}
+	for d in range(3, 40):
+		j = Jobs.make(d, 1)
+		if j["tasks"].size() == 1 and j["tasks"][0]["k"] == "slot" and j["tasks"][0]["slots"][0] == "pads_fl": break
+	j["until"] = 9
+	j["tasks"].append({"k": "oil", "id": "oil_mineral"})
+	Jobs.take(j, c)
+	c.car_id = j["car"]
+	main.show_garage("Mecánica")
+	await frames(4)
+	var g: Garage = main.screen
+	var sh := g.shop
+	var st := func() -> void:
+		await create_timer(1.6).timeout
+		for i in 25: g._process(0.1)
+		await frames(3)
+	await st.call()
+	await shot("mec_inicio")
+	ok(await press("Revisión completa") and c.state().seen.has("pads_fl"), "revisa el auto")
+	await shot("mec_revisado")
+	sh.select("wheel_fl")
+	await st.call()
+	ok(sh.up() == 1, "el elevador sube a media altura")
+	await shot("mec_rueda")
+	ok(await press("Sacar") and not c.state().parts.has("wheel_fl"), "saca la rueda")
+	sh.select("pads_fl")
+	await st.call()
+	await shot("mec_frenos")
+	sh.take("pads_fl")
+	ok(c.state().parts.has("pads_fl"), "el cáliper la tapa")
+	sh.take("caliper_fl")
+	sh.take("pads_fl")
+	ok(not c.state().parts.has("pads_fl"), "saca las pastillas")
+	ok(await press(Catalog.part("bp_std")["name"]) and c.state().wear("pads_fl") == 0.0, "pone nuevas")
+	sh.select("caliper_fl")
+	await frames(2)
+	ok(await press("Colocar:"), "vuelve el cáliper")
+	for i in 2: ok(await press("Apretar el que sigue"), "aprieta")
+	sh.select("wheel_fl")
+	await frames(2)
+	ok(await press("Colocar:"), "vuelve la rueda")
+	await st.call()
+	var i0 := c.state().next_bolt("wheel_fl")
+	var bolt: Node3D = g.car_view.bolts["wheel_fl"][i0]
+	await click(g.cam.unproject_position(bolt.global_position))
+	ok(c.state().parts["wheel_fl"]["bolts"][i0] > 90.0, "clic en la tuerca la aprieta: %d Nm" % int(c.state().parts["wheel_fl"]["bolts"][i0]))
+	await shot("mec_tuercas")
+	for i in 4: await press("Apretar el que sigue")
+	ok(c.state().is_tight("wheel_fl"), "rueda apretada")
+	sh.select("pads_fr")
+	await frames(2)
+	ok(await press(Catalog.part("bp_std")["name"]) and c.state().wear("pads_fr") == 0.0 and c.state().is_tight("wheel_fr"), "el ayudante hace el otro lado")
+	# Aceite
+	sh.select("oil")
+	await st.call()
+	ok(sh.up() == 2, "arriba de todo para el aceite")
+	await shot("mec_aceite")
+	ok(await press("Sacar el tapón") and c.state().oil["level"] == 0.0, "vacía el aceite")
+	ok(await press(Catalog.part("oil_mineral")["name"]), "filtro nuevo")
+	ok(await press("Poner el tapón") and await press("Apretar el tapón"), "tapón")
+	ok(await press("Agregar medio") and c.state().oil["level"] == 0.0, "arriba no se puede cargar")
+	ok(await press("Al piso"), "baja el auto")
+	for i in 9: await press("Agregar medio")
+	ok(absf(c.state().oil["level"] - 1.0) < 0.05, "carga 4,5 litros")
+	sh.select("brake")
+	await frames(2)
+	await press("Cambiar el líquido")
+	ok(Jobs.pending(j, c).is_empty(), "todo listo: %s" % [Jobs.pending(j, c)])
+
+## Chapa de una puerta, etapa por etapa, entregar el auto y ver los propios.
+func chapa() -> void:
+	main.career = Career.fresh()
+	var c: Career = main.career
+	c.world["day"] = 3.3
+	var j := Jobs.make(3, 2)
+	j["tasks"] = [{"k": "panel", "panels": ["door_l"]}]
+	Jobs.take(j, c)
+	c.car_id = j["car"]
+	main.show_garage("Chapa")
+	await frames(4)
+	var g: Garage = main.screen
+	var sh := g.shop
+	var st := func() -> void:
+		await create_timer(1.6).timeout
+		for i in 25: g._process(0.1)
+		await frames(3)
+	await st.call()
+	await shot("chapa_inicio")
+	sh.select("door_l")
+	await st.call()
+	await shot("chapa_puerta")
+	ok(sh.up() == 0, "para chapa va al piso")
+	var n := 0
+	while c.state().next_work("door_l") != "" and n < 10:
+		ok(await press(CarBuild.WORK_LABEL[c.state().next_work("door_l")]), "trabajo de chapa")
+		n += 1
+		if c.state().panels["door_l"]["stage"] == 2: await shot("chapa_masilla")
+	ok(c.state().quality("door_l") > 0.94, "la puerta queda nueva")
+	await shot("chapa_lista")
+	g.set_tab("Encargos")
+	await st.call()
+	await shot("encargos")
+	var m0 := c.money
+	ok(Jobs.pending(j, c).is_empty(), "todo listo: %s" % [Jobs.pending(j, c)])
+	ok(await press("Entregar el auto") and c.money > m0 and not c.is_client(), "entrega y cobra %d de %d" % [c.money - m0, j["pay"]])
+	g.set_tab("Autos")
+	await st.call()
+	await shot("autos")
+
 func varios() -> void:
 	main.career = Career.fresh()
 	var c: Career = main.career
@@ -121,7 +240,7 @@ func varios() -> void:
 	c.machine("bore")
 	c.machine("crank")
 	finish_engine(c, "", RACE)
-	c.car()["parts"]["tires"] = "ti_slick"
+	for q in ["rl", "rr"]: c.state().parts["wheel_" + q]["id"] = "ti_slick"
 	main.show_garage("Banco")
 	await frames(3)
 	var g: Garage = main.screen
@@ -135,7 +254,7 @@ func varios() -> void:
 	await shot("banco_v8")
 	g.set_tab("Puesta a punto")
 	await shot("puesta")
-	g.set_tab("Auto")
+	g.set_tab("Autos")
 	for i in 25: g._process(0.1)
 	await shot("auto")
 	g.set_tab("Picadas")
@@ -194,7 +313,7 @@ func tap(k: Key) -> void:
 	key(k, false)
 	await frames(3)
 
-## Tránsito, caminar, revolver, fletes, encargos y noche.
+## Tránsito, caminar, revolver, encargos y noche.
 func paseo() -> void:
 	main.career = Career.fresh()
 	var c: Career = main.career
@@ -239,17 +358,6 @@ func paseo() -> void:
 			found = true
 			break
 	ok(found, "encuentra un repuesto en %d pilas" % tries)
-	# Flete completo
-	var j := Jobs.make(0, 0)
-	ok(Jobs.take(j, c), "toma un flete")
-	for place in ["from", "to"]:
-		w.feet["pos"] = WorldMap.to_world(w.map.poi(j[place]), Vector2(0, 8))
-		w._scan()
-		ok(w.target.has("job"), w.prompt.text)
-		var m0 := c.money
-		await tap(KEY_F)
-		if place == "to": ok(c.money == m0 + j["pay"], "cobra el flete")
-	ok(c.world["jobs"].is_empty(), "termina el encargo")
 	# Noche
 	c.world["day"] = 0.9
 	w.car.pos = Vector2(town.x, town.y + 46.0)
@@ -265,10 +373,10 @@ func paseo() -> void:
 	ok(not w.beam.visible, "L las apaga")
 	main.show_garage("Encargos")
 	await frames(3)
-	ok(await press("Aceptar el encargo") and c.world["jobs"].size() == 1, "acepta desde el taller")
+	ok(await press("Aceptar el encargo") and c.world["jobs"].size() == 1 and c.is_client(), "acepta desde el taller y queda el auto en el elevador")
 	var d := int(c.world["day"])
 	ok(await press("Dormir hasta") and int(c.world["day"]) == d + 1, "duerme hasta mañana")
-	ok(await press("Abandonar") and c.world["jobs"].is_empty(), "abandona el encargo")
+	ok(await press("Devolverlo") and await press("¿Seguro?") and c.world["jobs"].is_empty(), "abandona el encargo")
 
 func mundo() -> void:
 	main.career = Career.fresh()
@@ -347,10 +455,12 @@ func mundo() -> void:
 	ok(main.screen is Garage, "está en el taller")
 	var g: Garage = main.screen
 	g._use_car(c.cars.keys()[-1])
-	g.set_tab("Auto")
+	g.set_tab("Chapa")
 	await frames(3)
-	ok(await press("Restaurar la carrocería"), "restaura la chapa")
-	ok(c.car()["body"] == 1.0, "queda como nueva")
+	ok(await press("Que el ayudante la deje"), "restaura la chapa")
+	ok(c.car()["body"] > 0.995, "queda como nueva")
+	g.set_tab("Autos")
+	await frames(3)
 	var m := c.money
 	ok(await press("Vender este auto") and c.money == m, "pide confirmación")
 	ok(await press("¿Seguro?") and c.money > m, "vende")

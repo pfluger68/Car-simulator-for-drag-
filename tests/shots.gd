@@ -6,6 +6,9 @@ func run() -> void:
 	out = a[0]
 	Career.path = "user://prueba_foto_%s.json" % a[1]
 	root.size = Vector2i(1280, 720)
+	if OS.has_environment("CALIDAD"):
+		Gfx._loaded = true
+		Gfx.level = int(OS.get_environment("CALIDAD"))
 	main = load("res://game/main.tscn").instantiate()
 	root.add_child(main)
 	main.screen.queue_free()
@@ -18,7 +21,7 @@ func run() -> void:
 		c.add_car("carancho", true)
 		c.car_id = "carancho"
 		c.inventory = c.inventory.filter(func(i): return not RACE.has(i["type"]) or i["engine"] != "quebracho_v8")
-		c.car()["parts"]["tires"] = "ti_slick"
+		for q in ["rl", "rr"]: c.state().parts["wheel_" + q]["id"] = "ti_slick"
 	c.machine("bore")
 	c.machine("crank")
 	finish_engine(c, "valvetrain_0" if a[1] == "taller" else "", RACE if v8 else STOCK)
@@ -26,7 +29,7 @@ func run() -> void:
 	c.beaten = 3
 	match a[1]:
 		"taller", "banco", "auto", "picadas", "encargos":
-			main.show_garage({"taller": "Motor", "banco": "Banco", "auto": "Auto", "picadas": "Picadas", "encargos": "Encargos"}[a[1]])
+			main.show_garage({"taller": "Motor", "banco": "Banco", "auto": "Autos", "picadas": "Picadas", "encargos": "Encargos"}[a[1]])
 			var g: Garage = main.screen
 			g.set_process(false)
 			if a[1] == "encargos":

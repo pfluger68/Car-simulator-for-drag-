@@ -1,0 +1,79 @@
+class_name Gfx
+## Calidad gráfica elegida por el jugador. Se guarda aparte de la partida.
+
+const FILE := "user://grafica.cfg"
+const NAMES := ["Baja", "Media", "Alta", "Ultra"]
+static var level := 2
+static var fullscreen := false
+static var vsync := true
+static var _loaded := false
+static var _envs: Array = []
+
+static func load_file() -> void:
+	if _loaded: return
+	_loaded = true
+	var f := ConfigFile.new()
+	if f.load(FILE) != OK: return
+	level = clampi(int(f.get_value("grafica", "nivel", 2)), 0, 3)
+	fullscreen = bool(f.get_value("grafica", "pantalla", false))
+	vsync = bool(f.get_value("grafica", "vsync", true))
+
+static func save_file() -> void:
+	var f := ConfigFile.new()
+	f.set_value("grafica", "nivel", level)
+	f.set_value("grafica", "pantalla", fullscreen)
+	f.set_value("grafica", "vsync", vsync)
+	f.save(FILE)
+
+static func tune(e: Environment) -> void:
+	load_file()
+	_envs = _envs.filter(func(w): return w.get_ref() != null)
+	_envs.append(weakref(e))
+	_apply_env(e)
+
+static func _apply_env(e: Environment) -> void:
+	e.ssao_enabled = level >= 1
+	e.ssao_radius = 0.6
+	e.ssao_intensity = 2.2
+	e.ssil_enabled = level >= 3
+	e.ssr_enabled = level >= 2
+	e.ssr_max_steps = 64 if level == 2 else 128
+	e.ssr_fade_in = 0.1
+	e.ssr_fade_out = 2.0
+	e.glow_enabled = level >= 1
+
+static func apply(v: Viewport) -> void:
+	load_file()
+	v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][level]
+	v.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if level < 3 else Viewport.SCREEN_SPACE_AA_DISABLED
+	v.use_taa = level == 3
+	v.scaling_3d_scale = 0.77 if level == 0 else 1.0
+	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if level == 0 else Viewport.SCALING_3D_MODE_BILINEAR
+	v.mesh_lod_threshold = [4.0, 2.0, 1.0, 0.5][level]
+	v.positional_shadow_atlas_size = [2048, 4096, 8192, 8192][level]
+	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 4096, 8192][level], true)
+	for w in _envs: if w.get_ref(): _apply_env(w.get_ref())
+	if DisplayServer.get_name() == "headless": return
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	var now := DisplayServer.window_get_mode()
+	if (now == DisplayServer.WINDOW_MODE_FULLSCREEN) != fullscreen: DisplayServer.window_set_mode(want)
+
+static func panel(box: Control, view: Viewport, redo: Callable) -> void:
+	box.add_child(UI.label("Calidad", 20, UI.DIM))
+	var h := HBoxContainer.new()
+	for i in NAMES.size():
+		h.add_child(UI.button(NAMES[i], func():
+			level = i
+			save_file()
+			apply(view)
+			redo.call(), i == level))
+	box.add_child(h)
+	for o in [["Pantalla completa", "fullscreen"], ["Sincronía vertical", "vsync"]]:
+		var on: bool = fullscreen if o[1] == "fullscreen" else vsync
+		box.add_child(UI.button("%s: %s" % [o[0], "sí" if on else "no"], func():
+			if o[1] == "fullscreen": fullscreen = not fullscreen
+			else: vsync = not vsync
+			save_file()
+			apply(view)
+			redo.call()))

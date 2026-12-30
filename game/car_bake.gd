@@ -36,13 +36,6 @@ static func _merge(items: Array) -> ArrayMesh: ## [[Mesh, Material, Transform3D]
 		out.surface_set_material(out.get_surface_count() - 1, mat)
 	return out
 
-static func _collect(n: Node, xf: Transform3D, out: Array) -> void:
-	for c in n.get_children():
-		if not c is Node3D or c is GPUParticles3D: continue
-		var x: Transform3D = xf * c.transform
-		if c is MeshInstance3D: out.append([c.mesh, c.material_override, x])
-		_collect(c, x, out)
-
 static func _find(m: ArrayMesh, mat: Material) -> int:
 	for i in m.get_surface_count(): if m.surface_get_material(i) == mat: return i
 	return -1
@@ -52,22 +45,21 @@ static func _bake(model: String) -> Dictionary:
 	var d := {}
 	if model in ["colectivo", "camion"]: d = _big(model)
 	else:
-		var v := CarView.new()
-		v.setup(model, {"tires": "ti_street"})
-		var list := []
-		_collect(v.hull, Transform3D.IDENTITY, list)
-		d["body"] = _merge(list)
-		d["paint"] = _find(d["body"], v.paint_mat)
-		d["brake"] = _find(d["body"], v.brake_mat)
-		d["head"] = _find(d["body"], v.head_mat)
+		var n: Node = CarView.scene("t_" + model).instantiate()
+		var src: MeshInstance3D = n.find_children("*", "MeshInstance3D", true, false)[0]
+		d["body"] = src.mesh
+		n.free()
+		var c := Catalog.car(model)
+		var b: Dictionary = c["body"]
+		var r: float = c["wheel_r"]
+		var fz: float = b["length"] / 2 - b["front_axle"]
+		d["r"] = r
+		d["nose"] = Vector3(0, b["nose"], b["length"] / 2)
+		d["mats"] = []
+		for s in d["body"].get_surface_count(): d["mats"].append(String(d["body"].surface_get_material(s).resource_name))
+		d["rim"] = "ri_plato" if c["class"] == "clasico" else "ri_chapa" if hash(model) % 3 == 0 else "ri_estrella"
 		d["wheels"] = []
-		for w in v.wheels:
-			list = []
-			_collect(w, Transform3D.IDENTITY, list)
-			d["wheels"].append([_merge(list), w.get_parent().position])
-		d["r"] = v.R
-		d["nose"] = Vector3(0, v.body["nose"], v.L / 2)
-		v.free()
+		for i in 4: d["wheels"].append([null, Vector3((1.0 if i % 2 == 0 else -1.0) * (b["width"] / 2 - 0.12), r, fz if i < 2 else fz - c["wheelbase"])])
 	_cache[model] = d
 	return d
 
@@ -121,18 +113,26 @@ func setup(model: String, color: Color) -> void:
 	var d := _bake(model)
 	var mi := MeshInstance3D.new()
 	mi.mesh = d["body"]
-	mi.set_surface_override_material(d["paint"], CarView.paint(color))
 	brake = glow(Color("ff2a14"), Color("7a1410"))
 	head = glow(Color("ffe9bd"), Color("f4efe0"))
-	mi.set_surface_override_material(d["brake"], brake)
-	mi.set_surface_override_material(d["head"], head)
+	if d.has("mats"):
+		var age := float(hash(color.to_html()) % 100) / 100.0
+		for k in d["mats"].size():
+			var m: String = d["mats"][k]
+			mi.set_surface_override_material(k, head if m in ["headlight", "drl"] else brake if m == "tail" else CarMat.paint(color, {"dirt": 0.1 + age * 0.4, "fade": age * 0.4, "rust": maxf(0.0, age - 0.7) * 0.4}) if m in ["paint", "paintin"] else CarMat.glass(0.1 + age * 0.3) if m == "glass" else CarMat.fixed(m) if CarMat.fixed(m) != null else CarMat.worn(m, 0.1))
+		mi.visibility_range_end = 700.0
+	else:
+		mi.set_surface_override_material(d["paint"], CarView.paint(color))
+		mi.set_surface_override_material(d["brake"], brake)
+		mi.set_surface_override_material(d["head"], head)
 	add_child(mi)
 	for w in d["wheels"]:
 		var pivot := Node3D.new()
 		pivot.position = w[1]
 		add_child(pivot)
-		var wm := MeshInstance3D.new()
-		wm.mesh = w[0]
+		var wm := Node3D.new()
+		if w[0] == null: for p in CarView.wheel({"id": "ti_street", "rim": d["rim"], "wear": 0.2}, Transform3D(Basis.IDENTITY if w[1].x > 0 else Basis(Vector3.UP, PI), Vector3.ZERO), 0.185, d["r"]): wm.add_child(p)
+		else: wm.add_child(Geo.inst(w[0], null))
 		pivot.add_child(wm)
 		wheels.append(wm)
 	radius = d["r"]

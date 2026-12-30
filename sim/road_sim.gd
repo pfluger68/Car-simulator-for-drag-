@@ -16,6 +16,7 @@ var slope := 0.0
 var trees: Array = []
 var extra: Array = []
 var bump := 0.0     # golpe del último cuadro, m/s
+var bump_dir := Vector2.ZERO # x + izquierda, y + adelante
 var delta := 0.0
 var _g := [1.0, 0.0]
 var _box_t := 0.0
@@ -24,6 +25,7 @@ func ratio() -> float:
 	if gear == -1: return -spec["ratios"][0] * 1.08 * spec["final"]
 	return super.ratio()
 
+func steer_in() -> float: return clampf(steer + spec.get("pull", 0.0) * (0.12 + brake * 0.5) * clampf(absf(v) / 12.0, 0.0, 1.0), -1.0, 1.0)
 func forward() -> Vector2: return Vector2(sin(yaw), cos(yaw))
 func left() -> Vector2: return Vector2(cos(yaw), -sin(yaw))
 
@@ -81,13 +83,13 @@ func _step() -> void:
 	var fx := mu * nr * shape
 	var jw := 2.4 + 0.06 * gr * gr
 	wheel_w += (tc * gr * 0.93 - fx * r) / jw * DT
-	var brk := brake * 1300.0 + handbrake * 2600.0
+	var brk: float = brake * 1300.0 * spec.get("brake_r", 1.0) + handbrake * 2600.0
 	if brk > 0.0: wheel_w = move_toward(wheel_w, 0.0, brk / jw * DT)
 	# Dirección: menos ángulo a mayor velocidad
-	delta = move_toward(delta, steer * lerpf(0.58, 0.09, clampf(absf(v) / 38.0, 0.0, 1.0)), 1.5 * DT)
+	delta = move_toward(delta, steer_in() * lerpf(0.58, 0.09, clampf(absf(v) / 38.0, 0.0, 1.0)), 1.5 * DT)
 	var la: float = spec["wb"] * (1.0 - spec["front"])
 	var lb: float = spec["wb"] * spec["front"]
-	var fbrake := brake * mu * nf * 0.92 * signf(v)
+	var fbrake: float = brake * mu * nf * minf(1.06, 0.92 * spec.get("brake_f", 1.0)) * signf(v)
 	var ax := 0.0
 	var res: float = 0.5 * AIR * spec["cda"] * v * absf(v) + (0.013 + _g[1]) * m * G * clampf(v, -1.0, 1.0) + m * G * slope
 	var ay := 0.0
@@ -131,7 +133,9 @@ func _collide() -> void:
 		var vel := forward() * v + left() * vy
 		var into := -vel.dot(n)
 		if into > 0.0:
-			bump = maxf(bump, into)
+			if into > bump:
+				bump = into
+				bump_dir = Vector2(-n.dot(left()), -n.dot(f))
 			vel += n * into * 1.15
 			vel *= 0.97
 			v = vel.dot(forward())

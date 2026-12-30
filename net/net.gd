@@ -11,7 +11,7 @@ signal tree_go(t0: float)
 signal race_over(verdict: Dictionary)
 signal roam_state(id: int, p: PackedFloat32Array)
 
-const PROTO := 4
+const PROTO := 5
 const PORT := 47710
 const MAX_PLAYERS := 8
 const NAME_LEN := 18
@@ -195,9 +195,11 @@ static func clean_profile(p: Variant) -> Dictionary:
 	var mo: Variant = p.get("model")
 	var ti: Variant = p.get("tires")
 	var co: Variant = p.get("color")
+	var ri: Variant = p.get("rims")
 	return {"name": nm if nm != "" else "Piloto",
 		"model": mo if mo is String and Catalog.cars().has(mo) else "tero",
 		"tires": ti if ti is String and Catalog.part(ti).get("type", "") == "tires" else "ti_street",
+		"rims": ri if ri is String and Catalog.part(ri).get("type", "") == "rims" else "ri_chapa", "body": clean_num(p.get("body", 1.0), 0.05, 1.0),
 		"color": co if co is String and Color.html_is_valid(co) else "#999999",
 		"hp": clean_num(p.get("hp"), 0, 2000), "money": int(clean_num(p.get("money"), 0, 1e9)),
 		"ok": p.get("ok") is bool and p["ok"], "where": p["where"] if p.get("where") in ["taller", "carrera", "mapa"] else "taller",

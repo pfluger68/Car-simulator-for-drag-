@@ -1,28 +1,59 @@
 class_name Studio
 ## Luz y ambiente compartidos.
 
+static var _skies := {}
+
+static func world_mat(shader: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://game/shaders/%s.gdshader" % shader)
+	for t in {"asf": "asfalto", "rip": "ripio", "pas": "pasto", "rev": "revoque", "lad": "ladrillo", "oxi": "oxido"}.keys():
+		var n: String = {"asf": "asfalto", "rip": "ripio", "pas": "pasto", "rev": "revoque", "lad": "ladrillo", "oxi": "oxido"}[t]
+		for k in ["c", "n"]: m.set_shader_parameter("%s_%s" % [t, k], CarMat.tex("%s_%s" % [n, k]))
+	m.set_shader_parameter("mask", preload("res://assets/texturas/mascara.webp"))
+	return m
+
+## Cielo con una foto de luz real, para que la pintura y los cromados reflejen algo.
+static func photo_sky(name: String) -> Sky:
+	if not _skies.has(name):
+		var pm := PanoramaSkyMaterial.new()
+		pm.panorama = load("res://assets/luz/%s.exr" % name)
+		var s := Sky.new()
+		s.sky_material = pm
+		s.radiance_size = Sky.RADIANCE_SIZE_256
+		_skies[name] = s
+	return _skies[name]
+
+static func photo(name: String, energy := 1.0) -> Environment:
+	var e := environment(Color.WHITE, Color.WHITE, Color.WHITE, 1.0)
+	e.sky = photo_sky(name)
+	e.background_energy_multiplier = energy
+	return e
+
 static func environment(sky_top: Color, sky_low: Color, ground: Color, energy: float) -> Environment:
 	var e := Environment.new()
 	var sky := Sky.new()
-	var pm := ProceduralSkyMaterial.new()
-	pm.sky_top_color = sky_top
-	pm.sky_horizon_color = sky_low
-	pm.ground_horizon_color = sky_low.lerp(ground, 0.5)
-	pm.ground_bottom_color = ground
-	pm.sun_angle_max = 8.0
+	var pm := ShaderMaterial.new()
+	pm.shader = preload("res://game/shaders/cielo.gdshader")
+	pm.set_shader_parameter("noise", preload("res://assets/texturas/nubes.webp"))
+	pm.set_shader_parameter("top", sky_top)
+	pm.set_shader_parameter("low", sky_low)
+	pm.set_shader_parameter("ground_far", sky_low.lerp(ground, 0.5))
+	pm.set_shader_parameter("ground_near", ground)
 	sky.sky_material = pm
 	e.sky = sky
 	e.background_mode = Environment.BG_SKY
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.ambient_light_energy = energy
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 1.1
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_white = 5.0
+	e.tonemap_exposure = 1.0
 	e.ssao_enabled = true
 	e.ssao_radius = 0.25
 	e.ssao_intensity = 2.0
 	e.glow_enabled = true
-	e.glow_intensity = 0.25
-	e.glow_hdr_threshold = 2.0
+	e.glow_intensity = 0.12
+	e.glow_hdr_threshold = 1.6
+	Gfx.tune(e)
 	return e
 
 static func light(world: Node3D) -> void:

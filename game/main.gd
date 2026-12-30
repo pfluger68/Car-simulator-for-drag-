@@ -5,6 +5,8 @@ var career: Career
 var screen: Node
 var sound: Sound
 var net: Net
+var welcome := false  # al entrar al taller por primera vez se abre la ayuda
+var _fps: Label
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
@@ -15,12 +17,33 @@ func _ready() -> void:
 	net.main = self
 	add_child(net)
 	Gfx.apply(get_viewport())
+	var top := CanvasLayer.new()
+	top.layer = 20
+	add_child(top)
+	_fps = UI.label("", 20, UI.GREEN, "SemiBold")
+	_fps.position = Vector2(8, 2)
+	_fps.add_theme_color_override("font_outline_color", Color.BLACK)
+	_fps.add_theme_constant_override("outline_size", 5)
+	top.add_child(_fps)
 	show_menu()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if career: career.save()
 		get_tree().quit()
+
+var _fps_t := 0.0
+func _process(dt: float) -> void:
+	_fps.visible = Gfx.fps
+	_fps_t -= dt
+	if not Gfx.fps or _fps_t > 0.0: return
+	_fps_t = 0.4
+	_fps.text = "%d cuadros por segundo" % Engine.get_frames_per_second()
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not (e is InputEventKey and e.pressed and not e.echo): return
+	if e.physical_keycode == KEY_F1 and screen and screen.get("ui") is Control and not (screen is RaceScreen and screen.race.phase != DragRace.STAGING):
+		Help.open(screen.ui, career, 4 if screen is WorldScreen else 5 if screen is RaceScreen else 0)
 
 func _swap(n: Node) -> void:
 	sound.stop_engine()

@@ -85,7 +85,7 @@ func _world_shot(c: Career, what: String) -> void:
 	if what == "pueblo":
 		at = town["pos"] + Vector2(0, WorldMap.BLOCK * 0.5)
 		yaw = PI / 2
-		c.world["day"] = 0.12
+		c.world["day"] = 0.3
 	elif what == "vereda":
 		at = town["pos"] + Vector2(-WorldMap.BLOCK * 0.5 + 40.0, WorldMap.BLOCK * 0.5 - 8.0)
 		yaw = PI * 0.62

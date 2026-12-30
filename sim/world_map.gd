@@ -47,6 +47,7 @@ func _init() -> void:
 	_make_roads()
 	_make_pois()
 	_make_buildings()
+	_make_streets()
 
 ## --- Terreno ---
 
@@ -249,7 +250,7 @@ func _make_buildings() -> void:
 			for bz in int(t["nz"]):
 				var c := origin + Vector2(bx + 0.5, bz + 0.5) * BLOCK
 				if bx == int(t["nx"]) / 2 and bz == int(t["nz"]) / 2: # plaza
-					for i in 16: _solid(c + Vector2.from_angle(TAU * i / 16.0) * (30.0 if i % 2 else 21.0), Vector2(0.2, 0.2), 0.0, rng.randf_range(6, 9), "arbol", rng.randf())
+					for i in 16: _solid(c + Vector2.from_angle(TAU * (i + 0.5) / 16.0) * (30.0 if i % 2 else 21.0), Vector2(0.2, 0.2), 0.0, rng.randf_range(6, 9), "arbol", rng.randf())
 					continue
 				for side in 4: # faroles y árboles de vereda
 					for u in [17.0, -32.0]: _solid(c + Vector2(u, (BLOCK - STREET) / 2.0 - 0.5).rotated(-side * PI / 2), Vector2(0.1, 0.1), side * PI / 2, 6.0, "farol")
@@ -312,6 +313,38 @@ func _make_buildings() -> void:
 				_put(q, 0, -34, 30, 14, 5.0, "casco", 0.0, 0.5)
 				_put(q, 42, -14, 18, 12, 6.0, "granero", 0.0, 0.3)
 				_put(q, -44, -12, 12, 9, 4.2, "galpon", 0.0, 0.7)
+
+const PARKED := ["tero", "nandu", "benteveo", "churrinche", "picaflor", "hornero", "calandria", "aguilucho", "chimango", "cardenal", "martineta", "cascarudo", "huron", "coipo"]
+
+## Lo que llena las calles: autos estacionados, cestos, carteles de esquina y fuentes.
+func _make_streets() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED + 21
+	for t in TOWNS:
+		var o: Vector2 = t["pos"] - Vector2(t["nx"], t["nz"]) * BLOCK / 2.0
+		_solid(o + (Vector2(int(t["nx"]) / 2, int(t["nz"]) / 2) + Vector2(0.5, 0.5)) * BLOCK, Vector2(2.6, 2.6), 0.0, 0.7, "fuente")
+		var rim := STREET / 2.0 + 0.7
+		for x in int(t["nx"]) + 1:
+			for z in int(t["nz"]) + 1:
+				var p := o + Vector2(x, z) * BLOCK
+				var at := Vector2(-1.0 if x > 0 else 1.0, -1.0 if z > 0 else 1.0)
+				_solid(p + at * rim, Vector2(0.05, 0.05), 0.0, 2.9, "esquina", float((x * 31 + z) % 1000))
+				if rng.randf() < 0.5: _solid(p + at * rim + Vector2(at.x * 3.4, 0.0), Vector2(0.22, 0.22), 0.0, 0.95, "cesto", rng.randf())
+		for axis in 2:
+			var along := Vector2(1, 0) if axis == 0 else Vector2(0, 1)
+			var lines := int(t["nz"] if axis == 0 else t["nx"]) + 1
+			var blocks := int(t["nx"] if axis == 0 else t["nz"])
+			for l in lines:
+				for b in blocks:
+					for way in [-1.0, 1.0]:
+						var d: Vector2 = along * way
+						var right := Vector2(-d.y, d.x)
+						var mid := o + Vector2(l * BLOCK, l * BLOCK) * (Vector2.ONE - along) + along * (b + 0.5) * BLOCK
+						for k in range(-5, 6):
+							if rng.randf() > (0.17 if t["id"] == "pampero" else 0.09): continue
+							var c := mid + along * (k * 5.9 + rng.randf_range(-0.4, 0.4)) + right * (STREET / 2.0 - 0.95)
+							_solid(c, Vector2(0.86, 2.1), atan2(d.x, d.y) + rng.randf_range(-0.025, 0.025), 1.4, "auto", rng.randf())
+							solids[-1]["model"] = PARKED[rng.randi() % PARKED.size()]
 
 func _fence(q: Dictionary, r: float) -> void: ## alambrado con portón al frente
 	_put(q, 0, -r, r * 2, 0.3, 2.2, "chapa")

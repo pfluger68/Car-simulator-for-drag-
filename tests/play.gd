@@ -58,6 +58,7 @@ func run() -> void:
 	var a := OS.get_cmdline_user_args()
 	out = a[0]
 	Career.path = "user://prueba_%s.json" % a[1]
+	if FileAccess.file_exists(Profile.file()): DirAccess.remove_absolute(Profile.file()) # perfil de una corrida anterior
 	root.size = Vector2i(1600, 900) if a.size() < 3 else Vector2i(1280, 720)
 	if OS.has_environment("CALIDAD"):
 		Gfx._loaded = true
@@ -86,6 +87,8 @@ func taller() -> void:
 	var cost := c.money
 	ok(await press("−0,25"), "compra cojinetes de la submedida")
 	ok(c.money < cost, "se descontó la plata")
+	ok(c.build().has_slot("main_bearings"), "y quedan puestos en un solo toque")
+	g._take_off("main_bearings")
 	await create_timer(1.0).timeout
 	for i in 25: g._process(0.1)
 	await frames(4)
@@ -317,7 +320,7 @@ func pista() -> void:
 	print("tiempos ", l["times"], " reacción ", l["reaction"])
 	ok(r.over and l["done"] and not l["foul"], "la pasada terminó")
 	ok(r.race.winner() == 0, "le gana al primer rival")
-	ok(c.money == m0 + 250 and c.beaten == 1, "cobra el premio y desbloquea al siguiente")
+	ok(c.money == m0 + 250 + Help.REWARD and c.beaten == 1, "cobra el premio (y el primer paso) y desbloquea al siguiente")
 	await create_timer(0.5).timeout
 	await shot("pista_planilla")
 	ok(await press("Volver al taller"), "vuelve al taller")
@@ -488,5 +491,131 @@ func mundo() -> void:
 	main.show_menu()
 	await frames(3)
 	ok(await press("Partida nueva") and main.screen is MainMenu, "partida nueva avisa antes de borrar")
-	ok(await press("Se borra la partida") and main.screen is Garage, "y empieza de cero")
-	ok(main.career.cars.size() == 1, "con un solo auto")
+	ok(await press("Se borra la partida") and main.screen is MainMenu, "pide nombre y país")
+	(main.screen.find_children("Apodo", "LineEdit", true, false)[0] as LineEdit).text = "Tito  "
+	ok(await press("Empezar") and main.screen is Garage and Profile.player == "Tito", "y empieza de cero")
+	ok(main.career.cars.size() == 2 and main.career.out_block() == "", "con un auto que anda y otro para armar: %s" % main.career.out_block())
+	ok(Help.is_open(main.screen.ui), "la primera vez se abre la ayuda")
+
+## Lo que pidió el jugador: filtro que falta, ayuda, perfil y prueba libre.
+func novedades() -> void:
+	Profile.player = "Ana"
+	Profile.country = "uy"
+	Profile._from = Profile.file()
+	main.career = Career.fresh_running()
+	var c: Career = main.career
+	ok(c.out_block() == "", "el auto inicial sale a la calle")
+	c.car_id = c.cars.keys()[1]
+	c.car_id = "tero"
+	main.show_garage("Motor")
+	await frames(4)
+	var g: Garage = main.screen
+	ok(find_button("Filtro y aceite,") == null, "motor completo: nada que falte")
+	g.select("oil_filter")
+	ok(await press("Sacar la pieza") and not c.build().has_slot("oil_filter"), "saca el filtro")
+	ok(find_button("Filtro y aceite,") != null, "avisa que falta el filtro")
+	g.select("oil_pan") # toca otra pieza, como hizo el jugador
+	await frames(2)
+	ok(find_button("Filtro y aceite,") != null, "el aviso sigue mirando otra pieza")
+	await shot("falta_filtro")
+	ok(await press("Filtro y aceite,") and g.selected == "oil_filter", "el aviso lleva a la pieza")
+	await shot("falta_filtro_2")
+	var m0 := c.money
+	ok(await press("$ ") and c.build().has_slot("oil_filter") and c.money < m0, "comprar lo deja puesto")
+	ok(c.build().items["oil_filter"]["wear"] < 0.05, "es el nuevo")
+	g._take_off("oil_filter")
+	g.set_tab("Mecánica")
+	await frames(3)
+	ok(await press("Filtro de aceite del motor") and g.shop.sel == "oil", "Mecánica también avisa")
+	await create_timer(1.6).timeout
+	for i in 25: g._process(0.1)
+	await shot("falta_filtro_mec")
+	ok(await press(Catalog.part("oil_mineral")["name"]) and c.build().has_slot("oil_filter"), "y lo resuelve ahí mismo")
+	ok(c.did("pieza"), "primer paso: cambiar una pieza")
+	g.shop.select("")
+	await frames(2)
+	ok(await press("Revisión completa") and c.did("revision"), "primer paso: revisión")
+	await tap(KEY_F1)
+	ok(Help.is_open(g.ui), "F1 abre la ayuda")
+	await shot("ayuda")
+	var h: Help = g.ui.get_children().filter(func(n): return n is Help)[0]
+	for i in Help.PAGES.size():
+		h.show_page(i)
+		await frames(2)
+		await shot("ayuda_%d" % i)
+	await tap(KEY_ESCAPE)
+	ok(not Help.is_open(g.ui), "Esc la cierra")
+	# Motor vacío: comprar todo junto
+	g._use_car(c.cars.keys()[1])
+	g.set_tab("Motor")
+	await frames(3)
+	ok(find_button("Ir a la Rectificadora") != null, "avisa que antes va la rectificadora")
+	await shot("motor_vacio")
+	c.money = 5000
+	c.machine("bore")
+	c.machine("crank")
+	g.refresh()
+	await frames(2)
+	ok(await press("Comprar todo lo que falta"), "compra todo junto")
+	ok(c.missing_parts().all(func(m): return not m["have"].is_empty()), "no queda nada por comprar")
+	finish_engine(c, "", {})
+	ok(c.build().can_start(), "con eso el motor arranca")
+	c.stats["wins"] = 3
+	g.set_tab("En línea")
+	await frames(2)
+	ok(await press("Mi perfil"), "abre el perfil")
+	await shot("perfil")
+	ok(await press("Cambiar nombre"), "edita")
+	await shot("perfil_editar")
+	(g.find_children("Apodo", "LineEdit", true, false)[0] as LineEdit).text = "Rayo"
+	ok(await press("Guardar perfil") and c.profile()["name"] == "Rayo" and c.profile()["country"] == "uy", "guarda el nombre")
+	c.save()
+	Profile._from = ""
+	ok(Career.load_saved().stats["wins"] == 3 and Career.load_saved().profile()["name"] == "Rayo", "queda guardado")
+	# Prueba libre
+	var saved := FileAccess.get_file_as_string(Career.path)
+	main.show_menu()
+	await frames(3)
+	await shot("menu")
+	ok(await press("Prueba libre"), "prueba libre")
+	await shot("prueba")
+	ok(await press("Recorrer la ciudad") and main.screen is WorldScreen, "sale a la ciudad")
+	var w: WorldScreen = main.screen
+	ok(w.own and w.map.in_town(w.car.pos) == 1, "en auto propio y en el centro")
+	for i in 40: await physics_frame
+	ok(w.rides.size() > 2, "con tránsito")
+	key(KEY_W, true)
+	for i in 500: await physics_frame
+	key(KEY_W, false)
+	ok(w.car.v > 5.0 and w.car.bump < 3.0, "anda: %d km/h" % int(w.car.v * 3.6))
+	await tap(KEY_ESCAPE)
+	ok(await press("Salir al menú"), "vuelve al menú")
+	ok(FileAccess.get_file_as_string(Career.path) == saved, "la partida no se tocó")
+	await press("Prueba libre")
+	ok(await press("Probar una picada") and main.screen is RaceScreen, "picada de prueba")
+	var r: RaceScreen = main.screen
+	ok(r.auto and r.foe != null, "con caja automática y rival")
+	await _auto_pass(r, 0.25)
+	var l: Dictionary = r.race.lanes[0]
+	ok(r.over and l["done"] and not l["foul"], "corre con W sola: %s" % [l["times"]])
+	ok(l["reaction"] > 0.2 and l["reaction"] < 0.9, "la reacción es la del jugador: %.2f" % l["reaction"])
+	await shot("prueba_planilla")
+	ok(await press("Correr de nuevo"), "otra")
+	r = main.screen
+	await _auto_pass(r, -0.8)
+	ok(r.race.lanes[0]["foul"], "si sale antes, pierde")
+
+## Una pasada con la automática. wait: segundos desde la verde.
+func _auto_pass(r: RaceScreen, wait: float) -> void:
+	await frames(2)
+	await tap(KEY_ENTER)
+	for i in 6000:
+		await physics_frame
+		if r.race.since_green() > wait:
+			break
+	key(KEY_W, true)
+	for i in 6000:
+		await physics_frame
+		if r.over: break
+	key(KEY_W, false)
+	await frames(3)

@@ -7,6 +7,7 @@ const TABS := ["Motor", "Rectificadora", "Puesta a punto", "Banco", "Mecánica",
 const STAND := Workshop.STAND
 const ON_CAR := ["Mecánica", "Chapa", "Autos", "Picadas", "Encargos", "En línea"]
 const FREE := ["rod_caps"]
+const MISSING := Color("f0954a")
 
 var main: Node
 var start_tab := "Motor"
@@ -74,6 +75,10 @@ func _ready() -> void:
 	main.net.changed.connect(_net_changed)
 	main.net.notice.connect(func(t): say(t))
 	main.net.set_where("taller", career.profile())
+	if main.welcome and not career.demo and not career.did("ayuda"):
+		career.stats["did"].append("ayuda")
+		Help.open(ui, career)
+	main.welcome = false
 
 func b() -> EngineBuild: return career.build()
 
@@ -128,13 +133,14 @@ func _build_ui() -> void:
 	h.add_child(gap)
 	money = UI.label("", 28, UI.YELLOW, "Bold")
 	h.add_child(money)
+	h.add_child(UI.button("Ayuda", func(): Help.open(ui, career)))
 	h.add_child(UI.button("Salir a la ruta", func():
 		if busy: return
 		if career.is_client():
 			_use_car(career.own_cars()[0]) # a la ruta se sale con el propio
 		career.save()
 		main.show_world(), true))
-	h.add_child(UI.button("Guardar y salir", func():
+	h.add_child(UI.button("Salir al menú" if career.demo else "Guardar y salir", func():
 		if busy: return
 		career.save()
 		main.show_menu()))
@@ -212,6 +218,12 @@ func _build_tools() -> void:
 func _set_nm(v: float) -> void:
 	wrench_nm = clampf(v, 5, 160)
 	nm_label.text = "%d Nm" % int(wrench_nm)
+
+## Avisa y paga un primer paso.
+func step_done(what: String) -> void:
+	var n := career.done_step(what)
+	if n > 0: say.call_deferred("Primer paso hecho. Ganaste %s." % UI.money(n))
+	money.text = UI.money(career.money)
 
 func say(text: String, bad := false) -> void:
 	toast.text = text
@@ -342,7 +354,7 @@ func _fill_checklist() -> void:
 			col = UI.GREEN if tight else UI.YELLOW
 		elif open:
 			mark = "+"
-			col = UI.INK
+			col = MISSING
 		var bt := Button.new()
 		bt.flat = true
 		bt.focus_mode = Control.FOCUS_NONE
@@ -381,9 +393,10 @@ func flip(on: bool) -> void:
 
 func _panel_engine() -> void:
 	var step := b().next_step()
-	guide.text = step["text"] + "." if career.assist else "Guía apagada. Elegí una pieza de la lista o hacé clic en el motor."
+	guide.text = _guide(step) if career.assist else "Guía apagada. Elegí una pieza de la lista o hacé clic en el motor."
 	for id in view.bolts: view.refresh_bolts(id)
 	var id := active_slot()
+	_missing_box()
 	if id == "":
 		_title(b().def()["name"], "Elegí un componente de la lista.")
 		_measures()
@@ -407,7 +420,11 @@ func _panel_engine() -> void:
 			var q := b().clamp_quality(id)
 			UI.row(side, "Calidad del apriete", "%d %%" % int(q * 100), UI.GREEN if q > 0.9 else UI.YELLOW)
 		_describe(p)
-		side.add_child(UI.button("Sacar la pieza", func(): _take_off(id)))
+		var over := b().dependents(id)
+		if over.is_empty(): side.add_child(UI.button("Sacar la pieza", func(): _take_off(id)))
+		else:
+			side.add_child(UI.label("Para sacarla, antes va afuera:", 19, UI.DIM))
+			for o in over.slice(0, 4): side.add_child(UI.button(b().slot(o)["label"], func(): select(o)))
 		if type == "rings" and not b().has_slot("piston_0"):
 			_slider("ring_gap")
 			UI.row(side, "Medida recomendada", "%s a %s mm" % [UI.num(b().ring_gap_spec()[0]), UI.num(b().ring_gap_spec()[1])])
@@ -422,6 +439,40 @@ func _panel_engine() -> void:
 			view.show_ghost(id)
 			_offer(id, type)
 	_measures()
+
+func _guide(step: Dictionary) -> String:
+	if step["kind"] != "place": return step["text"] + ("" if step["text"].ends_with(".") else ".")
+	var type := b().set_type(step["slot"])
+	var name: String = b().slot(step["slot"])["label"].to_lower()
+	if b().items.has(type) or career.available(type, b().engine_id).any(career.usable): return step["text"] + "."
+	return "Te falta comprar: %s%s. Elegí uno a la derecha y queda puesto." % [name, career.size_text(type)]
+
+## Qué falta en el motor, siempre arriba de todo. Tocar un renglón lleva a esa pieza.
+func _missing_box() -> void:
+	var list := career.missing_parts()
+	if list.is_empty(): return
+	side.add_child(UI.label("Te falta poner", 24, MISSING, "Bold"))
+	for m in list.slice(0, 4):
+		var where: String = "%s" % UI.money(m["cost"]) if m["have"].is_empty() else "en el estante"
+		var bt := UI.button("%s, %s" % [b().slot(m["slot"])["label"] if m["type"] in ["oil_filter", "head_gasket"] else Catalog.type_label(m["type"]), where], func(): select(m["slot"]))
+		bt.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		side.add_child(bt)
+	if list.size() > 4: side.add_child(UI.label("y %d más" % (list.size() - 4), 19, UI.DIM))
+	var buy := list.filter(func(m): return m["have"].is_empty())
+	if career.needs_machining():
+		side.add_child(UI.label("Antes de comprar pasá por la Rectificadora: cambia la medida de los pistones y los cojinetes.", 19, UI.YELLOW, "Medium", true))
+		side.add_child(UI.button("Ir a la Rectificadora", func(): set_tab("Rectificadora")))
+	elif buy.size() > 1:
+		var total := 0
+		for m in buy: total += m["cost"]
+		var all := UI.button("Comprar todo lo que falta  %s" % UI.money(total), func():
+			if not career.buy_missing(): return
+			main.sound.fx("click")
+			say("Compraste %d repuestos. Están en el estante, listos para colocar." % buy.size())
+			refresh())
+		all.disabled = career.money < total
+		side.add_child(all)
+		if career.money < total: side.add_child(UI.label("No te alcanza. Los encargos y las changas dejan plata.", 18, UI.DIM, "Medium", true))
 
 func _item_name(it: Dictionary) -> String:
 	var n: String = Catalog.part(it["id"])["name"]
@@ -462,14 +513,11 @@ func _offer(id: String, type: String) -> void:
 		side.add_child(UI.button("Colocar", func(): _place(id, {}), true))
 		return
 	var have := career.available(type, b().engine_id)
-	if not have.is_empty():
-		_head("En el estante")
-		for it in have:
-			var ok := career.fits(it)
-			side.add_child(UI.button("Colocar: " + _item_name(it), func(): _place(id, it), ok))
-			if not (career.fits(it)): side.add_child(UI.label("Ojo: la medida no corresponde a este motor o la pieza ya fue usada.", 17, UI.RED, "Medium", true))
-			side.get_child(-1 if ok else -2).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_head("Comprar")
+	have.sort_custom(func(i, j): return i["wear"] < j["wear"])
+	var good := have.any(career.usable)
+	if good: _shelf(id, have)
+	_head("Comprar y poner")
+	var first := true
 	for p in Catalog.parts()[type]:
 		var sizes: Array = p.get("sizes", [0])
 		side.add_child(UI.label(p["name"], 20, UI.INK, "SemiBold", true))
@@ -478,14 +526,31 @@ func _offer(id: String, type: String) -> void:
 			var txt := UI.money(Catalog.price(p["id"], b().engine_id))
 			if sizes.size() > 1: txt = ("Estándar" if sz == 0 else ("+" if type in ["pistons", "rings"] else "−") + UI.num(sz)) + "  " + txt
 			var right: bool = sizes.size() == 1 or absf(sz - career.right_size(type)) < 0.01
-			var bt := UI.button(txt, func(): _buy(p["id"], sz), career.assist and right and have.is_empty())
+			var bt := UI.button(txt, func(): _buy(id, p["id"], sz), career.assist and right and first and not good)
+			if right: first = false
 			bt.disabled = career.money < Catalog.price(p["id"], b().engine_id)
 			h.add_child(bt)
 		side.add_child(h)
+	if career.money < Catalog.price(Catalog.parts()[type][0]["id"], b().engine_id): side.add_child(UI.label("No te alcanza la plata. Buscá un encargo o una changa en Picadas.", 18, UI.RED, "Medium", true))
+	if not good and not have.is_empty(): _shelf(id, have)
 
-func _buy(pid: String, size: float) -> void:
-	if career.buy(pid, b().engine_id, size).is_empty(): say("No te alcanza la plata.", true)
-	else: main.sound.fx("click")
+func _shelf(id: String, have: Array) -> void:
+	_head("En el estante")
+	for it in have:
+		var ok := career.usable(it)
+		var bt := UI.button("Colocar: " + _item_name(it), func(): _place(id, it), ok)
+		bt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		side.add_child(bt)
+		if not career.fits(it): side.add_child(UI.label("Ojo: la medida no corresponde a este motor o la pieza ya fue usada.", 17, UI.RED, "Medium", true))
+		elif not ok: side.add_child(UI.label("Está gastada. Conviene una nueva.", 17, UI.YELLOW, "Medium", true))
+
+func _buy(id: String, pid: String, size: float) -> void:
+	var it := career.buy(pid, b().engine_id, size)
+	if it.is_empty(): say("No te alcanza la plata.", true)
+	elif career.fits(it):
+		_place(id, it)
+		return
+	else: say("La compraste, pero esa medida no va en este motor. Quedó en el estante.", true)
 	refresh()
 
 func _measures() -> void:
@@ -535,6 +600,9 @@ func _take_off(id: String) -> void:
 	main.sound.fx("ratchet")
 	selected = id
 	refresh()
+	if b().items.has(b().set_type(id)): return # quedan otras del mismo juego puestas
+	var stock := career.available(b().set_type(id), b().engine_id)
+	say("Sacaste: %s. %s" % [b().slot(id)["label"].to_lower(), "Quedó en el estante, por si la querés volver a usar." if not stock.is_empty() and career.usable(stock[-1]) else "Está gastada. Comprá la nueva a la derecha y queda puesta."])
 
 func _tighten(id: String, i: int) -> void:
 	var s := b().slot(id)
@@ -770,7 +838,10 @@ func _panel_races() -> void:
 	_title("Picadas", "400 metros, luz verde y a fondo.")
 	var why := career.out_block()
 	var ready := why == ""
-	if not ready: side.add_child(UI.label(why, 20, UI.RED, "Medium", true))
+	if not ready:
+		side.add_child(UI.label(why, 20, UI.RED, "Medium", true))
+		for k in career.own_cars(): if k != career.car_id and career.out_block(k) == "": side.add_child(UI.button("Usar el %s, que está listo" % career.car_name(k), func(): _use_car(k), true))
+	side.add_child(UI.button("Cómo se corre", func(): Help.open(ui, career, 5)))
 	if career.best_et > 0.0: UI.row(side, "Tu mejor tiempo", UI.num(career.best_et) + " s", UI.YELLOW)
 	var solo := UI.button("Pasada de prueba (%s por presentarte)" % UI.money(60), func(): _go(-1))
 	solo.disabled = not ready
@@ -823,7 +894,8 @@ func _panel_jobs() -> void:
 		var bt := UI.button("Entregar el auto y cobrar", func():
 			var n := Jobs.deliver(j, career)
 			if n < 0: return
-			say("Cobraste %s." % UI.money(n))
+			var won := career.done_step("encargo")
+			say("Cobraste %s.%s" % [UI.money(n), " Primer paso hecho: %s más." % UI.money(won) if won > 0 else ""])
 			main.sound.fx("place")
 			_use_car(career.car_id), left.is_empty())
 		bt.disabled = not left.is_empty()
@@ -861,6 +933,18 @@ func _job_text(j: Dictionary, today: int, cb: CarBuild = null) -> void:
 
 ## --- En línea ---
 
+const NO_ENGINE := "El motor de este auto no arranca, así que todavía no podés correr. Terminalo, o probá con un auto prestado desde Prueba libre, en el menú."
+
+func _name_card() -> void:
+	Profile.load_file()
+	var h := HBoxContainer.new()
+	h.add_child(Flag.make(Profile.country, 24))
+	var l := UI.label(career.profile()["name"], 25, UI.INK, "Bold")
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	h.add_child(UI.button("Mi perfil", func(): Profile.popup(ui, career, refresh)))
+	side.add_child(h)
+
 var _addr := ""
 var _chat := ""
 
@@ -868,15 +952,19 @@ func _panel_online() -> void:
 	var net: Net = main.net
 	_title("En línea", "Salas de 2 a %d jugadores para picadas entre amigos." % Net.MAX_PLAYERS)
 	if not net.active():
-		_head("Tu nombre")
-		var nm := _line(career.player_name, "Nombre", Net.NAME_LEN, func(t): career.player_name = t)
-		nm.name = "Nombre"
+		_name_card()
+		_head("Practicar solo")
+		side.add_child(UI.label("Tres pilotos de la computadora aceptan desafíos, te desafían y andan por el mapa. No hace falta internet.", 19, UI.DIM, "Medium", true))
+		side.add_child(UI.button("Sala de práctica", func():
+			net.practice(career.profile())
+			refresh(), true))
+		if not b().can_start(): side.add_child(UI.label(NO_ENGINE, 19, UI.YELLOW, "Medium", true))
 		_head("Crear una sala")
 		side.add_child(UI.label("Tu PC hace de servidor. Pasales el código a tus amigos.", 19, UI.DIM, "Medium", true))
 		side.add_child(UI.button("Crear sala", func():
 			var e := net.host(career.profile())
 			if e != "": say(e, true)
-			refresh(), true))
+			refresh()))
 		_head("Entrar a una sala")
 		var ad := _line(_addr, "Código o dirección IP", 60, func(t): _addr = t)
 		ad.name = "Codigo"
@@ -885,7 +973,10 @@ func _panel_online() -> void:
 			say(e if e != "" else "Conectando...", e != "")
 			refresh()))
 		return
-	if net.is_host():
+	if net.bots:
+		_head("Sala de práctica")
+		side.add_child(UI.label("Funciona igual que una sala con amigos. Si salís a la ruta los vas a cruzar: acercate y apretá F para desafiarlos.", 19, UI.DIM, "Medium", true))
+	elif net.is_host():
 		_head("Código de la sala")
 		for q in net.codes():
 			var h := HBoxContainer.new()
@@ -900,11 +991,15 @@ func _panel_online() -> void:
 		side.add_child(UI.label(net.port_status, 18, UI.DIM, "Medium", true))
 	elif not net.ready_in_room:
 		side.add_child(UI.label("Conectando...", 22, UI.YELLOW))
+	if not b().can_start(): side.add_child(UI.label(NO_ENGINE, 19, UI.YELLOW, "Medium", true))
 	_head("Jugadores")
 	for id in net.players:
 		var p: Dictionary = net.players[id]
 		var me: bool = id == net.me()
-		side.add_child(UI.label(p["name"] + (" (vos)" if me else ""), 23, UI.INK, "SemiBold"))
+		var nh := HBoxContainer.new()
+		nh.add_child(Flag.make(p["country"], 18))
+		nh.add_child(UI.label(p["name"] + (" (vos)" if me else ""), 23, UI.INK, "SemiBold"))
+		side.add_child(nh)
 		side.add_child(UI.label("%s, %s. %s" % [Catalog.car(p["model"])["name"], "%d cv" % int(p["hp"]) if p["ok"] else "motor sin terminar", {"taller": "En el taller", "carrera": "Corriendo", "mapa": "En la ruta"}.get(p["where"], "")], 18, UI.DIM, "Medium", true))
 		if me: continue
 		var can: bool = p["ok"] and p["where"] != "carrera" and b().can_start() and net.race.is_empty()
@@ -913,7 +1008,7 @@ func _panel_online() -> void:
 			var bt := UI.button("Desafiar" if stake == 0 else "Por " + UI.money(stake), func():
 				net.challenge(id, stake)
 				say("Desafío enviado a %s." % p["name"]))
-			bt.disabled = not can or career.money < stake
+			bt.disabled = not can or (stake > 0 and (career.demo or career.money < stake))
 			hh.add_child(bt)
 		side.add_child(hh)
 	_head("Charla")
@@ -1003,11 +1098,11 @@ func _click(pos: Vector2, right: bool) -> void:
 		var type := b().set_type(id)
 		var item := {}
 		if not b().items.has(type):
-			var have := career.available(type, b().engine_id).filter(func(i): return career.fits(i))
+			var have := career.available(type, b().engine_id).filter(career.usable)
 			if have.is_empty():
 				selected = id
 				refresh()
-				say("No tenés esa pieza a medida. Comprala en el panel de la derecha.")
+				say("No tenés una que sirva. Tocá el precio a la derecha: se compra y queda puesta.")
 				return
 			item = have[0]
 		_place(id, item)
@@ -1020,7 +1115,8 @@ func _hover_at(pos: Vector2) -> void:
 	var s := b().slot(h["slot"])
 	hover.text = s["label"]
 	if h["bolt"] >= 0 and b().has_slot(h["slot"]): hover.text = "Tornillo: %d de %d Nm" % [int(b().installed[h["slot"]]["bolts"][h["bolt"]]), int(s["spec"])]
-	elif h["slot"] == view.ghost_slot: hover.text = "Clic para colocar: " + s["label"].to_lower()
+	elif h["slot"] == view.ghost_slot: hover.text = "Falta: %s. Clic para colocar" % s["label"].to_lower()
+	else: hover.text += ". Clic derecho la saca"
 	hover.reset_size()
 	hover.position = pos + Vector2(18, 14)
 

@@ -6,6 +6,8 @@ const NAMES := ["Baja", "Media", "Alta", "Ultra"]
 static var level := 2
 static var fullscreen := false
 static var vsync := true
+static var fps := false
+static var volume := 1.0
 static var _loaded := false
 static var _envs: Array = []
 
@@ -17,12 +19,16 @@ static func load_file() -> void:
 	level = clampi(int(f.get_value("grafica", "nivel", 2)), 0, 3)
 	fullscreen = bool(f.get_value("grafica", "pantalla", false))
 	vsync = bool(f.get_value("grafica", "vsync", true))
+	fps = bool(f.get_value("grafica", "cuadros", false))
+	volume = clampf(float(f.get_value("grafica", "volumen", 1.0)), 0.0, 1.0)
 
 static func save_file() -> void:
 	var f := ConfigFile.new()
 	f.set_value("grafica", "nivel", level)
 	f.set_value("grafica", "pantalla", fullscreen)
 	f.set_value("grafica", "vsync", vsync)
+	f.set_value("grafica", "cuadros", fps)
+	f.set_value("grafica", "volumen", volume)
 	f.save(FILE)
 
 static func tune(e: Environment) -> void:
@@ -44,6 +50,7 @@ static func _apply_env(e: Environment) -> void:
 
 static func apply(v: Viewport) -> void:
 	load_file()
+	loud()
 	v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][level]
 	v.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if level < 3 else Viewport.SCREEN_SPACE_AA_DISABLED
 	v.use_taa = level == 3
@@ -59,8 +66,10 @@ static func apply(v: Viewport) -> void:
 	var now := DisplayServer.window_get_mode()
 	if (now == DisplayServer.WINDOW_MODE_FULLSCREEN) != fullscreen: DisplayServer.window_set_mode(want)
 
+static func loud() -> void: AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+
 static func panel(box: Control, view: Viewport, redo: Callable) -> void:
-	box.add_child(UI.label("Calidad", 20, UI.DIM))
+	box.add_child(UI.label("Calidad gráfica", 20, UI.DIM))
 	var h := HBoxContainer.new()
 	for i in NAMES.size():
 		h.add_child(UI.button(NAMES[i], func():
@@ -69,11 +78,23 @@ static func panel(box: Control, view: Viewport, redo: Callable) -> void:
 			apply(view)
 			redo.call(), i == level))
 	box.add_child(h)
-	for o in [["Pantalla completa", "fullscreen"], ["Sincronía vertical", "vsync"]]:
-		var on: bool = fullscreen if o[1] == "fullscreen" else vsync
+	for o in [["Pantalla completa", "fullscreen"], ["Sincronía vertical", "vsync"], ["Mostrar cuadros por segundo", "fps"]]:
+		var on: bool = {"fullscreen": fullscreen, "vsync": vsync, "fps": fps}[o[1]]
 		box.add_child(UI.button("%s: %s" % [o[0], "sí" if on else "no"], func():
 			if o[1] == "fullscreen": fullscreen = not fullscreen
+			elif o[1] == "fps": fps = not fps
 			else: vsync = not vsync
 			save_file()
 			apply(view)
 			redo.call()))
+	box.add_child(UI.label("Volumen", 20, UI.DIM))
+	var s := HSlider.new()
+	s.max_value = 1.0
+	s.step = 0.05
+	s.value = volume
+	s.focus_mode = Control.FOCUS_NONE
+	s.value_changed.connect(func(q):
+		volume = q
+		loud())
+	s.drag_ended.connect(func(_c): save_file())
+	box.add_child(s)

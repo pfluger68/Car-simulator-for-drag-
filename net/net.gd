@@ -11,7 +11,7 @@ signal tree_go(t0: float)
 signal race_over(verdict: Dictionary)
 signal roam_state(id: int, p: PackedFloat32Array)
 
-const PROTO := 6
+const PROTO := 7
 const PORT := 47710
 const MAX_PLAYERS := 8
 const NAME_LEN := 18
@@ -19,6 +19,7 @@ const CHAT_LEN := 140
 const ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 var main: Node
+var bots: Bots         # pilotos de la sala de práctica, o null
 var players := {}      # id -> perfil
 var chat_log: Array = []
 var race := {}         # carrera en curso {id, a, b, stake}
@@ -47,7 +48,7 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(func(): _drop("No se pudo entrar. Revisá el código y que el puerto UDP %d esté abierto en la PC que creó la sala." % PORT))
 	multiplayer.server_disconnected.connect(func(): _drop("Se cerró la sala."))
 
-func active() -> bool: return multiplayer.multiplayer_peer != null and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer
+func active() -> bool: return bots != null or multiplayer.multiplayer_peer != null and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer
 func is_host() -> bool: return active() and multiplayer.is_server()
 func me() -> int: return multiplayer.get_unique_id() if active() and ready_in_room else 0
 func local() -> float: return Time.get_ticks_usec() / 1e6
@@ -79,8 +80,26 @@ func join(address: String, profile: Dictionary) -> String:
 	_connect_t = local()
 	return ""
 
+## Sala de práctica: no abre ningún puerto ni usa la red.
+func practice(profile: Dictionary) -> void:
+	leave()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	ready_in_room = true
+	_off = 0.0
+	players = {1: clean_profile(profile)}
+	bots = Bots.new()
+	bots.net = self
+	bots.fill(players[1])
+	add_child(bots)
+	_system("Sala de práctica. Los tres pilotos son de la computadora.")
+	bots.talk(Bots.FIRST, "Llegó gente nueva. ¿Quién se anima a una picada?")
+
 func leave() -> void:
-	if active(): multiplayer.multiplayer_peer.close()
+	if bots:
+		remove_child(bots)
+		bots.queue_free()
+		bots = null
+	elif active(): multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = null
 	ready_in_room = false
 	players = {}
@@ -196,7 +215,7 @@ static func clean_profile(p: Variant) -> Dictionary:
 	var ti: Variant = p.get("tires")
 	var co: Variant = p.get("color")
 	var ri: Variant = p.get("rims")
-	return {"name": nm if nm != "" else "Piloto",
+	return {"name": nm if nm != "" else "Piloto", "country": p["country"] if p.get("country") is String and Flag.NAMES.has(p["country"]) else "",
 		"model": mo if mo is String and Catalog.cars().has(mo) else "tero",
 		"tires": ti if ti is String and Catalog.part(ti).get("type", "") == "tires" else "ti_street",
 		"rims": ri if ri is String and Catalog.part(ri).get("type", "") == "rims" else "ri_chapa", "body": clean_num(p.get("body", 1.0), 0.05, 1.0),
@@ -282,6 +301,7 @@ func _where(p: Variant) -> void:
 func _apply_where(id: int, p: Variant) -> void:
 	if not players.has(id): return
 	players[id] = clean_profile(p)
+	if bots and id == 1 and race.is_empty(): bots.fill(players[1])
 	_roster.rpc(players)
 
 func say(t: String) -> void:
@@ -294,7 +314,9 @@ func _chat(t: Variant) -> void:
 
 func _relay_chat(id: int, t: Variant) -> void:
 	var c := clean_text(t, CHAT_LEN)
-	if c != "" and players.has(id): _system.rpc("%s: %s" % [players[id]["name"], c])
+	if c == "" or not players.has(id): return
+	_system.rpc("%s: %s" % [players[id]["name"], c])
+	if bots and id == 1: bots.heard(c)
 
 ## --- Desafíos ---
 
@@ -315,10 +337,12 @@ func _handle_challenge(from: int, to: int, stake: int) -> void:
 		_tell(from, "Los dos motores tienen que arrancar.")
 		return
 	_offers["%d>%d" % [from, to]] = stake
-	if to == 1: _offer(from, stake)
+	if bots and Bots.is_bot(to): bots.asked(to, from, stake)
+	elif to == 1: _offer(from, stake)
 	else: _offer.rpc_id(to, from, stake)
 
 func _tell(id: int, t: String) -> void:
+	if bots and Bots.is_bot(id): return
 	if id == 1: notice.emit(t)
 	else: _note.rpc_id(id, t)
 
@@ -383,6 +407,7 @@ func _open_race(info: Dictionary) -> void:
 	race = info
 	ghosts = {}
 	_close_prompt()
+	if bots: bots.opened(info)
 	# Corren los dos; los que están en la pestaña de la sala miran
 	var mine: bool = me() in [info["a"], info["b"]]
 	if mine and main.career: main.career.save()
@@ -407,7 +432,9 @@ func _handle_arm(id: int) -> void:
 		_tree.rpc(race["t0"])
 
 @rpc("authority", "call_local", "reliable")
-func _tree(t0: float) -> void: tree_go.emit(t0)
+func _tree(t0: float) -> void:
+	if bots: bots.lights(t0)
+	tree_go.emit(t0)
 
 func send_state(p: PackedFloat32Array) -> void:
 	if active(): _state.rpc(p)
@@ -472,6 +499,7 @@ func _verdict(v: Dictionary) -> void:
 	var mine: bool = me() in [race["a"], race["b"]]
 	var stake: int = race["stake"]
 	race = {}
+	if bots: bots.finished(v, stake)
 	# Si el que tenía que pagar o cobrar ya salió de la pista, se liquida igual
 	if mine and not (main.screen is RaceScreen and not main.screen.online.is_empty()) and v["winner"] != 0:
 		main.career.money = maxi(0, main.career.money + (stake if v["winner"] == me() else -stake))

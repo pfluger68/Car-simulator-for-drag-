@@ -81,7 +81,7 @@ def build(id):
     sill_y = (.30 if mod else .315) + s.up
     band('bumper_f', bump_.difference(hls).difference(unary_union(opens)).difference(box(-9, -1, 0, 9)))
     brim('bumper_f', 0, fs - GAP / 2)
-    if mod: band('bumper_f', LineString([(0, .235), (s1 * .72, .235)]).buffer(.003).intersection(box(0, 0, 9, 9)), 'black', 0, depth=-.001)
+    if mod: band('bumper_f', LineString([(0, .235 + s.up), (s1 * .72, .235 + s.up)]).buffer(.003).intersection(box(0, 0, 9, 9)), 'black', 0, depth=-.001)
     band('fender_l', fend.difference(hls)); brim('fender_l', fs + GAP / 2, sdf - GAP / 2)
     # Labio negro bajo la trompa y bajo la cola
     def lip(n, a, z, y0, y1, out, mat='trim'):

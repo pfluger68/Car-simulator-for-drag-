@@ -18,6 +18,7 @@ func run() -> void:
 	c.machine("head")
 	finish_engine(c)
 	c.money = 5000
+	c.stats["did"].append("picada") # el premio del primer paso no entra en estas cuentas
 	main.show_garage("En línea")
 	await frames(2)
 	var net: Net = main.net

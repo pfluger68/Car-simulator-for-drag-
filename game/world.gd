@@ -64,6 +64,7 @@ func _ready() -> void:
 	world.setup(at)
 	traffic = Traffic.new(map)
 	CarBake.warm()
+	if main.net.bots: main.net.bots.join_traffic(traffic, at)
 	crowd = Crowd.new()
 	add_child(crowd)
 	_spawn_car(at, yaw)
@@ -189,7 +190,7 @@ func _ui() -> void:
 	ui.add_child(hud)
 	prompt = _banner(Control.PRESET_CENTER_BOTTOM, -120, 24)
 	toast = _banner(Control.PRESET_CENTER_TOP, 26, 26)
-	say("W acelera, S frena y da marcha atrás, A y D doblan. G bajar del auto, L luces, M mapa.", 9.0)
+	say("W acelera, S frena y da marcha atrás, A y D doblan. G bajar del auto, M mapa, C cámara, F1 ayuda.", 9.0)
 
 func _banner(preset: int, y: float, size: int) -> Label:
 	var l := UI.label("", size, UI.INK, "SemiBold")
@@ -212,7 +213,7 @@ func close_panel() -> void:
 	if big_map: big_map.queue_free()
 	big_map = null
 
-func busy() -> bool: return panel != null or big_map != null
+func busy() -> bool: return panel != null or big_map != null or Help.is_open(ui)
 
 func _card(w: float) -> VBoxContainer:
 	close_panel()
@@ -282,15 +283,18 @@ func open_menu() -> void:
 		reset_to_road()
 		close_panel()))
 	v.add_child(UI.button("Volver al taller en grúa  %s" % UI.money(fee), _go_home))
-	v.add_child(UI.button("Gráficos", _graphics))
-	v.add_child(UI.button("Guardar y salir al menú", func():
+	v.add_child(UI.button("Ayuda (F1)", func():
+		close_panel()
+		Help.open(ui, career, 4)))
+	v.add_child(UI.button("Opciones", _graphics))
+	v.add_child(UI.button("Salir al menú" if career.demo else "Guardar y salir al menú", func():
 		_remember()
 		career.save()
 		main.show_menu()))
 
 func _graphics() -> void:
 	var v := _card(430)
-	v.add_child(UI.label("Gráficos", 36, UI.INK, "Bold"))
+	v.add_child(UI.label("Opciones", 36, UI.INK, "Bold"))
 	Gfx.panel(v, get_viewport(), _graphics)
 	v.add_child(UI.button("Volver", open_menu))
 
@@ -385,10 +389,32 @@ func _toggle_map() -> void:
 func _use() -> void:
 	if busy() or target.is_empty(): return
 	if target.has("f"): open_find(target)
+	elif target.has("rival"): _dare(target["rival"])
 	elif target.has("search"): _rummage(target)
 	elif target.has("ride"): _toggle_foot()
 	elif target["kind"] == "taller": _enter("Motor")
 	else: _enter("Picadas")
+
+func _dare(id: int) -> void:
+	if not main.net.players.has(id): return
+	if not own:
+		say("Para correr necesitás tu auto en condiciones, no la camioneta prestada.")
+		return
+	var v := _card(400)
+	v.add_child(UI.label("Desafiar a %s" % main.net.name_of(id), 34, UI.INK, "Bold", true))
+	for stake in [0, 200, 1000]:
+		var b := UI.button("Sin apuesta" if stake == 0 else "Por " + UI.money(stake), func():
+			close_panel()
+			main.net.challenge(id, stake)
+			say("Desafío enviado a %s." % main.net.name_of(id)), stake == 0)
+		b.disabled = stake > 0 and (career.demo or career.money < stake)
+		v.add_child(b)
+	v.add_child(UI.button("Seguir viaje", close_panel))
+
+## Avisa y paga un primer paso.
+func _step_done(what: String) -> void:
+	var n := career.done_step(what)
+	if n > 0: say("Primer paso hecho. Ganaste %s." % UI.money(n), 5.0)
 
 func _controls(dt: float) -> void:
 	var k := func(a: int, b: int) -> float: return 1.0 if Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b) else 0.0
@@ -452,11 +478,15 @@ func _physics_process(dt: float) -> void:
 		_brk += absf(car.v) * dt / 1000.0 * car.brake
 		_slid += absf(car.v) * dt / 1000.0 * clampf(absf(car.slip) + absf(car.vy) * 0.1, 0.0, 1.0)
 		if _km > 0.5: _wear()
+	career.stats["km"] += absf(car.v) * dt / 1000.0
+	_trip += absf(car.v) * dt / 1000.0
+	if _trip > 1.0: _step_done("ruta")
 	_send_t += dt
 	if _send_t > 0.05 and main.net.active():
 		_send_t = 0.0
 		main.net.send_roam(Roam.pack_walk(feet["pos"], feet["yaw"], feet["v"], main.net.now()) if on_foot else Roam.pack(car, main.net.now()))
 
+var _trip := 0.0
 var _km := 0.0
 var _brk := 0.0
 var _slid := 0.0
@@ -662,7 +692,7 @@ func _step_traffic(dt: float) -> void:
 	var f := car.forward()
 	var obs := [[car.pos + f * 1.3, 1.0], [car.pos, 1.0], [car.pos - f * 1.3, 1.0]]
 	if on_foot: obs.append([feet["pos"], 0.5])
-	for id in others: if others[id].has("pos"): obs.append([others[id]["pos"], 1.9])
+	for id in others: if others[id].has("pos") and not Bots.is_bot(id): obs.append([others[id]["pos"], 1.9])
 	traffic.update(main.net.now(), dt, here(), obs, density())
 	car.extra = parked + traffic.boxes(here(), 25.0)
 
@@ -670,6 +700,7 @@ func _draw_traffic(dt: float) -> void:
 	var made := 0
 	for i in traffic.cars.size():
 		var c: Dictionary = traffic.cars[i]
+		if c.has("bot"): continue # se ve como un jugador más
 		if not c["near"]:
 			if rides.has(i):
 				rides[i].queue_free()
@@ -724,7 +755,8 @@ func _scan() -> void:
 		var d: float = me.distance_to(q["pos"])
 		if d < q["r"] + 45.0 and not q["id"] in career.world["known"]:
 			career.world["known"].append(q["id"])
-			say("Lugar nuevo: %s, %s." % [WorldMap.KINDS[q["kind"]]["label"].to_lower(), q["name"]])
+			var won := career.done_step("lugar")
+			say("Lugar nuevo: %s, %s.%s" % [WorldMap.KINDS[q["kind"]]["label"].to_lower(), q["name"], " Primer paso hecho: ganaste %s." % UI.money(won) if won > 0 else ""], 4.5 if won == 0 else 6.0)
 		if d < 480.0 and not finds.has(q["id"]):
 			finds[q["id"]] = []
 			for f in Finds.at(q, career): to_build.append([q["id"], f])
@@ -748,9 +780,16 @@ func _scan() -> void:
 		var s := map.searchable(me)
 		if s >= 0 and not Finds.search_id(s, career) in career.world["searched"]: target = {"search": s}
 		elif me.distance_to(car.pos) < 3.6: target = {"ride": true}
+	if target.is_empty() and main.net.race.is_empty():
+		var close := 13.0
+		for id in others:
+			if others[id].has("pos") and others[id]["pos"].distance_to(me) < close:
+				close = others[id]["pos"].distance_to(me)
+				target = {"rival": id}
 	if target.is_empty(): for id in ["taller", "pista"]: if _at(id): target = map.poi(id)
 	prompt.text = ""
-	if target.has("search"): prompt.text = "F  Revolver " + ("la pila" if map.solids[target["search"]]["kind"] == "pila" else "el galpón")
+	if target.has("rival"): prompt.text = "F  Desafiar a %s" % main.net.name_of(target["rival"])
+	elif target.has("search"): prompt.text = "F  Revolver " + ("la pila" if map.solids[target["search"]]["kind"] == "pila" else "el galpón")
 	elif target.has("ride"): prompt.text = "G  Subir al auto"
 	elif absf(car.v) < 4.0 and not target.is_empty():
 		prompt.text = "F  Ver el %s" % Catalog.car(target["f"]["model"])["name"] if target.has("f") else "F  Entrar al taller" if target["kind"] == "taller" else "F  Ir a las picadas"

@@ -9,6 +9,8 @@ var money := 1900
 var car_id := "tero" # auto en uso: clave de "cars", no el modelo
 var cars := {}        # clave -> {"model", "parts": {tipo: id}, "engine": EngineBuild, "color", "body"}
 var player_name := "Piloto"
+var demo := false     # prueba libre: no se guarda
+var stats := {"races": 0, "wins": 0, "net_races": 0, "net_wins": 0, "km": 0.0, "top": 0.0, "did": []}
 var world := {"day": 0.3, "known": ["taller", "pista"], "bought": [], "haggled": [], "searched": [], "jobs": [], "jobs_seen": [], "rep": 0}
 var inventory: Array = []
 var beaten := 0
@@ -59,6 +61,41 @@ static func fresh() -> Career:
 	var c := Career.new()
 	c.add_car("tero", true)
 	return c
+
+## Con un Tero que anda pero pide mantenimiento, y un segundo auto para armarle el motor.
+static func fresh_running() -> Career:
+	var c := Career.new()
+	c.money = 1500
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var eng: String = Catalog.car("tero")["engine"]
+	c.cars["tero"] = {"model": "tero", "color": Catalog.car("tero")["color"], "body": 0.8, "parts": {"gearbox": "gb_4", "diff": "df_373", "tires": "ti_street", "suspension": "su_std"}, "engine": used_engine(eng, 0.18, false, rng), "state": CarBuild.generate("tero", 21, 0.82, 0.42)}
+	c.sync("tero")
+	c.add_car("picaflor", true)
+	return c
+
+## Prueba libre: cualquier auto, en buen estado, y plata para jugar con todo.
+static func trial(model_id: String) -> Career:
+	var c := Career.new()
+	c.demo = true
+	c.money = 60000
+	c.car_id = model_id
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	c.cars[model_id] = {"model": model_id, "color": Catalog.car(model_id)["color"], "body": 1.0, "parts": {"gearbox": "gb_4c", "diff": "df_373", "tires": "ti_street", "suspension": "su_std"}, "engine": used_engine(Catalog.car(model_id)["engine"], 0.03, false, rng), "state": CarBuild.generate(model_id, 7, 1.0, 0.0, "", "ri_estrella")}
+	c.beaten = Catalog.rivals().size() - 1
+	c.world["known"] = WorldMap.get_map().pois.map(func(q): return q["id"])
+	c.sync(model_id)
+	return c
+
+func did(what: String) -> bool: return what in stats["did"]
+
+## Marca un primer paso. Devuelve lo que paga, o 0 si ya estaba hecho.
+func done_step(what: String) -> int:
+	if did(what) or demo: return 0
+	stats["did"].append(what)
+	money += Help.REWARD
+	return Help.REWARD
 
 func new_key(id: String) -> String:
 	var key := id
@@ -263,7 +300,8 @@ func vehicle_spec() -> Dictionary:
 ## Lo que ven los demás jugadores de la sala.
 func profile() -> Dictionary:
 	var ok := build().can_start()
-	return {"name": player_name, "model": model(), "color": cars[car_id]["color"], "tires": car()["parts"]["tires"], "rims": car()["parts"].get("rims", "ri_chapa"), "body": car()["body"], "hp": EngineModel.summary(build())["hp"] if ok else 0.0, "ok": ok, "money": money}
+	Profile.load_file()
+	return {"name": Profile.player if Profile.player != "" else player_name, "country": Profile.country, "model": model(), "color": cars[car_id]["color"], "tires": car()["parts"]["tires"], "rims": car()["parts"].get("rims", "ri_chapa"), "body": car()["body"], "hp": EngineModel.summary(build())["hp"] if ok else 0.0, "ok": ok, "money": 0 if demo else money}
 
 static func rival_spec(r: Dictionary) -> Dictionary:
 	var s := VehicleSim.spec_for(r["car"], {"gearbox": "gb_4c" if r["skill"] > 0.7 else "gb_4", "diff": "df_373" if r["hp"] < 400 else "df_411", "tires": "ti_street", "suspension": "su_drag" if r["skill"] > 0.7 else "su_std"},
@@ -272,7 +310,8 @@ static func rival_spec(r: Dictionary) -> Dictionary:
 	return s
 
 func save() -> void:
-	var out := {"version": 1, "money": money, "car_id": car_id, "inventory": inventory, "beaten": beaten, "best_et": best_et, "assist": assist, "player_name": player_name, "world": world, "cars": {}}
+	if demo: return
+	var out := {"version": 1, "money": money, "car_id": car_id, "inventory": inventory, "beaten": beaten, "best_et": best_et, "assist": assist, "player_name": player_name, "stats": stats, "world": world, "cars": {}}
 	for id in cars:
 		out["cars"][id] = cars[id].duplicate()
 		out["cars"][id]["engine"] = cars[id]["engine"].to_dict()
@@ -295,6 +334,8 @@ static func load_saved() -> Career:
 	c.assist = d["assist"]
 	c.world.merge(d.get("world", {}), true)
 	c.player_name = d.get("player_name", "Piloto")
+	if d.get("stats") is Dictionary: c.stats.merge(d["stats"], true)
+	for k in ["races", "wins", "net_races", "net_wins"]: c.stats[k] = int(c.stats[k])
 	for id in d["cars"]:
 		var k: Dictionary = d["cars"][id]
 		var mod: String = k.get("model", id) # las partidas viejas usaban el modelo como clave
@@ -329,6 +370,8 @@ func do_step(prefer := {}) -> String:
 			var item := {}
 			if not b.items.has(type):
 				var opts := available(type, b.engine_id).filter(func(i): return fits(i))
+				opts.sort_custom(func(i, j): return i["wear"] < j["wear"])
+				if prefer.has(type): opts = opts.filter(usable)
 				if opts.is_empty() and prefer.has(type):
 					opts = [buy(prefer[type], b.engine_id, right_size(type))]
 				if opts.is_empty() or opts[0].is_empty():
@@ -336,6 +379,43 @@ func do_step(prefer := {}) -> String:
 				item = opts[0]
 			return place(s["slot"], item)
 	return ""
+
+## Sirve para armar: la medida es la justa y no es un repuesto de desgaste ya gastado.
+func usable(item: Dictionary) -> bool:
+	return fits(item) and (item["wear"] < 0.3 or not item["type"] in ["oil_filter", "head_gasket", "rings", "main_bearings", "rod_bearings", "spark_plugs"])
+
+## Lo que falta en el motor, un renglón por juego de piezas, en orden de armado:
+## {"type", "slot", "have" (repuesto que ya tenés, o {}), "part", "size", "cost"}.
+func missing_parts() -> Array:
+	var b := build()
+	var out := []
+	var seen := {}
+	for s in b.slots():
+		var type := b.set_type(s["id"])
+		if b.has_slot(s["id"]) or seen.has(type): continue
+		seen[type] = true
+		var have: Dictionary = b.items.get(type, {})
+		if have.is_empty():
+			var stock := available(type, b.engine_id).filter(usable)
+			stock.sort_custom(func(i, j): return i["wear"] < j["wear"])
+			if not stock.is_empty(): have = stock[0]
+		var p: Dictionary = Catalog.parts()[type][0]
+		if type == "valvetrain" and p["max_lift"] < b.item_part("cam").get("lift", 0.0): p = Catalog.parts()[type][-1]
+		out.append({"type": type, "slot": s["id"], "have": have, "part": p["id"], "size": right_size(type), "cost": 0 if not have.is_empty() else Catalog.price(p["id"], b.engine_id)})
+	return out
+
+func buy_missing() -> bool:
+	var list := missing_parts().filter(func(m): return m["have"].is_empty())
+	var total := 0
+	for m in list: total += m["cost"]
+	if money < total: return false
+	for m in list: buy(m["part"], build().engine_id, m["size"])
+	return true
+
+## Todavía conviene rectificar antes de comprar pistones o cojinetes.
+func needs_machining() -> bool:
+	if build().has_slot("main_bearings"): return false
+	return build().items["block"]["wear"] > 0.08 or find_loose("crank").get("wear", 0.0) > 0.04
 
 func right_size(type: String) -> float:
 	var b := build()

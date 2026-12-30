@@ -169,7 +169,20 @@ func jobs_box() -> void:
 		var ok := Jobs.done(t, g.career.car())
 		side().add_child(UI.label(("✓  " if ok else "·  ") + Jobs.task_text(t, cb()), 20, UI.GREEN if ok else UI.INK, "Medium", true))
 
+## Lo que está afuera del auto o del motor. Tocar un renglón lleva a esa pieza.
+func missing_box() -> void:
+	var off := CarBuild.slot_names().filter(func(s): return not cb().parts.has(s) and s != sel)
+	var eng := g.career.missing_parts()
+	if off.is_empty() and (eng.is_empty() or sel == "oil"): return
+	side().add_child(UI.label("Te falta poner", 24, Garage.MISSING, "Bold"))
+	for s in off.slice(0, 5): _btn(cb().label(s), func(): select(s)).alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if off.size() > 5: _note("y %d más" % (off.size() - 5))
+	if eng.size() == 1 and eng[0]["type"] == "oil_filter":
+		if sel != "oil": _btn("Filtro de aceite del motor", func(): select("oil")).alignment = HORIZONTAL_ALIGNMENT_LEFT
+	elif not eng.is_empty(): _btn("Motor: %s%s" % [Catalog.type_label(eng[0]["type"]).to_lower(), " y %d más" % (eng.size() - 1) if eng.size() > 1 else ""], func(): g.set_tab("Motor")).alignment = HORIZONTAL_ALIGNMENT_LEFT
+
 func panel_mech() -> void:
+	missing_box()
 	if sel == "":
 		g._title(g.career.car_name(), "Auto de un cliente" if g.career.is_client() else "En el elevador")
 		jobs_box()
@@ -184,6 +197,7 @@ func panel_mech() -> void:
 			_btn("Revisión completa  %s" % UI.money(CHECK), func():
 				if not pay(CHECK): return
 				for s in CarBuild.slot_names() + FLUIDS.keys(): cb().seen[s] = true
+				g.step_done("revision")
 				changed())
 		else:
 			var bad := CarBuild.slot_names().filter(func(s): return cb().parts.has(s) and cb().wear(s) >= 0.7)
@@ -255,6 +269,7 @@ func take(id: String) -> void:
 	last[id] = r["item"]
 	sel = id
 	changed()
+	g.say("Sacaste: %s. %s" % [cb().label(id).to_lower(), "Está gastada: elegí la nueva a la derecha." if r["item"]["wear"] > 0.5 else "Quedó en el estante. A la derecha la volvés a usar o comprás otra."])
 
 func put(id: String, it: Dictionary) -> void:
 	if not _reach(id): return
@@ -269,6 +284,7 @@ func put(id: String, it: Dictionary) -> void:
 	g.career.inventory.erase(it)
 	sel = id
 	if CarBuild.spec(id)[0] > 0: g._set_nm(CarBuild.spec(id)[1])
+	if it["wear"] < 0.05: g.step_done("pieza")
 	changed("place")
 
 func _empty() -> void:
@@ -281,6 +297,7 @@ func _empty() -> void:
 	var have := g.career.inventory.filter(func(i): return i["type"] == type)
 	if not have.is_empty(): g._head("En el estante")
 	for it in have: _btn("Colocar: " + item_name(it) + ("  y llanta de chapa %s" % UI.money(Catalog.price("ri_chapa", "")) if type == "tires" and it.get("rim", "") == "" else ""), func(): put(sel, it), it["wear"] < 0.3)
+	var fresh := not have.any(func(i): return i["wear"] < 0.3)
 	if type == "tires":
 		var old: Dictionary = last.get(sel, {})
 		if not old.is_empty() and old in g.career.inventory:
@@ -302,12 +319,12 @@ func _empty() -> void:
 				old["rim"] = p["id"]
 				put(sel, old), false, g.career.money < p["price"])
 			return
-	g._head("Comprar y colocar")
+	g._head("Comprar y poner")
 	for p in Catalog.parts()[type]:
 		var n: int = int(p["price"]) + (int(Catalog.part("ri_chapa")["price"]) if type == "tires" else 0)
 		_btn("%s%s  %s" % [p["name"], " con llanta de chapa" if type == "tires" else "", UI.money(n)], func():
 			if not _reach(sel) or not pay(n): return
-			put(sel, CarBuild.item(p["id"], 0.0, "ri_chapa" if type == "tires" else "")), false, g.career.money < n)
+			put(sel, CarBuild.item(p["id"], 0.0, "ri_chapa" if type == "tires" else "")), fresh and p == Catalog.parts()[type][0], g.career.money < n)
 
 func tighten(id: String, i: int) -> void:
 	if i < 0: return
@@ -329,6 +346,7 @@ func helper(id: String, pid: String, cost: int) -> void:
 		cb().parts[id].erase("rim")
 	var old := swap(cb(), id, it)
 	if not old.is_empty(): g.career.inventory.append(old)
+	g.step_done("pieza")
 	changed()
 
 func helper_rim(id: String, rim: String, cost: int) -> void:
@@ -391,7 +409,7 @@ func _fluid() -> void:
 			_state_row("Aceite", 1.0 - oil["life"])
 			UI.row(side(), "Tapón del cárter", "afuera" if oil["plug"] < 0.0 else "%d Nm" % int(oil["plug"]), UI.GREEN if absf(oil["plug"] - CarBuild.DRAIN_NM) < 5.0 else UI.RED)
 			if not e.has_slot("oil_filter"):
-				_note("El motor está desarmado. Terminalo en la pestaña Motor antes de cargarle aceite.", UI.YELLOW)
+				_no_filter()
 				return
 			UI.row(side(), "Filtro", "nuevo" if e.items["oil_filter"]["wear"] < 0.1 else "usado", UI.GREEN if e.items["oil_filter"]["wear"] < 0.1 else UI.YELLOW)
 			g._head("1. Vaciar")
@@ -401,11 +419,16 @@ func _fluid() -> void:
 				oil["level"] = 0.0
 				changed(), oil["life"] < 0.6 and oil["plug"] >= 0.0, oil["plug"] < 0.0)
 			g._head("2. Filtro")
+			if e.items["oil_filter"]["wear"] < 0.1: _note("✓  Ya tiene filtro nuevo.", UI.GREEN)
+			elif oil["plug"] >= 0.0: _note("Primero sacá el tapón y vaciá el aceite. Después se cambia el filtro.")
+			else: _note("Tocá uno: se compra y queda puesto. El viejo se tira.")
 			for p in Catalog.parts()["oil_filter"]:
 				var n := Catalog.price(p["id"], e.engine_id)
 				_btn("%s  %s" % [p["name"], UI.money(n)], func():
 					if not _reach("oil") or not pay(n): return
 					e.items["oil_filter"] = EngineBuild.new_item(p["id"], e.engine_id)
+					e.refresh_health()
+					g.step_done("pieza")
 					changed("place"), oil["plug"] < 0.0 and e.items["oil_filter"]["wear"] >= 0.1, oil["plug"] >= 0.0 or g.career.money < n)
 			g._head("3. Tapón, a %d Nm" % int(CarBuild.DRAIN_NM))
 			_btn("Poner el tapón" if oil["plug"] < 0.0 else "Apretar el tapón", func():
@@ -419,6 +442,10 @@ func _fluid() -> void:
 					oil["plug"] = nm
 				changed("click"), oil["plug"] >= 0.0 and oil["plug"] < 25.0)
 			g._head("4. Cargar, con el auto abajo")
+			if up() == 2 and oil["plug"] > 20.0: _btn("Bajar el auto", func():
+				raise(0.0)
+				g.refresh(), oil["level"] < 0.95)
+			if oil["plug"] < 0.0: _note("Falta poner el tapón.")
 			_btn("Agregar medio litro  %s" % UI.money(4), func():
 				if up() == 2:
 					g.say("Bajá el auto para cargar por la tapa de válvulas.", true)
@@ -452,6 +479,31 @@ func _fluid() -> void:
 				cb().align = 0.0
 				changed(), true, not ok or absf(cb().align) < 0.05)
 			if not ok: _note("Primero tiene que estar todo el tren puesto y apretado.", UI.YELLOW)
+
+## El motor quedó sin filtro (o sin algo antes): decir qué falta y resolverlo acá mismo.
+func _no_filter() -> void:
+	var e := g.b()
+	if not e.can_place("oil_filter"):
+		_note("Al motor le faltan piezas. Hay que terminarlo antes de cargarle aceite.", UI.YELLOW)
+		_btn("Ir al motor", func(): g.set_tab("Motor"), true)
+		return
+	_note("Al motor le falta el filtro de aceite. Tocá uno: se compra y queda puesto.", Garage.MISSING)
+	var fit := func(it: Dictionary) -> void:
+		var err := g.career.place("oil_filter", it)
+		if err != "":
+			g.say(err, true)
+			return
+		e.installed["oil_filter"]["bolts"].fill(e.slot("oil_filter")["spec"])
+		g.view.add_slot("oil_filter", false)
+		view().mount_engine(e)
+		if it["wear"] < 0.1: g.step_done("pieza")
+		changed("place")
+	for p in Catalog.parts()["oil_filter"]:
+		var n := Catalog.price(p["id"], e.engine_id)
+		_btn("%s  %s" % [p["name"], UI.money(n)], func():
+			var it := g.career.buy(p["id"], e.engine_id)
+			if not it.is_empty(): fit.call(it), p == Catalog.parts()["oil_filter"][0], g.career.money < n)
+	for it in g.career.available("oil_filter", e.engine_id): _btn("Volver a poner: %s, %d %% de vida" % [Catalog.part(it["id"])["name"].to_lower(), int((1.0 - it["wear"]) * 100)], func(): fit.call(it))
 
 ## --- Chapa ---
 

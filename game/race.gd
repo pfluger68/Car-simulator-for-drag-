@@ -30,9 +30,13 @@ var _rng := RandomNumberGenerator.new()
 var _shake := 0.0
 var _over_dt := 0.0
 var armed := false
+var auto := true       # el juego maneja embrague y cambios
+var _go := false       # con automática: ya soltó el embrague
+var _fresh := false    # soltó el acelerador después de que arrancó el semáforo
 
 func _ready() -> void:
 	career = main.career
+	auto = not career.stats.get("manual", false)
 	_rng.randomize()
 	bulbs = Track.build(self)["bulbs"]
 	if not online.is_empty(): _setup_online()
@@ -139,17 +143,29 @@ func _start() -> void:
 		race.start_tree(_rng)
 		_settle()
 
+func _set_auto(on: bool, keep := false) -> void:
+	auto = on
+	if keep: career.stats["manual"] = not on
+
 func _unhandled_input(e: InputEvent) -> void:
+	if Help.is_open(ui): return
 	if watching:
 		if e is InputEventKey and e.pressed and e.physical_keycode == KEY_ESCAPE: _leave()
 		return
 	if e is InputEventJoypadButton and e.pressed:
 		match e.button_index:
-			JOY_BUTTON_A: car.shift(1)
+			JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_LEFT_SHOULDER: if race.phase < DragRace.RUN: _set_auto(false)
+			JOY_BUTTON_Y: _set_auto(not auto, true)
+		match e.button_index:
+			JOY_BUTTON_A: if not auto: car.shift(1)
 			JOY_BUTTON_X: if car.gear > 1 or car.v < 1.0: car.shift(-1)
 			JOY_BUTTON_START: _start()
 	if not (e is InputEventKey and e.pressed and not e.echo): return
+	# El que usa el embrague o la palanca antes de largar quiere la manual
+	if auto and not _go and race.phase < DragRace.RUN and e.physical_keycode in [KEY_SPACE, KEY_E, KEY_Q, KEY_SHIFT, KEY_CTRL]: _set_auto(false)
+	if auto and e.physical_keycode in [KEY_E, KEY_Q, KEY_SHIFT, KEY_CTRL]: return
 	match e.physical_keycode:
+		KEY_T: _set_auto(not auto, true)
 		KEY_E, KEY_SHIFT: car.shift(1)
 		KEY_Q, KEY_CTRL: if car.gear > 1 or car.v < 1.0: car.shift(-1)
 		KEY_C: cam_mode = (cam_mode + 1) % 3
@@ -191,9 +207,30 @@ func _controls() -> void:
 	var stick := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
 	car.steer = move_toward(car.steer, clampf(k.call(KEY_A, KEY_LEFT) - k.call(KEY_D, KEY_RIGHT) - (stick if absf(stick) > 0.12 else 0.0), -1, 1), 0.06)
 	car.clutch = 1.0 if Input.is_physical_key_pressed(KEY_SPACE) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER) else move_toward(car.clutch, 0.0, 0.03)
+	if auto:
+		_automatic(gas)
+		return
 	# Con el embrague pisado, el freno de largada sostiene el auto en la línea
 	if race.phase == DragRace.TREE and car.clutch > 0.9: car.brake = 1.0
 	car.line_lock = (Input.is_physical_key_pressed(KEY_B) or Input.is_joy_button_pressed(0, JOY_BUTTON_B)) and race.phase == DragRace.STAGING
+
+## Caja automática: tiene el motor en vueltas de largada y, al apretar W, suelta
+## el embrague y pasa los cambios. La reacción sigue siendo la del jugador.
+func _automatic(gas: float) -> void:
+	car.line_lock = (Input.is_physical_key_pressed(KEY_B) or Input.is_joy_button_pressed(0, JOY_BUTTON_B)) and race.phase == DragRace.STAGING
+	if race.phase == DragRace.STAGING:
+		car.clutch = 0.0 if car.line_lock else 1.0
+		return
+	if not _go:
+		if car.gear != 1: car.gear = 1
+		if gas < 0.1: _fresh = true
+		_go = _fresh and gas > 0.4
+		car.clutch = 1.0
+		car.brake = 1.0
+		car.throttle = clampf((clampf(hud.shift_rpm * 0.52, 1800.0, 4000.0) - car.rpm()) / 500.0, 0.0, 1.0)
+		return
+	car.clutch = move_toward(car.clutch, 0.0, 0.03)
+	if car.rpm() > hud.shift_rpm and car.gear < car.spec["ratios"].size() and car.shift_timer <= 0.0 and car.slip < 0.5: car.shift(1)
 
 func _physics_process(dt: float) -> void:
 	if not online.is_empty():
@@ -265,13 +302,15 @@ func _process(dt: float) -> void:
 	_update_cam(dt)
 	match race.phase:
 		DragRace.STAGING:
-			help.text = "Calentá las cubiertas: mantené B y W\nCuando estés listo: Enter\n\nW acelera     S frena     A y D volante\nEspacio embrague     E sube cambio     Q baja\nC cámara     Esc volver al taller"
+			var warm := car.tire_temp >= 0.5
+			help.text = ("1. Calentá las cubiertas: mantené B y W\n2. Después, Enter para el semáforo" if not warm else "Cubiertas a punto. Enter para el semáforo") + "\n\nW acelera     S frena     A y D volante\n" + ("Caja automática. T para manual" if auto else "Caja manual. Espacio embrague     E sube     Q baja\nT para automática") + "\nC cámara     F1 ayuda     Esc volver"
 			if not online.is_empty():
 				if watching: help.text = "Mirando la picada. Esc para salir"
 				elif armed: help.text = "Listo. Esperando al otro piloto..."
 				else: help.text += "\n\nContra " + main.net.name_of(online["b"] if main.net.me() == online["a"] else online["a"])
 			if car.stalled: help.text = "Se paró el motor. Tocá W para arrancar."
-		DragRace.TREE: help.text = "" if watching else "Mantené Espacio, subí las vueltas con W\ny soltá Espacio con la luz verde"
+		DragRace.TREE: help.text = "" if watching else ("Con la luz verde, apretá W" if _fresh else "Soltá W y volvé a apretarla con la luz verde") if auto else "Mantené Espacio, subí las vueltas con W\ny soltá Espacio con la luz verde"
+		_ when auto and not _go and not watching: help.text = "¡Verde! Apretá W" if _fresh else "¡Verde! Soltá W y apretala de nuevo"
 		_: help.text = "Motor roto" if car.broken else "Se paró el motor. Tocá W para arrancar." if car.stalled else ""
 	if car.stalled and not car.broken and car.throttle > 0.3 and car.engine_w < 34.0:
 		car.stalled = false
@@ -329,9 +368,20 @@ func _finish() -> void:
 		gain = pr if rival >= career.beaten else int(pr * 0.35)
 		career.beaten = maxi(career.beaten, rival + 1)
 	career.money += gain
+	_count(me, win and rival >= 0, "")
 	if me["done"] and not me["foul"] and (career.best_et == 0.0 or me["times"][-1] < career.best_et): career.best_et = me["times"][-1]
 	if not watching: _store()
 	_slip(me, win, gain)
+
+func _count(me: Dictionary, win: bool, pre: String) -> void:
+	career.stats[pre + "races"] += 1
+	if win: career.stats[pre + "wins"] += 1
+	career.stats["km"] += car.x / 1000.0
+	if me["done"]:
+		career.stats["top"] = maxf(career.stats["top"], me["speed"])
+		first = career.done_step("picada")
+
+var first := 0
 
 func _finish_online(me: Dictionary) -> void:
 	var win: bool = verdict["winner"] == main.net.me()
@@ -339,6 +389,7 @@ func _finish_online(me: Dictionary) -> void:
 	if not watching:
 		if verdict["winner"] != 0: gain = int(online["stake"]) * (1 if win else -1)
 		career.money = maxi(0, career.money + gain)
+		_count(me, win, "net_")
 		if me["done"] and not me["foul"] and (career.best_et == 0.0 or me["times"][-1] < career.best_et): career.best_et = me["times"][-1]
 		_store()
 	_slip(me, win, gain)
@@ -372,6 +423,7 @@ func _slip(me: Dictionary, win: bool, gain: int) -> void:
 	for l in cols: g.add_child(UI.label("%d km/h" % int(l["speed"]) if l["done"] else "sin dato", 24))
 	if gain > 0: v.add_child(UI.label("Cobraste %s" % UI.money(gain), 26, UI.YELLOW, "SemiBold"))
 	if gain < 0: v.add_child(UI.label("Pagaste %s" % UI.money(-gain), 26, UI.RED, "SemiBold"))
+	if first > 0: v.add_child(UI.label("Primer paso hecho: %s más" % UI.money(first), 22, UI.GREEN, "SemiBold"))
 	for d in [] if watching else career.build().diagnose().slice(0, 3): v.add_child(UI.label("!  " + d["text"], 20, UI.RED if d["sev"] == 2 else UI.YELLOW, "Medium", true))
 	var h := HBoxContainer.new()
 	v.add_child(h)

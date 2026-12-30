@@ -58,7 +58,7 @@ func run_quarter(spec: Dictionary, shift_rpm: float, skill := 0.95) -> Dictionar
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
-	for part in (args if args.size() else PackedStringArray(["armado", "tero", "nandu", "carancho", "rivales", "roturas", "motores", "mapa", "manejo", "transito", "encargos"])):
+	for part in (args if args.size() else PackedStringArray(["armado", "tero", "nandu", "carancho", "rivales", "roturas", "motores", "mapa", "manejo", "transito", "encargos", "chapista", "inicio"])):
 		match part:
 			"armado": test_assembly()
 			"motores": test_engines()
@@ -69,6 +69,7 @@ func _init() -> void:
 			"transito": test_traffic()
 			"encargos": test_jobs()
 			"chapista": test_shop()
+			"inicio": test_start()
 			_: test_power(part)
 	print("%d comprobaciones, %d fallas" % [checks, fails])
 	quit(1 if fails or checks == 0 else 0)
@@ -678,3 +679,70 @@ func test_shop() -> void:
 	f.close()
 	var o := Career.load_saved()
 	ok(o != null and o.state().parts.size() == CarBuild.slot_names().size() and o.world["jobs"].is_empty(), "abre partidas de la versión anterior")
+
+## Partida nueva, "te falta", prueba libre, perfil y ciudad.
+func test_start() -> void:
+	print("== inicio ==")
+	Career.path = "user://prueba_inicio.json"
+	var c := Career.fresh_running()
+	ok(c.build().can_start(), "el primer auto anda")
+	ok(EngineModel.summary(c.build())["hp"] > 40.0, "y tiene fuerza: %.0f cv" % EngineModel.summary(c.build())["hp"])
+	ok(c.missing_parts().is_empty(), "no le falta nada al motor")
+	c = Career.fresh_running()
+	c.car_id = "picaflor"
+	var list := c.missing_parts()
+	ok(list.size() > 10, "el motor vacío avisa %d juegos de piezas" % list.size())
+	var seen := {}
+	for m in list:
+		ok(not seen.has(m["type"]), "un renglón por juego: " + m["type"])
+		seen[m["type"]] = true
+		ok(m["cost"] > 0 or not m["have"].is_empty(), "tiene precio o repuesto: " + m["type"])
+	c.money = 0
+	ok(not c.buy_missing() and c.money == 0, "sin plata no compra nada")
+	c.money = 50000
+	var total := 0
+	for m in list: total += m["cost"]
+	ok(c.buy_missing() and c.money == 50000 - total, "compra todo y cobra justo")
+	ok(c.missing_parts().all(func(m): return not m["have"].is_empty()), "después está todo en el estante")
+	ok(c.done_step("ruta") == Help.REWARD and c.done_step("ruta") == 0, "cada paso se paga una vez")
+	c.stats["km"] = 12.5
+	c.save()
+	var d := Career.load_saved()
+	ok(d.did("ruta") and is_equal_approx(d.stats["km"], 12.5) and d.stats["races"] is int, "los números del perfil se guardan")
+	# Una partida de la versión anterior no trae esos números
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Career.path))
+	raw.erase("stats")
+	var f := FileAccess.open(Career.path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(raw))
+	f.close()
+	d = Career.load_saved()
+	ok(d != null and d.stats["races"] == 0 and d.cars.size() == 2, "una partida vieja carga igual")
+	var before := FileAccess.get_file_as_string(Career.path)
+	for id in Catalog.cars():
+		var t := Career.trial(id)
+		ok(t.build().can_start(), "prueba libre: anda " + id)
+		t.money = 1
+		t.save()
+	ok(FileAccess.get_file_as_string(Career.path) == before, "la prueba libre no toca la partida")
+	Profile._from = ""
+	Profile.load_file()
+	Profile.player = Net.clean_text("  Ana\n[b]  ", Net.NAME_LEN)
+	Profile.country = "uy"
+	Profile.save_file()
+	Profile._from = ""
+	Profile.load_file()
+	ok(Profile.country == "uy" and Profile.player.begins_with("Ana") and not Profile.player.contains("\n"), "el perfil se guarda: " + Profile.player)
+	ok(Net.clean_profile({"country": "zz"})["country"] == "" and Net.clean_profile({"country": 7})["country"] == "" and Net.clean_profile({"country": "uy"})["country"] == "uy", "país ajeno se revisa")
+	for x in Flag.NAMES: ok(x == "" or Flag.DRAW.has(x), "bandera de " + Flag.NAMES[x])
+	# Ciudad: lo que se agregó en la calle no tapa esquinas ni se encima
+	var m := WorldMap.get_map()
+	var parked := m.solids.filter(func(s): return s["kind"] == "auto")
+	ok(parked.size() > 150, "%d autos estacionados" % parked.size())
+	for i in parked.size():
+		var s: Dictionary = parked[i]
+		ok(m.in_town(s["c"], 8.0) >= 0 and Catalog.cars().has(s["model"]), "estacionado en un pueblo")
+		var t: Dictionary = WorldMap.TOWNS[m.in_town(s["c"], 8.0)]
+		var q: Vector2 = s["c"] - t["pos"] + Vector2(t["nx"], t["nz"]) * WorldMap.BLOCK / 2.0
+		var gap := Vector2(absf(fposmod(q.x + 46.0, 92.0) - 46.0), absf(fposmod(q.y + 46.0, 92.0) - 46.0))
+		ok(maxf(gap.x, gap.y) > 12.0, "lejos de la esquina: %s" % gap)
+		for j in range(i + 1, parked.size()): if s["c"].distance_to(parked[j]["c"]) < 4.3: ok(false, "dos autos encimados")

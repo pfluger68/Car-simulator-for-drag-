@@ -24,6 +24,10 @@ var _facade: ShaderMaterial
 var _bulb: StandardMaterial3D
 var _lamps: Array = []       # posición de cada farol
 var _pool: Array[OmniLight3D] = []
+var _sheet: ShaderMaterial
+var _parked := []            # autos estacionados del mapa
+var _shown := {}             # índice -> CarBake
+var _water: StandardMaterial3D
 
 const PATCH := 32.0
 
@@ -42,6 +46,8 @@ func setup(focus: Vector2) -> void:
 	_buildings()
 	_sidewalks()
 	_signs()
+	_plazas()
+	_park(focus, 999)
 	# Lo cercano se arma antes de mostrar nada
 	_want(focus)
 	while _jobs.values().any(func(j): return j[1] == 0):
@@ -68,6 +74,7 @@ func update(focus: Vector2, dt: float) -> void:
 	_t = 0.15
 	_want(focus)
 	_grass_want(focus)
+	_park(focus, 2)
 
 func trees_near(p: Vector2) -> Array:
 	var out := []
@@ -332,6 +339,7 @@ func _roads() -> void:
 				mats[key] = Studio.world_mat("camino" if r["kind"] != "calle" else "calle")
 				mats[key].set_shader_parameter("kind", ["tierra", "calle", "ruta"].find(r["kind"]))
 				mats[key].set_shader_parameter("width", float(r["w"]))
+				mats[key].set_shader_parameter("towns", WorldMap.TOWNS.map(func(t): return Vector4(t["pos"].x, t["pos"].y, t["nx"] * WorldMap.BLOCK / 2.0, t["nz"] * WorldMap.BLOCK / 2.0)))
 			var mat: ShaderMaterial = mats[key]
 			var mi := Geo.inst(m, mat)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -343,6 +351,7 @@ func _roads() -> void:
 func night(amount: float, eye: Vector3) -> void:
 	_facade.set_shader_parameter("night", amount)
 	_bulb.emission_energy_multiplier = amount * 6.0
+	_sheet.set_shader_parameter("night", amount)
 	if amount < 0.05:
 		for o in _pool: o.visible = false
 		return
@@ -358,7 +367,8 @@ func night(amount: float, eye: Vector3) -> void:
 		_pool[i].light_energy = amount * 7.0 * (1.0 - smoothstep(70.0, 105.0, sqrt(near[i][0])))
 
 func _sidewalks() -> void:
-	var m := Geo.tex("hormigon", 0.4, Color("d6cfc2"))
+	var m := Studio.world_mat("vereda")
+	m.set_shader_parameter("horm_c", CarMat.tex("hormigon_c"))
 	var w := WorldMap.BLOCK - WorldMap.STREET
 	for t in WorldMap.TOWNS:
 		var xf := []
@@ -387,6 +397,11 @@ func _buildings() -> void:
 	var cone := Geo.cyl(0.52, 1.0, 0.04, 20)
 	var groups := {}
 	var bulbs := []
+	var fine := {}
+	var signs := {}
+	_sheet = ShaderMaterial.new()
+	_sheet.shader = load("res://game/shaders/cartel.gdshader")
+	_sheet.set_shader_parameter("sheet", load("res://assets/texturas/carteles.webp"))
 	_bulb = CarBake.glow(Color("ffc37a"), Color("e8e2d0"))
 	var style := {"casa": 0.0, "edificio": 0.0, "casco": 0.0, "casilla": 0.0, "salon": 2.0, "tapera": 3.0, "galpon": 1.0, "granero": 1.0, "chapa": 1.0}
 	var roofs := {"casa": Color("8a4a34"), "casco": Color("8c4b36"), "tapera": Color("6d5a4a"), "granero": Color("77706a"), "galpon": Color("868b8c"), "casilla": Color("7c8284")}
@@ -404,11 +419,40 @@ func _buildings() -> void:
 		var add := func(to: String, size: Vector3, off: Vector3, data: Variant):
 			G[to][0].append(Transform3D(b * Basis.from_scale(size), Vector3(c.x, y, c.y) + b * off))
 			G[to][1].append(data)
+		var g2 := Vector2i((c / 160.0).floor())
+		var trim := func(size: Vector3, off: Vector3, col: Color, tilt := 0.0):
+			if not fine.has(g2): fine[g2] = [[], []]
+			fine[g2][0].append(Transform3D(b * Basis(Vector3.RIGHT, tilt) * Basis.from_scale(size), Vector3(c.x, y, c.y) + b * off))
+			fine[g2][1].append(col)
+		var sign := func(size: Vector2, off: Vector3, n: int, lit: float, turn := 0.0):
+			if not signs.has(g2): signs[g2] = [[], []]
+			signs[g2][0].append(Transform3D(b * Basis(Vector3.UP, turn) * Basis.from_scale(Vector3(size.x, size.y, 1)), Vector3(c.x, y, c.y) + b * off))
+			signs[g2][1].append(Color(n, lit, 0, 0))
+		var look: float = style.get(kind, 0.0)
+		if kind == "edificio" and map.in_town(c) >= 0: look = _dress(s, trim, sign)
+		if kind == "casa": _house(s, trim)
 		if style.has(kind):
 			var foot := 0.8 if kind != "chapa" else 0.3
-			add.call("box", Vector3(h.x * 2, tall + foot, h.y * 2), Vector3(0, (tall - foot) / 2, 0), Color(h.x * 2, tall + foot, h.y * 2, style[kind] + clampf(s["tint"], 0, 0.98)))
+			add.call("box", Vector3(h.x * 2, tall + foot, h.y * 2), Vector3(0, (tall - foot) / 2, 0), Color(h.x * 2, tall + foot, h.y * 2, look + clampf(s["tint"], 0, 0.98)))
 			if roofs.has(kind): add.call("roof", Vector3(h.x * 2, minf(h.x, h.y) * 0.55, h.y * 2), Vector3(0, tall, 0), roofs[kind].lerp(Color("5b4a40"), s["tint"] * 0.6))
 		match kind:
+			"auto": _parked.append(s)
+			"fuente":
+				add.call("silo", Vector3(5.2, 0.55, 5.2), Vector3(0, 0.27, 0), Color("b9b2a2"))
+				add.call("silo", Vector3(1.0, 1.5, 1.0), Vector3(0, 0.75, 0), Color("a9a294"))
+				add.call("silo", Vector3(2.2, 0.16, 2.2), Vector3(0, 1.5, 0), Color("b9b2a2"))
+				add.call("silo", Vector3(0.4, 0.9, 0.4), Vector3(0, 2.0, 0), Color("a9a294"))
+			"cesto":
+				trim.call(Vector3(0.38, 0.6, 0.38), Vector3(0, 0.62, 0), Color("2e5a43"))
+				trim.call(Vector3(0.42, 0.05, 0.42), Vector3(0, 0.94, 0), Color("23272a"))
+				trim.call(Vector3(0.06, 0.5, 0.06), Vector3(0, 0.25, 0), Color("23272a"))
+			"esquina":
+				trim.call(Vector3(0.06, tall, 0.06), Vector3(0, tall / 2, 0), Color("6f7679"))
+				var cx := int(s["tint"]) / 31
+				var cz := int(s["tint"]) % 31
+				for e in [[30 + cx % 9, PI / 2, tall - 0.12], [39 + cz % 6, 0.0, tall - 0.32]]:
+					trim.call(Vector3(0.02, 0.19, 1.05) if e[1] > 1.0 else Vector3(1.05, 0.19, 0.02), Vector3(0, e[2], 0), Color("17457a"))
+					for q in 2: sign.call(Vector2(1.05, 0.19), Vector3(0, e[2], 0) + Basis(Vector3.UP, e[1] + q * PI) * Vector3(0, 0, 0.014), e[0], 0.0, e[1] + q * PI)
 			"silo":
 				add.call("silo", Vector3(h.x * 2, tall, h.x * 2), Vector3(0, tall / 2, 0), Color("b7b6ae"))
 				add.call("cone", Vector3(h.x * 2, 1.8, h.x * 2), Vector3(0, tall + 0.9, 0), Color("9d9c95"))
@@ -441,6 +485,12 @@ func _buildings() -> void:
 				add.call("plain", Vector3(0.2, tall, 0.2), Vector3(0, tall / 2, 0), Color("6b5a47"))
 				add.call("plain", Vector3(1.9, 0.12, 0.12), Vector3(0, tall - 0.5, 0), Color("6b5a47"))
 	_multi(self, Geo.bx(0.24, 0.1, 0.55), _bulb, bulbs)
+	for g in fine: _multi(self, box, tint, fine[g][0], fine[g][1]).visibility_range_end = 420.0
+	var card := QuadMesh.new()
+	for g in signs:
+		var mi := _multi(self, card, _sheet, signs[g][0], [], signs[g][1])
+		mi.visibility_range_end = 340.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in 18:
 		var o := OmniLight3D.new()
 		o.light_color = Color("ffbe78")
@@ -470,6 +520,108 @@ func _buildings() -> void:
 		for k in 12: fan.add_child(Geo.inst(Geo.bx(0.34, 1.35, 0.03), Geo.mat("alu"), Transform3D(Basis(Vector3.BACK, TAU * k / 12), Vector3.ZERO) * Geo.at(0, 0.95, 0, Vector3(0, 28, 0))))
 		var tw := fan.create_tween().set_loops()
 		tw.tween_property(fan, "rotation:z", TAU, 5.0).from(0.0)
+
+const CLOTH := ["#8c2f25", "#2e5a43", "#24466b", "#c29a3d", "#5b2a3a", "#d8d2c0"]
+
+## Molduras, balcones, toldo y cartel de un edificio. Devuelve el estilo de su fachada.
+func _dress(s: Dictionary, trim: Callable, sign: Callable) -> float:
+	var h: Vector2 = s["h"]
+	var tall: float = s["tall"]
+	var t: float = s["tint"]
+	var pick := func(k: float) -> float: return fposmod(t * k + s["c"].x * 0.137 + s["c"].y * 0.071, 1.0)
+	var floors := int(round((tall - 0.7) / 3.2))
+	var light := Color("cfc6b4").lerp(Color("9d9384"), pick.call(3.0))
+	trim.call(Vector3(h.x * 2 + 0.26, 0.2, h.y * 2 + 0.26), Vector3(0, tall + 0.02, 0), light)
+	if floors > 1:
+		trim.call(Vector3(h.x * 2 + 0.1, 0.16, h.y * 2 + 0.1), Vector3(0, 3.2, 0), light)
+		for q in 2: # tanque de agua y caja del ascensor
+			if q == 0: trim.call(Vector3(2.2, 1.9, 2.4), Vector3(-h.x * 0.4, tall + 1.0, -h.y * 0.3), Color("a89e8e"))
+			elif pick.call(5.0) > 0.4:
+				trim.call(Vector3(1.3, 1.3, 1.3), Vector3(h.x * 0.45, tall + 1.5, 0), Color("7f8b92"))
+				trim.call(Vector3(1.1, 0.8, 1.1), Vector3(h.x * 0.45, tall + 0.5, 0), Color("6e675d"))
+	var shop: bool = floors > 1 or pick.call(9.0) < 0.72
+	if not shop: return 0.0
+	var wide := h.x * 2
+	var broad := minf(wide * 0.62, 5.6 if floors == 1 else 3.3) # con piso arriba, que entre debajo del balcón
+	sign.call(Vector2(broad, broad * 0.15), Vector3(0, 3.06 if floors == 1 else 2.86, h.y + (0.05 if floors == 1 else 0.09)), int(pick.call(13.0) * 29.99), 1.0)
+	if pick.call(17.0) < 0.6:
+		var col := Color(CLOTH[int(pick.call(19.0) * 5.99)])
+		trim.call(Vector3(wide * 0.94, 0.04, 1.35), Vector3(0, 2.52, h.y + 0.62), col, 0.36)
+		trim.call(Vector3(wide * 0.94, 0.17, 0.03), Vector3(0, 2.2, h.y + 1.25), col.darkened(0.15))
+	if floors < 3 or pick.call(23.0) < 0.4: return 4.0
+	var n := int(maxf(1.0, floorf((wide - 0.8) / 2.9)))
+	var rail := light if pick.call(29.0) > 0.5 else Color("3b4144")
+	for f in range(1, floors):
+		for k in n:
+			var x := ((k + 0.5) / n - 0.5) * wide
+			var y := f * 3.2
+			trim.call(Vector3(2.1, 0.14, 1.0), Vector3(x, y + 0.02, h.y + 0.5), light)
+			if rail == light: trim.call(Vector3(2.1, 0.85, 0.07), Vector3(x, y + 0.5, h.y + 0.96), light)
+			else:
+				trim.call(Vector3(2.1, 0.05, 0.05), Vector3(x, y + 1.0, h.y + 0.97), rail)
+				for i in 8: trim.call(Vector3(0.025, 0.92, 0.025), Vector3(x - 1.03 + i * 0.294, y + 0.54, h.y + 0.97), rail)
+			for e in [-1.03, 1.03]: trim.call(Vector3(0.05, 0.05 if rail != light else 0.85, 0.95), Vector3(x + e, y + (1.0 if rail != light else 0.5), h.y + 0.5), rail)
+	return 5.0
+
+func _house(s: Dictionary, trim: Callable) -> void: ## alero, escalón, chimenea y aire acondicionado
+	var h: Vector2 = s["h"]
+	var t: float = s["tint"]
+	var n := maxf(1.0, floorf((h.x * 2 - 0.8) / 2.9))
+	var x := ((floorf(n * 0.5) + 0.5) / n - 0.5) * h.x * 2
+	trim.call(Vector3(1.5, 0.16, 0.7), Vector3(x, 0.06, h.y + 0.35), Color("a59c8c"))
+	trim.call(Vector3(1.7, 0.08, 0.9), Vector3(x, 2.55, h.y + 0.42), Color("8a4a34").lerp(Color("5b4a40"), t * 0.6))
+	trim.call(Vector3(0.6, 1.5, 0.6), Vector3(h.x * 0.55, s["tall"] + minf(h.x, h.y) * 0.4, -h.y * 0.35), Color("8f7565"))
+	if fposmod(t * 31.0, 1.0) > 0.5: trim.call(Vector3(0.8, 0.52, 0.32), Vector3(h.x + 0.17, 2.6, 0).rotated(Vector3.UP, 0.0), Color("c9c8c2"))
+
+func _plazas() -> void: ## senderos cruzados, bancos y el agua de la fuente
+	_water = _flat(Color("2c4a50"), 0.05)
+	_water.metallic_specular = 0.6
+	var walk := []
+	var wood := []
+	var iron := []
+	var pool := []
+	for t in WorldMap.TOWNS:
+		var c: Vector2 = t["pos"] + (Vector2(int(t["nx"]) / 2, int(t["nz"]) / 2) + Vector2(0.5, 0.5) - Vector2(t["nx"], t["nz"]) / 2.0) * WorldMap.BLOCK
+		var at := Vector3(c.x, map.height(c), c.y)
+		pool.append(Transform3D(Basis.IDENTITY, at + Vector3(0, 0.56, 0)))
+		var long := (WorldMap.BLOCK - WorldMap.STREET) / 2.0 - 3.0
+		for k in 4:
+			var b := Basis(Vector3.UP, k * PI / 2)
+			walk.append(Transform3D(b * Basis.from_scale(Vector3(4.0, 0.12, long)), at + b * Vector3(0, 0.0, long / 2.0)))
+			for z in [9.0, 16.0, 23.0]:
+				for side in [-1.0, 1.0]:
+					var f := Transform3D(b, at) * Transform3D(Basis(Vector3.UP, -side * PI / 2), Vector3(side * 2.7, 0, z))
+					for i in 3: wood.append(f * Transform3D(Basis.from_scale(Vector3(1.7, 0.04, 0.12)), Vector3(0, 0.46, -0.05 + i * 0.15)))
+					for i in 2: wood.append(f * Transform3D(Basis.from_scale(Vector3(1.7, 0.13, 0.04)), Vector3(0, 0.64 + i * 0.18, -0.16 - i * 0.03)))
+					for x in [-0.7, 0.7]: iron.append(f * Transform3D(Basis.from_scale(Vector3(0.06, 0.88, 0.05)), Vector3(x, 0.44, -0.19)))
+					for x in [-0.7, 0.7]: iron.append(f * Transform3D(Basis.from_scale(Vector3(0.06, 0.44, 0.05)), Vector3(x, 0.22, 0.24)))
+	_multi(self, Geo.bx(1, 1, 1), Geo.tex("ripio", 0.5, Color("d9b98f")), walk)
+	_multi(self, Geo.bx(1, 1, 1), _flat(Color("7a5230"), 0.7), wood)
+	_multi(self, Geo.bx(1, 1, 1), _flat(Color("2a2e30"), 0.6), iron)
+	_multi(self, Geo.cyl(2.35, 0.02, -1.0, 32), _water, pool)
+
+## Autos estacionados: se arman de a poco los cercanos y se sueltan los lejanos.
+func _park(focus: Vector2, most: int) -> void:
+	var reach: float = [70.0, 100.0, 130.0, 160.0][clampi(Gfx.level, 0, 3)]
+	for i in _parked.size():
+		var s: Dictionary = _parked[i]
+		var d := focus.distance_to(s["c"])
+		if _shown.has(i):
+			if d > reach + 25.0:
+				_shown[i].queue_free()
+				_shown.erase(i)
+		elif d < reach and most > 0:
+			most -= 1
+			var n := CarBake.new()
+			add_child(n)
+			n.setup(s["model"], Color(Traffic.COLORS[int(s["tint"] * 9.99)]))
+			n.beam.queue_free()
+			(n.get_child(0) as MeshInstance3D).lod_bias = 0.6
+			n.head.emission_energy_multiplier = 0.05
+			n.brake.emission_energy_multiplier = 0.05
+			n.position = Vector3(s["c"].x, map.height(s["c"]) + 0.06, s["c"].y)
+			n.rotation.y = s["rot"]
+			_shown[i] = n
 
 func _board(p: Vector2, yaw: float, lines: String, col: Color, size := 0.0052, up := 2.6) -> void:
 	var n := Node3D.new()

@@ -8,6 +8,13 @@ Los autos, motores, marcas, texturas y sonidos son originales: todo se genera po
 Abrí el proyecto con [Godot 4.8](https://godotengine.org/download) y apretá F5.
 Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las plantillas la primera vez).
 
+### Por dónde empezar
+
+- **Partida nueva**: elegís nombre y país. Arrancás con un Tero que anda pero pide mantenimiento, un Picaflor con el motor desarmado y $ 1.500.
+- **Prueba libre**: elegís cualquier auto y salís a la ciudad, a una picada o a la sala de práctica. No se guarda ni toca tu partida.
+- **Ayuda (F1)**: guía corta por temas, con recomendaciones y primeros pasos que dejan algo de plata.
+- **Mi perfil**: nombre, país, nivel, mejor tiempo, picadas, kilómetros y lugares conocidos. Los demás ven tu nombre y tu bandera.
+
 ### Orden recomendado para el primer motor
 
 1. **Rectificadora**: rectificá los cilindros y el cigüeñal, que vienen gastados, y cepillá la tapa.
@@ -25,12 +32,13 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 - **Chapa**: cada panel tiene bollos, óxido y pintura propios. Se martilla, se suelda, se lija, se enmasilla, se da fondo y se pinta.
 - **Encargos**: la gente deja su auto para un arreglo, un service, chapa o una mejora. A veces sólo cuenta el síntoma y hay que revisar. Si el auto vuelve con piezas peores que las que traía, se descuenta.
 - El ayudante hace cualquiera de estos trabajos pagando.
+- **Te falta poner**: cuando hay algo afuera, el panel de la derecha dice qué es, cuánto sale y te lleva a esa pieza. Al comprarla queda colocada.
 
 Lo que se gasta o se rompe manejando también se arregla acá: los choques abollan el lado que pega.
 
-### Gráficos
+### Opciones
 
-En el menú principal y en la pausa del mapa se elige calidad Baja, Media, Alta o Ultra, pantalla completa y sincronía vertical.
+En el menú principal y en la pausa del mapa se elige calidad Baja, Media, Alta o Ultra, pantalla completa, sincronía vertical, volumen y si se ven los cuadros por segundo.
 
 ### Controles
 
@@ -48,6 +56,7 @@ En el menú principal y en la pausa del mapa se elige calidad Baja, Media, Alta 
 | Volante | A y D | Stick izquierdo |
 | Embrague | Espacio | LB |
 | Subir / bajar cambio | E / Q | A / X |
+| Caja automática o manual | T | Y |
 | Quemar cubiertas | B + W | B + gatillo |
 | Iniciar la largada | Enter | Start |
 | Cámara | C | |
@@ -65,6 +74,8 @@ En el menú principal y en la pausa del mapa se elige calidad Baja, Media, Alta 
 | Caja manual o automática | T, con E y Q | |
 | Mirar alrededor | Arrastrar con clic derecho | |
 
+En la pista la caja viene automática: se larga y se acelera con W. En manual, bien usada, se baja el tiempo.
+
 ### Mapa abierto
 
 Hay 36 autos inventados, con aire de Asia, Europa, América y Sudamérica: cupés livianas de los 80, deportivos de los 90, clásicos con aletas, todoterrenos, utilitarios, superdeportivos de motor central y más. Los mueven 11 motores, de un 1.4 de cuatro cilindros a un V12, con varilleros, doble árbol de levas, dos turbo y un V10.
@@ -72,12 +83,16 @@ Hay 36 autos inventados, con aire de Asia, Europa, América y Sudamérica: cupé
 **Salir a la ruta** está arriba a la derecha en el taller. Si tu auto no está en condiciones, salís en una camioneta prestada.
 Hay tres pueblos, rutas, caminos de ripio y 67 lugares: granjas, casas abandonadas, desarmaderos, corralones de grúas, estancias y una concesionaria de clásicos.
 Los autos cambian cada tres días de juego. Los de colección y alta gama aparecen sobre todo en las estancias, que están lejos del asfalto.
-Hay tránsito en las rutas y las calles, y gente en las veredas. Los vehículos frenan si te cruzás. De noche se prenden faroles, ventanas y faros, y circula menos gente.
+Los pueblos tienen comercios, edificios con balcones, plazas y autos estacionados. Hay tránsito en las rutas y las calles, y gente en las veredas. Los vehículos frenan si te cruzás. De noche se prenden faroles, ventanas y faros, y circula menos gente.
 A pie se pueden revolver las pilas de los desarmaderos y los galpones abandonados, donde aparecen repuestos usados.
 La pestaña **Encargos** del taller ofrece cinco trabajos nuevos cada día. Con más clientes contentos llegan autos de colección y de alta gama.
 Se puede regatear una vez por auto. La grúa lo lleva a tu taller, donde se restaura, se pinta, se modifica o se vende.
 
 ### En línea
+
+**Sala de práctica**: tres pilotos de la computadora aceptan desafíos, te desafían y andan por el mapa. Sirve para probar todo sin otro jugador y sin internet.
+
+Con amigos:
 
 1. Uno entra a la pestaña **En línea** y toca **Crear sala**.
 2. Le pasa el código a sus amigos (hasta 8 jugadores en total).

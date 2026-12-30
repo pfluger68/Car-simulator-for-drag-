@@ -2,65 +2,148 @@ class_name MainMenu
 extends Node3D
 
 var main: Node
+var ui: Control
 var _car: CarView
 var _cam: Camera3D
 var _t := 0.0
+var _box: VBoxContainer
+var _saved: Career
+var _pick := "carancho"
+var _spec: VBoxContainer
 
 func _ready() -> void:
 	Workshop.build(self)
-	_car = CarView.new()
-	_car.position = Workshop.BAY
-	add_child(_car)
-	_car.setup("carancho", {"tires": "ti_semi", "rims": "ri_multi"})
+	_show_car("carancho", {"tires": "ti_semi", "rims": "ri_multi"})
 	_cam = Camera3D.new()
 	_cam.fov = 42
 	add_child(_cam)
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var root := Control.new()
-	root.theme = UI.theme()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(root)
-	var v := VBoxContainer.new()
-	root.add_child(v)
-	v.position = Vector2(96, 250)
-	v.custom_minimum_size.x = 380
-	v.add_child(UI.label("Taller y Picada", 92, UI.INK, "Bold"))
-	v.add_child(UI.label("Arreglá, armá y pintá. Después, ganá en 400 metros.", 26, UI.DIM))
-	var sp := Control.new()
-	sp.custom_minimum_size.y = 26
-	v.add_child(sp)
-	var saved := Career.load_saved()
-	var opts := VBoxContainer.new()
-	opts.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	opts.custom_minimum_size.x = 330
-	v.add_child(opts)
-	if saved:
-		opts.add_child(UI.button("Continuar (%s)" % UI.money(saved.money), func():
-			main.career = saved
-			main.show_garage(), true))
-	var start := func():
-		main.career = Career.fresh()
-		main.career.save()
-		main.show_garage()
-	if saved: opts.add_child(UI.confirm("Partida nueva", "Se borra la partida guardada. ¿Empezar?", start))
-	else: opts.add_child(UI.button("Partida nueva", start, true))
-	opts.add_child(UI.button("Gráficos", func():
-		opts.visible = false
-		_graphics(v, opts)))
-	opts.add_child(UI.button("Salir", func(): get_tree().quit()))
+	ui = Control.new()
+	ui.theme = UI.theme()
+	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(ui)
+	_box = VBoxContainer.new()
+	ui.add_child(_box)
+	_box.position = Vector2(96, 190)
+	_saved = Career.load_saved()
+	home()
 
-func _graphics(v: Control, opts: Control) -> void:
-	var box := VBoxContainer.new()
-	box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	v.add_child(box)
-	Gfx.panel(box, get_viewport(), func():
-		box.queue_free()
-		_graphics(v, opts))
-	box.add_child(UI.button("Volver", func():
-		box.queue_free()
-		opts.visible = true))
+func _show_car(id: String, parts: Dictionary) -> void:
+	if _car: _car.queue_free()
+	_car = CarView.new()
+	_car.position = Workshop.BAY
+	add_child(_car)
+	_car.setup(id, parts)
+
+func _column(w := 330.0) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.custom_minimum_size.x = w
+	_box.add_child(v)
+	return v
+
+func home() -> void:
+	UI.clear(_box)
+	_box.position.y = 190
+	_box.add_child(UI.label("Taller y Picada", 92, UI.INK, "Bold"))
+	_box.add_child(UI.label("Arreglá, armá y pintá. Después, ganá en 400 metros.", 26, UI.DIM))
+	var sp := Control.new()
+	sp.custom_minimum_size.y = 18
+	_box.add_child(sp)
+	var v := _column()
+	if _saved: v.add_child(UI.button("Continuar (%s)" % UI.money(_saved.money), func():
+		main.career = _saved
+		_enter(), true))
+	if _saved: v.add_child(UI.confirm("Partida nueva", "Se borra la partida guardada. ¿Empezar?", _new_game))
+	else: v.add_child(UI.button("Partida nueva", _new_game, true))
+	v.add_child(UI.button("Prueba libre: ciudad, picada y más", trial))
+	v.add_child(UI.button("Mi perfil", func(): Profile.popup(ui, _saved, func(): pass)))
+	v.add_child(UI.button("Cómo se juega", func(): Help.open(ui)))
+	v.add_child(UI.button("Opciones", _options))
+	v.add_child(UI.button("Salir", func(): get_tree().quit()))
+
+func _enter() -> void:
+	main.welcome = true
+	main.show_garage()
+
+func _new_game() -> void:
+	var go := func():
+		main.career = Career.fresh_running()
+		main.career.save()
+		_enter()
+	if Profile.exists(): go.call()
+	else: Profile.popup(ui, null, go, true, "Empezar")
+
+func _options() -> void:
+	UI.clear(_box)
+	_box.add_child(UI.label("Opciones", 56, UI.INK, "Bold"))
+	var v := _column()
+	Gfx.panel(v, get_viewport(), _options)
+	v.add_child(UI.button("Volver", home))
+
+## --- Prueba libre: elegir un auto y salir a probar ---
+
+func trial() -> void:
+	UI.clear(_box)
+	_box.position.y = 60
+	_box.add_child(UI.label("Prueba libre", 56, UI.INK, "Bold"))
+	_box.add_child(UI.label("Elegí un auto prestado y salí. Acá nada se guarda ni toca tu partida.", 23, UI.DIM))
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(430, 330)
+	sc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_box.add_child(sc)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(g)
+	var grp := ButtonGroup.new()
+	for id in Catalog.cars():
+		var b := UI.button(Catalog.car(id)["name"], func(): _choose(id))
+		b.toggle_mode = true
+		b.button_group = grp
+		b.button_pressed = id == _pick
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_child(b)
+	_spec = _column(430)
+	var v := _column(430)
+	v.add_child(UI.button("Recorrer la ciudad", func(): _try(func():
+		var t: Dictionary = WorldMap.TOWNS[1]
+		main.career.world.merge({"day": 0.3, "x": t["pos"].x - 46.0, "z": t["pos"].y + WorldMap.BLOCK * 0.5 + 2.6, "yaw": PI / 2}, true)
+		main.show_world()), true))
+	v.add_child(UI.button("Probar una picada", func(): _try(func(): main.show_race(clampi(_rival(), 0, 7))), true))
+	v.add_child(UI.button("Practicar en línea con pilotos de la computadora", func(): _try(func():
+		main.net.practice(main.career.profile())
+		main.show_garage("En línea"))))
+	v.add_child(UI.button("Entrar al taller con este auto", func(): _try(func(): main.show_garage())))
+	v.add_child(UI.button("Volver", home))
+	_choose(_pick)
+
+func _try(go: Callable) -> void:
+	main.career = Career.trial(_pick)
+	go.call()
+
+func _hp(id: String) -> float: return EngineModel.summary(Career.trial(id).build())["hp"]
+
+## Un rival con potencia por kilo parecida a la del auto elegido.
+func _rival() -> int:
+	var mine: float = _hp(_pick) / Catalog.car(_pick)["mass"]
+	var best := 0
+	for i in Catalog.rivals().size():
+		var r: Dictionary = Catalog.rivals()[i]
+		if absf(r["hp"] / Catalog.car(r["car"])["mass"] - mine) < absf(Catalog.rivals()[best]["hp"] / Catalog.car(Catalog.rivals()[best]["car"])["mass"] - mine): best = i
+	return best
+
+func _choose(id: String) -> void:
+	_pick = id
+	_show_car(id, {"tires": "ti_street", "rims": "ri_estrella"})
+	UI.clear(_spec)
+	var c := Catalog.car(id)
+	UI.row(_spec, "Motor", Catalog.engine(c["engine"])["name"])
+	UI.row(_spec, "Potencia y peso", "%d cv, %d kg" % [int(_hp(id)), int(c["mass"])])
 
 func _process(dt: float) -> void:
 	_t += dt

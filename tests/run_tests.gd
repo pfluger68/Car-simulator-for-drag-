@@ -1,6 +1,6 @@
 extends SceneTree
 ## godot --headless --path . -s tests/run_tests.gd -- [parte]
-## Partes independientes: armado, tero, nandu, carancho, rivales, roturas, mapa, manejo. Sin
+## Partes independientes: armado, tero, nandu, carancho, rivales, roturas, mapa, manejo, transito, encargos. Sin
 ## argumento corre todas; tests/run.sh las lanza en paralelo.
 
 var fails := 0
@@ -58,13 +58,15 @@ func run_quarter(spec: Dictionary, shift_rpm: float, skill := 0.95) -> Dictionar
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
-	for part in (args if args.size() else PackedStringArray(["armado", "tero", "nandu", "carancho", "rivales", "roturas", "mapa", "manejo"])):
+	for part in (args if args.size() else PackedStringArray(["armado", "tero", "nandu", "carancho", "rivales", "roturas", "mapa", "manejo", "transito", "encargos"])):
 		match part:
 			"armado": test_assembly()
 			"rivales": test_rivals()
 			"roturas": test_bad_build()
 			"mapa": test_world()
 			"manejo": test_driving()
+			"transito": test_traffic()
+			"encargos": test_jobs()
 			_: test_power(part)
 	print("%d comprobaciones, %d fallas" % [checks, fails])
 	quit(1 if fails or checks == 0 else 0)
@@ -356,3 +358,131 @@ func test_driving() -> void:
 	var t := Time.get_ticks_usec()
 	drive(a, 5.0)
 	print("cuesta %.2f ms por cuadro" % ((Time.get_ticks_usec() - t) / 300.0 / 1000.0))
+
+func test_traffic() -> void:
+	print("== tránsito ==")
+	var m := WorldMap.get_map()
+	var a := Traffic.new(m)
+	print("%d vehículos, %d circuitos" % [a.cars.size(), a.loops.size()])
+	for l in a.loops:
+		var bad := 0
+		var d := 0.0
+		while d < l.length:
+			var p: Vector2 = l.point(d)
+			if not m.nearest_road(p, 20.0)["on"] or m.push_out(p, 1.1, [])["hit"]: bad += 1
+			d += 5.0
+		ok(bad == 0, "el circuito de %.0f m va siempre por la calzada (%d)" % [l.length, bad])
+	# Dos PC con la misma hora ven lo mismo
+	var b := Traffic.new(m)
+	var focus: Vector2 = WorldMap.TOWNS[1]["pos"]
+	a.update(5000.0, 0.02, focus, [])
+	b.update(5000.0, 0.02, focus, [])
+	ok(a.cars[40]["pos"] == b.cars[40]["pos"], "mismo tránsito en todas las PC")
+	# Diez minutos de centro: sin choques ni embotellamientos eternos
+	var t := 5000.0
+	var hits := 0
+	var worst := 0.0
+	var seen := {}
+	var moved := 0.0
+	var t0 := Time.get_ticks_usec()
+	for i in 60 * 240:
+		t += 1.0 / 60
+		b.update(t, 1.0 / 60, focus, [])
+		if i % 30: continue
+		var near := b.cars.filter(func(c): return c["near"])
+		for x in near.size():
+			worst = maxf(worst, near[x]["stuck"])
+			seen[near[x]["phase"]] = true
+			for y in range(x + 1, near.size()):
+				if near[x]["pos"].distance_to(near[y]["pos"]) < 1.7: hits += 1
+	print("%d vehículos distintos, %d encimados, mayor espera %.1f s, %.2f ms por cuadro" % [seen.size(), hits, worst, (Time.get_ticks_usec() - t0) / 1000.0 / (60 * 240)])
+	ok(hits <= 4, "casi nunca se enciman")
+	ok(worst < 25.0, "nadie queda trabado")
+	# Frena ante un auto parado en su carril y después sigue
+	var l: Traffic.Loop = b.loops[0]
+	var c: Dictionary = b.cars[0]
+	t = 10000.0
+	var spot := l.point(l.dist_at(t + c["phase"]) + 130.0)
+	for i in 60 * 25:
+		t += 1.0 / 60
+		b.update(t, 1.0 / 60, c["pos"] if c["pos"] != Vector2.INF else spot, [[spot, 1.8]])
+	var gap: float = c["pos"].distance_to(spot)
+	ok(gap > 3.0 and gap < 14.0 and c["v"] < 0.3, "frena detrás de un auto parado: a %.1f m" % gap)
+	for i in 60 * 10:
+		t += 1.0 / 60
+		b.update(t, 1.0 / 60, c["pos"], [])
+	ok(c["pos"].distance_to(spot) > 40.0, "arranca cuando queda libre")
+	print("== gente ==")
+	var ppl := People.near(m, focus, 777.0, 140.0, 1.0)
+	ok(ppl.size() > 25, "hay gente en el centro: %d" % ppl.size())
+	var later := People.near(m, focus, 778.0, 140.0, 1.0)
+	ok(People.near(m, focus, 777.0, 140.0, 0.1).size() < ppl.size() / 2, "de noche hay menos")
+	var stuck := 0
+	for k in 40:
+		for p in People.near(m, focus, 777.0 + k * 7.3, 200.0, 1.0): if m.push_out(p["pos"], 0.15, [])["hit"]: stuck += 1
+	ok(stuck == 0, "nadie camina por dentro de las paredes: %d" % stuck)
+	for q in m.pois:
+		var k := People.keeper(q)
+		if not k.is_empty(): ok(not m.push_out(k["pos"], 0.3, [])["hit"], "encargado libre en " + q["name"])
+
+func test_jobs() -> void:
+	print("== encargos y repuestos ==")
+	var c := Career.fresh()
+	c.world["day"] = 0.0
+	ok(is_equal_approx(c.hour(), 6.5) and c.darkness() < 0.35, "el día empieza de mañana")
+	c.world["day"] = 0.36
+	ok(absf(c.hour() - 13.25) < 0.1 and c.darkness() == 0.0, "mediodía claro")
+	c.world["day"] = 3.86
+	ok(c.darkness() == 1.0, "noche cerrada")
+	c.sleep()
+	ok(int(c.world["day"]) == 4 and c.darkness() < 0.3, "dormir pasa a la mañana siguiente")
+	var kinds := {}
+	for day in 40:
+		for i in Jobs.PER_DAY:
+			var j := Jobs.make(day, i)
+			kinds[j["kind"]] = kinds.get(j["kind"], 0) + 1
+			ok(j["pay"] > 0 and Jobs.text(j).length() > 10, "encargo válido")
+			if j["kind"] == "flete": ok(j["from"] != j["to"], "va a otro lugar")
+	print(kinds)
+	c.world["day"] = 5.1
+	for j in Jobs.offers(c).slice(0, 4): Jobs.take(j, c)
+	ok(c.world["jobs"].size() == Jobs.LIMIT and Jobs.offers(c).size() == 2, "hasta tres a la vez")
+	var fl: Dictionary = c.world["jobs"][0]
+	ok(Jobs.at_place(fl["from"], c) == fl and not Jobs.deliver(fl, c), "primero hay que cargar")
+	fl["loaded"] = true
+	var m0 := c.money
+	ok(Jobs.at_place(fl["to"], c) == fl and Jobs.deliver(fl, c) and c.money == m0 + fl["pay"], "cobra el flete")
+	var rep: Dictionary = c.world["jobs"].filter(func(j): return j["kind"] == "repuesto")[0]
+	c.inventory = c.inventory.filter(func(i): return i["id"] != rep["part"])
+	ok(not Jobs.deliver(rep, c), "sin el repuesto no cobra")
+	c.inventory.append(EngineBuild.new_item(rep["part"], rep["engine"], 0.0, 0.6))
+	ok(not Jobs.deliver(rep, c), "muy gastado no lo acepta")
+	c.inventory[-1]["wear"] = 0.1
+	ok(Jobs.deliver(rep, c), "entrega el repuesto")
+	c.world["jobs"] = [{"id": "j:5:4", "kind": "auto", "model": "tero", "hp": 0, "body": 0.9, "pay": 3000, "until": 9, "client": "x", "loaded": false}]
+	ok(not Jobs.deliver(c.world["jobs"][0], c), "no vende el único auto ni uno desarmado")
+	var f := Finds.make("clasicos", "z:1")
+	f.merge({"model": "tero", "engine": "andando", "wear": 0.05, "tuned": false}, true)
+	var key := c.add_found(f)
+	ok(Jobs.match_car(c.world["jobs"][0], c) == key and Jobs.deliver(c.world["jobs"][0], c) and not c.cars.has(key), "entrega el auto pedido")
+	c.world["jobs"] = [fl]
+	c.world["day"] = 20.0
+	ok(Jobs.expire(c) == 1 and c.world["jobs"].is_empty(), "los vencidos se van")
+	var again: Variant = JSON.parse_string(JSON.stringify(Jobs.make(3, 2)))
+	c.inventory.append(EngineBuild.new_item(again["part"], again["engine"]))
+	ok(not Jobs.match_part(again, c).is_empty(), "un encargo guardado sigue valiendo")
+	var found := 0
+	var gain := 0
+	var perf := 0
+	for i in 1000:
+		var r := Finds.rummage("r:1:%d" % i, "pila")
+		if r.is_empty(): continue
+		found += 1
+		if c.resale(r["item"]) > r["price"]: gain += 1
+		if r["item"]["id"] != Catalog.parts()[r["item"]["type"]][0]["id"]: perf += 1
+	print("revolviendo 1000 pilas: %d piezas, %d mejores que las de serie, %d dan ganancia" % [found, perf, gain])
+	ok(gain == 0, "revender lo encontrado no es negocio: %d" % gain)
+	ok(found > 450 and found < 650, "a veces no hay nada")
+	Finds.mark_searched("r:1:5", c)
+	Finds.mark_searched("r:2:5", c)
+	ok(c.world["searched"] == ["r:2:5"], "las pilas se renuevan")

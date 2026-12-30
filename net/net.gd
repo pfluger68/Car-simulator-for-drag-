@@ -11,7 +11,7 @@ signal tree_go(t0: float)
 signal race_over(verdict: Dictionary)
 signal roam_state(id: int, p: PackedFloat32Array)
 
-const PROTO := 3
+const PROTO := 4
 const PORT := 47710
 const MAX_PLAYERS := 8
 const NAME_LEN := 18

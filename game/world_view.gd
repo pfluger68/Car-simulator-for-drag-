@@ -19,6 +19,10 @@ var _blob: ArrayMesh
 var _trunk: Mesh
 var _bark: StandardMaterial3D
 var _t := 0.0
+var _facade: ShaderMaterial
+var _bulb: StandardMaterial3D
+var _lamps: Array = []       # posición de cada farol
+var _pool: Array[OmniLight3D] = []
 
 const PATCH := 32.0
 const GROUND := """
@@ -40,6 +44,7 @@ void fragment() {
 const FACADE := """
 shader_type spatial;
 varying vec3 lp; varying flat vec3 sz; varying vec3 ln; varying flat float style; varying flat float tint;
+uniform float night = 0.0;
 void vertex() {
 	sz = INSTANCE_CUSTOM.xyz; style = floor(INSTANCE_CUSTOM.w); tint = fract(INSTANCE_CUSTOM.w);
 	lp = VERTEX * sz; ln = NORMAL;
@@ -53,7 +58,7 @@ void fragment() {
 	float wide = xf ? sz.z : sz.x;
 	vec3 pal[6] = vec3[](vec3(0.72,0.66,0.54), vec3(0.62,0.42,0.32), vec3(0.75,0.73,0.68), vec3(0.50,0.56,0.55), vec3(0.72,0.58,0.36), vec3(0.58,0.50,0.45));
 	vec3 col = pal[int(tint * 5.99)];
-	float rough = 0.9; float metal = 0.0;
+	float rough = 0.9; float metal = 0.0; vec3 glow = vec3(0.0);
 	if (style == 1.0) { // chapa acanalada
 		float w = mix(0.5, sin(u * 22.0) * 0.5 + 0.5, clamp(1.5 - fwidth(u) * 14.0, 0.0, 1.0));
 		vec3 tin[3] = vec3[](vec3(0.50,0.52,0.52), vec3(0.42,0.22,0.16), vec3(0.32,0.42,0.38));
@@ -75,7 +80,7 @@ void fragment() {
 		if (frame) col = mix(col, vec3(0.85, 0.82, 0.75), 0.6);
 		if (win) {
 			float k = hash(vec2(floor(cell), floor(h / 3.2)) + tint * 40.0);
-			col = mix(vec3(0.05, 0.07, 0.08), vec3(0.30, 0.27, 0.20), step(0.7, k) * 0.7); rough = 0.12; metal = 0.2;
+			col = mix(vec3(0.05, 0.07, 0.08), vec3(0.30, 0.27, 0.20), step(0.7, k) * 0.7); if (k > 0.55 || (style == 2.0 && front)) glow = vec3(1.0, 0.62, 0.28) * night * (0.5 + fract(k * 13.0)) * 0.8; rough = 0.12; metal = 0.2;
 			if (style != 2.0 && k < 0.35 && w.y > 1.5) { col = vec3(0.34, 0.30, 0.24); rough = 0.8; metal = 0.0; }
 		}
 		if (front && style != 2.0 && abs(u) < 0.5 && h < 2.15) { col = mix(vec3(0.24, 0.14, 0.08), vec3(0.12, 0.22, 0.2), step(0.5, tint)); }
@@ -83,6 +88,7 @@ void fragment() {
 		if (h > sz.y - 0.22) col *= 0.8;
 		if (style == 3.0) col = mix(col, vec3(0.33, 0.30, 0.22), 0.5 * hash(floor(vec2(u, h) * 2.0)));
 	} else col = vec3(0.36, 0.34, 0.32);
+	EMISSION = glow;
 	ALBEDO = col * col; ROUGHNESS = rough; METALLIC = metal; SPECULAR = 0.35;
 }
 """
@@ -427,6 +433,23 @@ func _roads() -> void:
 
 ## --- Edificios ---
 
+func night(amount: float, eye: Vector3) -> void:
+	_facade.set_shader_parameter("night", amount)
+	_bulb.emission_energy_multiplier = amount * 6.0
+	if amount < 0.05:
+		for o in _pool: o.visible = false
+		return
+	var near := []
+	for l in _lamps:
+		var d: float = l.distance_squared_to(eye)
+		if d < 12000.0: near.append([d, l])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	for i in _pool.size():
+		_pool[i].visible = i < near.size()
+		if i >= near.size(): continue
+		_pool[i].position = near[i][1] - Vector3(0, 0.15, 0)
+		_pool[i].light_energy = amount * 7.0 * (1.0 - smoothstep(70.0, 105.0, sqrt(near[i][0])))
+
 func _sidewalks() -> void:
 	var m := _flat(Color("a39d90"), 0.9)
 	m.albedo_texture = Track._speckle(Color("c9c9c9"), Color("ffffff"), 0.05)
@@ -450,6 +473,7 @@ static func hulk() -> ArrayMesh: ## auto prensado
 
 func _buildings() -> void:
 	var fac := ShaderMaterial.new()
+	_facade = fac
 	fac.shader = Shader.new()
 	fac.shader.code = FACADE
 	var tint := _flat(Color.WHITE, 0.8)
@@ -461,6 +485,8 @@ func _buildings() -> void:
 	var silo := Geo.cyl(0.5, 1.0, -1.0, 20)
 	var cone := Geo.cyl(0.52, 1.0, 0.04, 20)
 	var groups := {}
+	var bulbs := []
+	_bulb = CarBake.glow(Color("ffc37a"), Color("e8e2d0"))
 	var style := {"casa": 0.0, "edificio": 0.0, "casco": 0.0, "casilla": 0.0, "salon": 2.0, "tapera": 3.0, "galpon": 1.0, "granero": 1.0, "chapa": 1.0}
 	var roofs := {"casa": Color("8a4a34"), "casco": Color("8c4b36"), "tapera": Color("6d5a4a"), "granero": Color("77706a"), "galpon": Color("868b8c"), "casilla": Color("7c8284")}
 	var rusty := [Color("7a4b33"), Color("5d6b74"), Color("8b7a5e"), Color("4d5a48"), Color("6d3529"), Color("9a958a")]
@@ -503,9 +529,25 @@ func _buildings() -> void:
 			"molino":
 				for q in 4: add.call("plain", Vector3(0.1, tall, 0.1), Vector3(0.7 * (1 if q % 2 else -1), tall / 2, 0.7 * (1 if q > 1 else -1)), Color("8d8f8f"))
 				for q in 3: add.call("plain", Vector3(1.5, 0.08, 1.5), Vector3(0, 2.8 + q * 3.2, 0), Color("85888a"))
+			"farol":
+				var lh := y + 5.7
+				var lamp := Vector3(c.x, lh, c.y) + b * Vector3(0, 0, 1.5)
+				_lamps.append(lamp)
+				bulbs.append(Transform3D(b, lamp))
+				add.call("plain", Vector3(0.11, tall - 0.2, 0.11), Vector3(0, tall / 2, 0), Color("4b5052"))
+				add.call("plain", Vector3(0.08, 0.08, 1.7), Vector3(0, tall - 0.2, 0.8), Color("4b5052"))
 			"poste":
 				add.call("plain", Vector3(0.2, tall, 0.2), Vector3(0, tall / 2, 0), Color("6b5a47"))
 				add.call("plain", Vector3(1.9, 0.12, 0.12), Vector3(0, tall - 0.5, 0), Color("6b5a47"))
+	_multi(self, Geo.bx(0.24, 0.1, 0.55), _bulb, bulbs)
+	for i in 18:
+		var o := OmniLight3D.new()
+		o.light_color = Color("ffbe78")
+		o.omni_range = 22.0
+		o.omni_attenuation = 1.2
+		o.visible = false
+		add_child(o)
+		_pool.append(o)
 	for g in groups:
 		var G: Dictionary = groups[g]
 		for k in {"roof": gable, "wreck": wreck, "silo": silo, "cone": cone, "plain": box, "leaf": _blob}:

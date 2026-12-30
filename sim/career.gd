@@ -9,11 +9,23 @@ var money := 1900
 var car_id := "tero" # auto en uso: clave de "cars", no el modelo
 var cars := {}        # clave -> {"model", "parts": {tipo: id}, "engine": EngineBuild, "color", "body"}
 var player_name := "Piloto"
-var world := {"day": 0.3, "known": ["taller", "pista"], "bought": [], "haggled": []}
+var world := {"day": 0.3, "known": ["taller", "pista"], "bought": [], "haggled": [], "searched": [], "jobs": [], "jobs_seen": []}
 var inventory: Array = []
 var beaten := 0
 var best_et := 0.0
 var assist := true
+
+## 7 a 20 h ocupa casi tres cuartos del día de juego; la noche pasa rápido.
+func hour() -> float:
+	var f := fposmod(float(world["day"]), 1.0)
+	return 6.5 + f / 0.72 * 13.5 if f < 0.72 else fmod(20.0 + (f - 0.72) / 0.28 * 10.5, 24.0)
+
+## 0 de día, 1 de noche cerrada.
+func darkness() -> float:
+	var h := hour()
+	return maxf(smoothstep(19.0, 20.8, h), 1.0 - smoothstep(5.4, 7.0, h))
+
+func sleep() -> void: world["day"] = floorf(float(world["day"])) + 1.02
 
 func car() -> Dictionary: return cars[car_id]
 func build() -> EngineBuild: return cars[car_id]["engine"]

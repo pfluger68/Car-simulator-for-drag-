@@ -88,6 +88,15 @@ func run() -> void:
 	await create_timer(3.0).timeout
 	key(KEY_W, false)
 	ok(w.others.values().all(func(o): return absf(o["view"].position.y - w.map.height(o["pos"])) < 1.0), "apoyados en el suelo")
+	if role == "b":
+		w.car.v = 0.0 # sólo deja bajar con el auto parado
+		w.car.wheel_w = 0.0
+		key(KEY_G, true)
+		await frames(3)
+	if role != "b": ok(await wait(func(): return w.others.get(ids["Beto<b>"], {}).has("walk"), 8), "se ve a Beto a pie")
+	else:
+		ok(w.on_foot, "Beto se baja")
+		await create_timer(4.0).timeout
 	await create_timer(1.5).timeout
 	main.show_garage("En línea")
 	await create_timer(1.5).timeout

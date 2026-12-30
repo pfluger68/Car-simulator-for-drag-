@@ -3,7 +3,7 @@ extends Node3D
 ## Taller: armado interactivo del motor, rectificadora, puesta a punto,
 ## banco de pruebas, auto y picadas.
 
-const TABS := ["Motor", "Rectificadora", "Puesta a punto", "Banco", "Auto", "Picadas", "En línea"]
+const TABS := ["Motor", "Rectificadora", "Puesta a punto", "Banco", "Auto", "Picadas", "Encargos", "En línea"]
 const STAND := Vector3(0, 1.12, 0)
 const FREE := ["rod_caps"]
 
@@ -206,7 +206,7 @@ func set_tab(t: String) -> void:
 	tab = t
 	tab_btns[t].button_pressed = true
 	selected = ""
-	var on_car := t in ["Auto", "Picadas", "En línea"]
+	var on_car := t in ["Auto", "Picadas", "Encargos", "En línea"]
 	stand.visible = not on_car
 	get_node("Soporte").visible = not on_car
 	if on_car: _show_car()
@@ -244,6 +244,7 @@ func refresh() -> void:
 		"Banco": _panel_dyno()
 		"Auto": _panel_car()
 		"Picadas": _panel_races()
+		"Encargos": _panel_jobs()
 		"En línea": _panel_online()
 	if left_panel.visible: _fill_checklist()
 
@@ -733,6 +734,60 @@ func prize(i: int) -> int:
 func _go(i: int) -> void:
 	career.save()
 	main.show_race(i)
+
+## --- Encargos ---
+
+func _panel_jobs() -> void:
+	var late := Jobs.expire(career)
+	_title("Encargos", "Trabajos para la gente de la zona. Hasta %d a la vez." % Jobs.LIMIT)
+	if late > 0: side.add_child(UI.label("Se venció un encargo." if late == 1 else "Se vencieron %d encargos." % late, 20, UI.RED))
+	var today := int(career.world["day"])
+	_head("En curso")
+	if career.world["jobs"].is_empty(): side.add_child(UI.label("Ninguno.", 20, UI.DIM))
+	for j in career.world["jobs"]:
+		_job_text(j, today)
+		if j["kind"] == "flete": side.add_child(UI.label("Ya está cargado. Falta entregarlo." if j["loaded"] else "Salí a la ruta y pasá a cargarlo.", 18, UI.YELLOW, "Medium", true))
+		else:
+			var ready := not Jobs.match_part(j, career).is_empty() if j["kind"] == "repuesto" else Jobs.match_car(j, career) != ""
+			var what := "Entregar el repuesto" if j["kind"] == "repuesto" else "Entregar el auto"
+			var done := func():
+				if not Jobs.deliver(j, career): return
+				say("Cobraste %s." % UI.money(int(j["pay"])))
+				main.sound.fx("place")
+				if j["kind"] == "auto": _use_car(career.car_id)
+				career.save()
+				refresh()
+			var bt := UI.confirm(what, "¿Seguro? El auto no vuelve", done) if j["kind"] == "auto" else UI.button(what, done, true)
+			bt.disabled = not ready
+			side.add_child(bt)
+			if not ready: side.add_child(UI.label("Todavía no tenés lo que pide.", 18, UI.DIM))
+		side.add_child(UI.button("Abandonar el encargo", func():
+			career.world["jobs"].erase(j)
+			refresh()))
+	_head("Ofertas de hoy")
+	var list := Jobs.offers(career)
+	if list.is_empty(): side.add_child(UI.label("No quedan. Mañana hay más.", 20, UI.DIM))
+	for j in list:
+		_job_text(j, today)
+		var tk := UI.button("Aceptar el encargo", func():
+			Jobs.take(j, career)
+			career.save()
+			refresh())
+		tk.disabled = career.world["jobs"].size() >= Jobs.LIMIT
+		side.add_child(tk)
+	_head("Descanso")
+	side.add_child(UI.label("Día %d, %02d:%02d" % [today + 1, int(career.hour()), int(fmod(career.hour(), 1.0) * 60)], 20))
+	side.add_child(UI.button("Dormir hasta mañana", func():
+		career.sleep()
+		career.save()
+		say("Empieza otro día.")
+		refresh()))
+
+func _job_text(j: Dictionary, today: int) -> void:
+	var left := int(j["until"]) - today
+	UI.row(side, j["client"].left(1).to_upper() + j["client"].substr(1), UI.money(int(j["pay"])), UI.GREEN)
+	side.add_child(UI.label(Jobs.text(j), 20, UI.INK, "Medium", true))
+	side.add_child(UI.label("Vence hoy" if left <= 0 else "Vence mañana" if left == 1 else "Quedan %d días" % left, 18, UI.RED if left <= 0 else UI.DIM))
 
 ## --- En línea ---
 

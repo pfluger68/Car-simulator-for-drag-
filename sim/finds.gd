@@ -71,3 +71,42 @@ static func buy(f: Dictionary, career: Career) -> String:
 	career.world["bought"].append(f["id"])
 	career.add_found(f)
 	return ""
+
+## --- Repuestos sueltos ---
+
+const LOOSE := ["crank", "main_caps", "cam", "pistons", "timing_set", "oil_pump", "oil_pan", "head", "valvetrain", "valve_cover", "intake", "carb", "header", "distributor", "flywheel", "clutch", "water_pump", "damper", "gearbox", "diff", "tires", "suspension"]
+const WHERE := {"pila": 0.55, "granero": 0.5, "tapera": 0.4}
+
+static func random_part(rng: RandomNumberGenerator) -> Dictionary:
+	var type: String = LOOSE[rng.randi() % LOOSE.size()]
+	var opts: Array = Catalog.parts()[type]
+	var k := 0
+	if opts.size() > 1 and rng.randf() < 0.38: k = 1 + int(pow(rng.randf(), 1.8) * (opts.size() - 1))
+	var engine := ""
+	if not type in Catalog.CAR_TYPES:
+		var r := rng.randf()
+		engine = "chingolo_l4" if r < 0.36 else "pampero_l6" if r < 0.68 else "quebracho_v8" if r < 0.95 else "andino_v12"
+	return EngineBuild.new_item(opts[mini(k, opts.size() - 1)]["id"], engine)
+
+static func search_id(solid: int, career: Career) -> String: return "r:%d:%d" % [int(float(career.world["day"]) / ROTATION), solid]
+
+## Revolver una pila o un galpón, una vez por rotación. Vacío si no hay nada.
+static func rummage(id: String, kind: String) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(id)
+	for i in 3: rng.randf()
+	if rng.randf() > WHERE[kind]: return {}
+	var it := random_part(rng)
+	var wear := rng.randf_range(0.0, 0.55)
+	if it["type"] == "crank": it["wear"] = 0.05 * wear
+	elif it["type"] == "head": it["warp"] = 0.2 * wear
+	elif it["type"] in ["pistons", "valvetrain"]: it["wear"] = wear
+	var price := Catalog.price(it["id"], it["engine"])
+	var ask := price * rng.randf_range(0.38, 0.66) * (1.0 - wear * 0.6)
+	ask = maxf(ask, price * 0.48 * (1.0 - it["wear"]) + 5.0) # revender lo mismo no deja plata
+	return {"id": id, "item": it, "price": maxi(5, int(ceilf(ask / 5.0)) * 5), "new": price}
+
+static func mark_searched(id: String, career: Career) -> void:
+	var turn := id.split(":")[1]
+	career.world["searched"] = career.world["searched"].filter(func(s): return s.split(":")[1] == turn)
+	career.world["searched"].append(id)

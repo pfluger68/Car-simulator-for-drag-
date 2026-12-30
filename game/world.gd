@@ -2,7 +2,7 @@ class_name WorldScreen
 extends Node3D
 ## Mapa abierto: manejar entre pueblos, encontrar autos, regatear y comprarlos.
 
-const DAY_LENGTH := 1200.0 # segundos reales por día de juego
+const DAY_LENGTH := 1500.0 # segundos reales por día de juego
 const LOANER := {"gearbox": "gb_4", "diff": "df_373", "tires": "ti_street", "suspension": "su_std"}
 
 var main: Node
@@ -32,6 +32,14 @@ var target := {}          # hallazgo o lugar al alcance
 var others := {}          # jugador -> {"roam", "view", "tag", "ride", "sound"}
 var dead := false
 var look_t := 0.0
+var traffic: Traffic
+var rides := {}          # índice de vehículo -> CarBake
+var crowd: Crowd
+var beam: SpotLight3D
+var lights_mode := 0     # 0 automáticas, 1 prendidas, 2 apagadas
+var on_foot := false
+var feet := {"pos": Vector2.ZERO, "yaw": 0.0, "v": 0.0, "step": 0.0, "shirt": Color("b5432e"), "pants": 0.2, "skin": 0.3, "tall": 1.0, "hair": 0.2}
+var dark := 0.0
 var _send_t := 0.0
 var _scan_t := 0.0
 var _build_t := 0.0
@@ -54,6 +62,10 @@ func _ready() -> void:
 		at = Vector2(career.world["x"], career.world["z"])
 		yaw = career.world["yaw"]
 	world.setup(at)
+	traffic = Traffic.new(map)
+	CarBake.warm()
+	crowd = Crowd.new()
+	add_child(crowd)
 	_spawn_car(at, yaw)
 	_ui()
 	main.net.roam_state.connect(_on_roam)
@@ -62,7 +74,12 @@ func _ready() -> void:
 	_announce()
 	_scan()
 
-func _exit_tree() -> void: _remember()
+func _exit_tree() -> void:
+	main.sound.volume = 1.0
+	_remember()
+
+## Dónde está el jugador, en auto o a pie.
+func here() -> Vector2: return feet["pos"] if on_foot else car.pos
 
 func _remember() -> void:
 	career.world["x"] = car.pos.x
@@ -92,6 +109,8 @@ func _spawn_car(at: Vector2, yaw: float) -> void:
 	add_child(view)
 	if own: view.setup(career.model(), career.car()["parts"], career.color(), career.car()["body"])
 	else: view.setup("churrinche", LOANER, Color("6f7f8a"), 0.72)
+	beam = CarBake.headlight(Vector3(0, view.body["nose"], view.L / 2), true)
+	view.add_child(beam)
 	main.sound.start_engine(career.build().cylinders() if own else 6)
 
 func _sky() -> void:
@@ -106,21 +125,45 @@ func _sky() -> void:
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 220
+	(env.sky.sky_material as ProceduralSkyMaterial).sky_cover = _stars()
 	add_child(sun)
 	_light()
 
-func hour() -> float: return 7.0 + fmod(float(career.world["day"]), 1.0) * 12.5
+func _stars() -> ImageTexture:
+	var img := Image.create(2048, 1024, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in 2600:
+		var lat := asin(rng.randf()) # parejo sobre la media esfera de arriba
+		var b := pow(rng.randf(), 3.0) * 0.85 + 0.15
+		img.set_pixel(rng.randi() % 2048, int((0.5 - lat / PI) * 1023), Color(b, b, b * rng.randf_range(0.85, 1.0)))
+	return ImageTexture.create_from_image(img)
+
+func hour() -> float: return career.hour()
 
 func _light() -> void:
+	dark = career.darkness()
 	var k := sin(clampf(inverse_lerp(6.2, 20.2, hour()), 0, 1) * PI) # 0 al alba y al ocaso, 1 al mediodía
 	var warm := pow(1.0 - k, 1.6)
-	sun.rotation_degrees = Vector3(-8.0 - 50.0 * k, 100.0 + inverse_lerp(6.2, 20.2, hour()) * 160.0, 0)
+	sun.rotation_degrees = Vector3(-8.0 - 50.0 * k, 100.0 + clampf(inverse_lerp(6.2, 20.2, hour()), 0, 1) * 160.0, 0)
 	sun.light_color = Color("fff3df").lerp(Color("ffb878"), warm)
 	sun.light_energy = lerpf(0.9, 1.5, k)
 	var sm: ProceduralSkyMaterial = env.sky.sky_material
 	sm.sky_top_color = Color("4a7db8").lerp(Color("46608a"), warm)
 	sm.sky_horizon_color = Color("cfd8dc").lerp(Color("f0b884"), warm)
 	env.fog_light_color = Color("c3cfd4").lerp(Color("dcab80"), warm)
+	# De noche: luna tenue, cielo azul oscuro y estrellas
+	if dark > 0.5: sun.rotation_degrees = Vector3(-42, 200, 0)
+	sun.light_color = sun.light_color.lerp(Color("9db4e0"), dark)
+	sun.light_energy = lerpf(sun.light_energy, 0.0, smoothstep(0.0, 0.5, dark)) if dark <= 0.5 else 0.32 * smoothstep(0.5, 1.0, dark)
+	sun.light_specular = 0.5 * (1.0 - dark)
+	sm.sky_top_color = sm.sky_top_color.lerp(Color("0a1022"), dark)
+	sm.sky_horizon_color = sm.sky_horizon_color.lerp(Color("222d42"), dark)
+	sm.ground_horizon_color = Color("98957a").lerp(Color("0b0e14"), dark)
+	sm.ground_bottom_color = Color("77704f").lerp(Color("050608"), dark)
+	sm.sky_cover_modulate = Color(1, 1, 1) * smoothstep(0.5, 1.0, dark) * 0.9
+	env.fog_light_color = env.fog_light_color.lerp(Color("0c121d"), dark)
+	env.ambient_light_energy = lerpf(0.75, 2.2, dark)
 
 ## --- Interfaz ---
 
@@ -139,7 +182,7 @@ func _ui() -> void:
 	ui.add_child(hud)
 	prompt = _banner(Control.PRESET_CENTER_BOTTOM, -120, 24)
 	toast = _banner(Control.PRESET_CENTER_TOP, 26, 26)
-	say("W acelera, S frena y da marcha atrás, A y D doblan, Espacio freno de mano. M abre el mapa.", 9.0)
+	say("W acelera, S frena y da marcha atrás, A y D doblan. G bajar del auto, L luces, M mapa.", 9.0)
 
 func _banner(preset: int, y: float, size: int) -> Label:
 	var l := UI.label("", size, UI.INK, "SemiBold")
@@ -223,6 +266,11 @@ func open_menu() -> void:
 		_spawn_car(car.pos, car.yaw)
 		_announce()
 		close_panel()))
+	if _at("taller"): v.add_child(UI.button("Dormir hasta mañana", func():
+		career.sleep()
+		Jobs.expire(career)
+		say("Empieza otro día.")
+		close_panel()))
 	v.add_child(UI.button("Volver al camino más cercano", func():
 		reset_to_road()
 		close_panel()))
@@ -234,7 +282,7 @@ func open_menu() -> void:
 
 func _at(id: String) -> bool:
 	var q := map.poi(id)
-	return car.pos.distance_to(q["pos"]) < q["r"] + 12.0
+	return here().distance_to(q["pos"]) < q["r"] + 12.0
 
 func _tow() -> int: return 0 if _at("taller") else mini(Finds.freight(car.pos), career.money)
 
@@ -247,11 +295,15 @@ func _go_home() -> void:
 
 func _enter(tab: String) -> void:
 	if own: career.build().heat_cycle()
+	if _at("taller"): # el auto queda estacionado en la puerta
+		car.pos = WorldMap.to_world(map.poi("taller"), Vector2(0, 12))
+		car.yaw = map.poi("taller")["rot"]
 	_remember()
 	career.save()
 	main.show_garage(tab)
 
 func reset_to_road() -> void:
+	on_foot = false
 	var best := INF
 	var at := car.pos
 	var yaw := car.yaw
@@ -279,16 +331,21 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventJoypadButton and e.pressed:
 		match e.button_index:
 			JOY_BUTTON_A: _use()
+			JOY_BUTTON_Y: _toggle_foot()
 			JOY_BUTTON_START: _toggle_menu()
 			JOY_BUTTON_BACK: _toggle_map()
 	if not (e is InputEventKey and e.pressed and not e.echo): return
 	match e.physical_keycode:
 		KEY_F, KEY_ENTER: _use()
+		KEY_G: _toggle_foot()
+		KEY_L: if not on_foot:
+			lights_mode = (lights_mode + 1) % 3
+			say(["Luces automáticas.", "Luces prendidas.", "Luces apagadas."][lights_mode], 2.0)
 		KEY_M, KEY_TAB: _toggle_map()
 		KEY_ESCAPE: _toggle_menu()
 		KEY_C: cam_mode = (cam_mode + 1) % 3
-		KEY_E: if not busy(): _manual(1)
-		KEY_Q: if not busy(): _manual(-1)
+		KEY_E: if not busy() and not on_foot: _manual(1)
+		KEY_Q: if not busy() and not on_foot: _manual(-1)
 		KEY_T:
 			car.auto_box = not car.auto_box
 			say("Caja automática." if car.auto_box else "Caja manual: E sube, Q baja.")
@@ -313,6 +370,9 @@ func _toggle_map() -> void:
 func _use() -> void:
 	if busy() or target.is_empty(): return
 	if target.has("f"): open_find(target)
+	elif target.has("job"): _cargo(target["job"])
+	elif target.has("search"): _rummage(target)
+	elif target.has("ride"): _toggle_foot()
 	elif target["kind"] == "taller": _enter("Motor")
 	else: _enter("Picadas")
 
@@ -325,7 +385,7 @@ func _controls(dt: float) -> void:
 	var stop: float = maxf(k.call(KEY_S, KEY_DOWN), axis.call(JOY_AXIS_TRIGGER_LEFT))
 	var steer := clampf(k.call(KEY_A, KEY_LEFT) - k.call(KEY_D, KEY_RIGHT) - axis.call(JOY_AXIS_LEFT_X), -1, 1)
 	car.handbrake = 1.0 if Input.is_physical_key_pressed(KEY_SPACE) or Input.is_joy_button_pressed(0, JOY_BUTTON_B) else 0.0
-	if busy() or dead:
+	if busy() or dead or on_foot:
 		go = 0.0
 		stop = 1.0 if car.gear >= 0 else 0.0
 		steer = 0.0
@@ -346,7 +406,7 @@ func _controls(dt: float) -> void:
 	# Con las ayudas, el volante también contravolantea si se cruza la cola
 	if career.assist and car.v > 6.0: steer = clampf(steer + clampf(atan2(car.vy, car.v), -0.5, 0.5) * 1.6, -1, 1)
 	car.steer = move_toward(car.steer, steer, dt * (3.2 if steer != 0.0 else 5.0))
-	if car.stalled and not car.broken and go > 0.3 and car.engine_w < 34.0:
+	if car.stalled and not car.broken and not on_foot and go > 0.3 and car.engine_w < 34.0:
 		car.stalled = false
 		car.engine_w = 105.0
 
@@ -354,7 +414,9 @@ func _controls(dt: float) -> void:
 
 func _physics_process(dt: float) -> void:
 	_controls(dt)
+	_step_traffic(dt)
 	car.advance(dt)
+	if on_foot: _walk(dt)
 	if car.bump > 2.5:
 		main.sound.fx("place")
 		if own: career.car()["body"] = maxf(0.05, career.car()["body"] - car.bump * 0.0022)
@@ -370,14 +432,18 @@ func _physics_process(dt: float) -> void:
 	_send_t += dt
 	if _send_t > 0.05 and main.net.active():
 		_send_t = 0.0
-		main.net.send_roam(Roam.pack(car, main.net.now()))
+		main.net.send_roam(Roam.pack_walk(feet["pos"], feet["yaw"], feet["v"], main.net.now()) if on_foot else Roam.pack(car, main.net.now()))
 
 func _process(dt: float) -> void:
 	var before := int(career.world["day"])
 	career.world["day"] = float(career.world["day"]) + dt / DAY_LENGTH
-	if int(career.world["day"]) != before: say("Empieza otro día.")
+	if int(career.world["day"]) != before:
+		say("Empieza otro día." if Jobs.expire(career) == 0 else "Empieza otro día. Se venció un encargo.")
 	_light()
-	world.update(car.pos, dt)
+	world.update(here(), dt)
+	_night_lights()
+	_draw_traffic(dt)
+	_draw_people()
 	_scan_t -= dt
 	if _scan_t <= 0.0:
 		_scan_t = 0.3
@@ -397,8 +463,9 @@ func _process(dt: float) -> void:
 	slide = maxf(slide, clampf(absf(car.vy) * 0.22 - 0.25, 0, 1) if absf(car.v) > 4.0 else 0.0)
 	var hard := car.surface in ["ruta", "calle"]
 	for p in view.smoke: p.emitting = slide > 0.25 or (not hard and absf(car.v) > 7.0)
-	view.brake_mat.emission_energy_multiplier = 3.0 if car.brake > 0.1 else 0.25
-	main.sound.update(car.rpm() if not car.stalled or car.engine_w > 5 else 0.0, car.throttle, dt, slide if hard else 0.0)
+	view.brake_mat.emission_energy_multiplier = 3.0 if car.brake > 0.1 and not on_foot else 0.25 + 1.0 * _lamp_on()
+	main.sound.volume = 1.0 if not on_foot else clampf(5.0 / (5.0 + here().distance_to(car.pos)), 0.0, 0.5)
+	main.sound.update(0.0 if on_foot or (car.stalled and car.engine_w <= 5) else car.rpm(), car.throttle, dt, slide if hard else 0.0)
 	_others(dt)
 	_camera(dt)
 	toast_t -= dt
@@ -423,9 +490,9 @@ func _pose(n: CarView, p: Vector2, yaw: float, delta: float, dt: float) -> void:
 
 func _camera(dt: float) -> void:
 	orbit_idle += dt
-	if orbit_idle > 2.0 and absf(car.v) > 2.0: orbit = orbit.lerp(Vector2.ZERO, 1.0 - exp(-dt * 3.0))
+	if orbit_idle > 2.0 and absf(car.v) > 2.0 and not on_foot: orbit = orbit.lerp(Vector2.ZERO, 1.0 - exp(-dt * 3.0))
 	var want := car.yaw + (PI if car.gear == -1 and car.v < -1.0 else 0.0)
-	cam_yaw = lerp_angle(cam_yaw, want, 1.0 - exp(-dt * 4.5))
+	if not on_foot: cam_yaw = lerp_angle(cam_yaw, want, 1.0 - exp(-dt * 4.5))
 	var p := view.position
 	if panel and target.has("f"): # mirando un auto en venta: cámara de tres cuartos que gira despacio
 		look_t += dt
@@ -439,6 +506,19 @@ func _camera(dt: float) -> void:
 		cam.fov = 50.0
 		return
 	look_t = 0.0
+	if on_foot:
+		var w := cam_yaw + orbit.x
+		var q := Vector3(feet["pos"].x, map.height(feet["pos"]), feet["pos"].y)
+		if cam_mode == 1:
+			cam.position = q + Vector3(sin(w) * 0.1, 1.66, cos(w) * 0.1)
+			cam.look_at(cam.position + Vector3(sin(w), -sin(orbit.y), cos(w)))
+		else:
+			var g := q + Vector3(-sin(w) * 3.1 * cos(orbit.y), 1.85 + sin(orbit.y) * 3.0, -cos(w) * 3.1 * cos(orbit.y))
+			var free: Dictionary = map.push_out(Vector2(g.x, g.z), 0.25, [], car.extra)
+			cam.position = Vector3(free["pos"].x, maxf(g.y, map.height(free["pos"]) + 0.3), free["pos"].y)
+			cam.look_at(q + Vector3(0, 1.4, 0) + Vector3(cos(w), 0, -sin(w)) * -0.35)
+		cam.fov = 62.0
+		return
 	if cam_mode == 1:
 		cam.position = view.transform * Vector3(0, 1.12, 0.5)
 		cam.look_at(cam.position + view.basis * Vector3(sin(orbit.x), -0.04 + orbit.y * 0.5, cos(orbit.x)))
@@ -453,12 +533,173 @@ func _camera(dt: float) -> void:
 		cam.look_at(p + Vector3(0, 1.05, 0) + Vector3(sin(a), 0, cos(a)) * 1.5)
 	cam.fov = lerpf(cam.fov, 58.0 + clampf(absf(car.v) / 50.0, 0, 1) * 16.0, 1.0 - exp(-dt * 3.0))
 
+## --- A pie ---
+
+var parked: Array = []
+
+func _toggle_foot() -> void:
+	if busy(): return
+	if on_foot:
+		if feet["pos"].distance_to(car.pos) > 4.5:
+			say("Tu auto está a %d m." % int(feet["pos"].distance_to(car.pos)))
+			return
+		on_foot = false
+		cam_yaw = car.yaw
+	else:
+		if absf(car.v) > 1.5:
+			say("Frená para bajar.")
+			return
+		# Baja del lado que tenga lugar
+		var at := car.pos
+		for s in [1.0, -1.0]:
+			at = car.pos + car.left() * 1.6 * s
+			if not map.push_out(at, 0.35, car.trees, parked)["hit"]: break
+		feet["pos"] = at
+		feet["yaw"] = car.yaw
+		on_foot = true
+		say("W camina, Mayúsculas corre, A y D giran. G para volver a subir.", 5.0)
+	orbit = Vector2.ZERO
+	main.sound.fx("click")
+	_scan()
+
+func _walk(dt: float) -> void:
+	var k := func(a: int, b: int) -> float: return 1.0 if Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b) else 0.0
+	var go: float = k.call(KEY_W, KEY_UP) - k.call(KEY_S, KEY_DOWN) * 0.6
+	var turn: float = k.call(KEY_A, KEY_LEFT) - k.call(KEY_D, KEY_RIGHT)
+	var jy := Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)
+	var jx := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
+	if absf(jy) > 0.15: go = -jy
+	if absf(jx) > 0.15: turn = -jx
+	if busy():
+		go = 0.0
+		turn = 0.0
+	var run := Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_B)
+	if go > 0.0: # camina hacia donde mira la cámara
+		cam_yaw += orbit.x
+		orbit.x = 0.0
+	cam_yaw += turn * dt * 2.4
+	feet["v"] = move_toward(feet["v"], go * (5.2 if run else 2.1), dt * 14.0)
+	if feet["v"] != 0.0: feet["yaw"] = lerp_angle(feet["yaw"], cam_yaw, 1.0 - exp(-dt * 12.0))
+	var p: Vector2 = feet["pos"] + Vector2(sin(cam_yaw), cos(cam_yaw)) * feet["v"] * dt
+	var mine := {"c": car.pos, "h": Vector2(0.86, view.L / 2), "rot": car.yaw}
+	feet["pos"] = map.push_out(p, 0.32, car.trees, car.extra + [mine])["pos"].clamp(Vector2(-WorldMap.HALF, -WorldMap.HALF), Vector2(WorldMap.HALF, WorldMap.HALF))
+	feet["step"] += feet["v"] * dt * (0.75 if run else 1.0)
+
+func _rummage(t: Dictionary) -> void:
+	var id := Finds.search_id(t["search"], career)
+	Finds.mark_searched(id, career)
+	main.sound.fx("ratchet")
+	var r := Finds.rummage(id, map.solids[t["search"]]["kind"])
+	target = {}
+	if r.is_empty():
+		say("Revolviste todo y no hay nada que sirva.")
+		_scan()
+		return
+	var it: Dictionary = r["item"]
+	var part := Catalog.part(it["id"])
+	var v := _card(430)
+	v.add_child(UI.label("Encontraste algo", 22, UI.DIM))
+	v.add_child(UI.label(part["name"], 36, UI.INK, "Bold", true))
+	if it["engine"] != "": UI.row(v, "Para motor", Catalog.engine(it["engine"])["name"])
+	var fits: bool = it["engine"] == "" or career.cars.values().any(func(c): return c["engine"].engine_id == it["engine"])
+	if not fits: v.add_child(UI.label("No es para ninguno de tus autos.", 19, UI.DIM))
+	if it["type"] == "head" and it["warp"] > EngineBuild.MAX_WARP: UI.row(v, "Estado", "Torcida, hay que cepillarla", UI.YELLOW)
+	else: UI.row(v, "Desgaste", "%d %%" % int(it["wear"] * 100), UI.GREEN if it["wear"] < 0.25 else UI.YELLOW)
+	UI.row(v, "Nueva cuesta", UI.money(r["new"]))
+	UI.row(v, "Te la dejan en", UI.money(r["price"]), UI.YELLOW)
+	for j in career.world["jobs"]: if j["kind"] == "repuesto" and j["part"] == it["id"] and j["engine"] == it["engine"] and it["wear"] < 0.4: v.add_child(UI.label("Sirve para un encargo.", 20, UI.GREEN))
+	var buy := UI.button("Comprar  %s" % UI.money(r["price"]), func():
+		career.money -= int(r["price"])
+		career.inventory.append(it)
+		main.sound.fx("place")
+		career.save()
+		close_panel()
+		say("Lo guardaste con tus repuestos.")
+		_scan(), true)
+	buy.disabled = career.money < r["price"]
+	v.add_child(buy)
+	v.add_child(UI.button("Dejarlo", close_panel))
+
+func _cargo(j: Dictionary) -> void:
+	if j["loaded"]:
+		Jobs.deliver(j, career)
+		say("Entregaste el flete y cobraste %s." % UI.money(int(j["pay"])))
+	else:
+		j["loaded"] = true
+		hud.goal = map.poi(j["to"])["pos"]
+		say("Cargaste %s. Llevalo a %s." % [j["cargo"], map.poi(j["to"])["name"]], 7.0)
+	main.sound.fx("place")
+	career.save()
+	_scan()
+
+## --- Tránsito, gente y luces ---
+
+func density() -> float: return lerpf(1.0, 0.28, dark)
+
+func _step_traffic(dt: float) -> void:
+	var f := car.forward()
+	var obs := [[car.pos + f * 1.3, 1.0], [car.pos, 1.0], [car.pos - f * 1.3, 1.0]]
+	if on_foot: obs.append([feet["pos"], 0.5])
+	for id in others: if others[id].has("pos"): obs.append([others[id]["pos"], 1.9])
+	traffic.update(main.net.now(), dt, here(), obs, density())
+	car.extra = parked + traffic.boxes(here(), 25.0)
+
+func _draw_traffic(dt: float) -> void:
+	var made := 0
+	for i in traffic.cars.size():
+		var c: Dictionary = traffic.cars[i]
+		if not c["near"]:
+			if rides.has(i):
+				rides[i].queue_free()
+				rides.erase(i)
+			continue
+		if not rides.has(i):
+			if made > 0: continue
+			made += 1
+			var n := CarBake.new()
+			add_child(n)
+			n.setup(c["model"], Color(c["color"]))
+			rides[i] = n
+		var r: CarBake = rides[i]
+		r.transform = _ground_pose(c["pos"], c["yaw"], c["half"].y * 0.6)
+		for w in r.wheels: w.rotation.x = fmod(w.rotation.x + c["v"] / r.radius * dt, TAU)
+		r.lights(dark, c.get("brake", false))
+
+func _ground_pose(p: Vector2, yaw: float, reach: float) -> Transform3D:
+	var f := Vector2(sin(yaw), cos(yaw))
+	var a := map.height(p + f * reach)
+	var b := map.height(p - f * reach)
+	var fwd := Vector3(f.x * reach * 2, a - b, f.y * reach * 2).normalized()
+	var side := Vector3(cos(yaw), 0, -sin(yaw))
+	var up := fwd.cross(side).normalized()
+	return Transform3D(Basis(up.cross(fwd).normalized(), up, fwd), Vector3(p.x, (a + b) / 2 + 0.06, p.y))
+
+func _draw_people() -> void:
+	var list := People.near(map, here(), main.net.now(), 150.0, density())
+	for p in list: # se corren si les pasa un auto cerca
+		var d: Vector2 = p["pos"] - car.pos
+		if d.length() < 2.6 and not on_foot: p["pos"] = car.pos + (d.normalized() if d.length() > 0.1 else car.left()) * 2.6
+	if on_foot and cam_mode != 1: list.push_front(feet)
+	for id in others: if others[id].has("walk"): list.push_front(others[id]["walk"])
+	crowd.show_people(list, map)
+
+func _lamp_on() -> float:
+	return 0.0 if lights_mode == 2 or on_foot else 1.0 if lights_mode == 1 else smoothstep(0.15, 0.5, dark)
+
+func _night_lights() -> void:
+	var on := _lamp_on()
+	beam.visible = on > 0.02
+	beam.light_energy = on * 14.0
+	view.head_mat.emission_energy_multiplier = 0.25 + on * 5.0
+	world.night(smoothstep(0.35, 0.8, dark), cam.position)
+
 ## --- Lugares y autos ---
 
 func _scan() -> void:
-	car.trees = world.trees_near(car.pos)
+	var me := here()
+	car.trees = world.trees_near(me)
 	for q in map.pois:
-		var d: float = car.pos.distance_to(q["pos"])
+		var d: float = me.distance_to(q["pos"])
 		if d < q["r"] + 45.0 and not q["id"] in career.world["known"]:
 			career.world["known"].append(q["id"])
 			say("Lugar nuevo: %s, %s." % [WorldMap.KINDS[q["kind"]]["label"].to_lower(), q["name"]])
@@ -469,20 +710,32 @@ func _scan() -> void:
 			for e in finds[q["id"]]: e["view"].queue_free()
 			finds.erase(q["id"])
 			to_build = to_build.filter(func(t): return t[0] != q["id"])
-	car.extra = []
-	if panel and target.has("f"): return
-	target = {}
-	var best := 6.5
+	parked = []
+	var held := panel != null and not target.is_empty()
+	if not held: target = {}
+	var best := 6.5 if not on_foot else 4.2
 	for k in finds:
 		for e in finds[k]:
-			var d: float = car.pos.distance_to(e["f"]["pos"])
-			if d < 30.0: car.extra.append(e["box"])
-			if d < best:
+			var d: float = me.distance_to(e["f"]["pos"])
+			if d < 30.0: parked.append(e["box"])
+			if d < best and not held:
 				best = d
 				target = e
+	if held: return
+	for q in map.pois: # los fletes van primero
+		if me.distance_to(q["pos"]) > q["r"]: continue
+		var j := Jobs.at_place(q["id"], career)
+		if not j.is_empty(): target = {"job": j}
+	if target.is_empty() and on_foot:
+		var s := map.searchable(me)
+		if s >= 0 and not Finds.search_id(s, career) in career.world["searched"]: target = {"search": s}
+		elif me.distance_to(car.pos) < 3.6: target = {"ride": true}
 	if target.is_empty(): for id in ["taller", "pista"]: if _at(id): target = map.poi(id)
 	prompt.text = ""
-	if absf(car.v) < 4.0 and not target.is_empty():
+	if absf(car.v) < 4.0 and target.has("job"): prompt.text = "F  Entregar el flete" if target["job"]["loaded"] else "F  Cargar %s" % target["job"]["cargo"]
+	elif target.has("search"): prompt.text = "F  Revolver " + ("la pila" if map.solids[target["search"]]["kind"] == "pila" else "el galpón")
+	elif target.has("ride"): prompt.text = "G  Subir al auto"
+	elif absf(car.v) < 4.0 and not target.is_empty():
 		prompt.text = "F  Ver el %s" % Catalog.car(target["f"]["model"])["name"] if target.has("f") else "F  Entrar al taller" if target["kind"] == "taller" else "F  Ir a las picadas"
 	elif not target.is_empty(): target = {}
 	prompt.reset_size()
@@ -544,6 +797,14 @@ func _others(dt: float) -> void:
 			snd.start_engine(EngineBuild.new(Catalog.car(v.car_id)["engine"]).cylinders())
 			o["view"] = v
 			o["sound"] = snd
+		if s["throttle"] < -0.5: # va caminando: el auto queda donde lo dejó
+			if not o.has("walk"): o["walk"] = {"shirt": Color(p["color"]), "pants": 0.3, "skin": 0.5, "tall": 1.0, "hair": 0.1, "step": 0.0}
+			o["walk"].merge({"pos": s["pos"], "yaw": s["yaw"], "v": s["v"], "step": o["walk"]["step"] + s["v"] * dt}, true)
+			o["pos"] = s["pos"]
+			o["sound"].update(0.0, 0.0, dt)
+			continue
+		o.erase("walk")
+		o["view"].head_mat.emission_energy_multiplier = 0.25 + dark * 5.0
 		_pose(o["view"], s["pos"], s["yaw"], s["delta"], dt)
 		for w in o["view"].wheels: w.rotation.x += s["v"] / o["view"].R * dt
 		var d: float = cam.position.distance_to(o["view"].position)

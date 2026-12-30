@@ -226,7 +226,7 @@ static func to_world(q: Dictionary, local: Vector2) -> Vector2:
 ## --- Edificios y cosas que frenan ---
 
 func _solid(c: Vector2, half: Vector2, rot: float, tall: float, kind: String, tint := 0.0) -> void:
-	var s := {"c": c, "h": half, "rot": rot, "tall": tall, "kind": kind, "tint": tint}
+	var s := {"c": c, "h": half, "rot": rot, "tall": tall, "kind": kind, "tint": tint, "i": solids.size()}
 	solids.append(s)
 	var r := half.length()
 	var lo := Vector2i(((c - Vector2(r, r)) / CELL).floor())
@@ -251,7 +251,8 @@ func _make_buildings() -> void:
 				if bx == int(t["nx"]) / 2 and bz == int(t["nz"]) / 2: # plaza
 					for i in 16: _solid(c + Vector2.from_angle(TAU * i / 16.0) * (30.0 if i % 2 else 21.0), Vector2(0.2, 0.2), 0.0, rng.randf_range(6, 9), "arbol", rng.randf())
 					continue
-				for side in 4: # árboles de vereda
+				for side in 4: # faroles y árboles de vereda
+					for u in [17.0, -32.0]: _solid(c + Vector2(u, (BLOCK - STREET) / 2.0 - 0.5).rotated(-side * PI / 2), Vector2(0.1, 0.1), side * PI / 2, 6.0, "farol")
 					for i in 3: if rng.randf() < 0.7: _solid(c + Vector2((i - 1) * 24.0 + 5.0, (BLOCK - STREET) / 2.0 - 1.1).rotated(-side * PI / 2), Vector2(0.18, 0.18), 0.0, rng.randf_range(4.5, 6.5), "arbol", rng.randf())
 				var central: float = 1.0 - (c - t["pos"]).length() / (Vector2(t["nx"], t["nz"]).length() * BLOCK / 2.0)
 				var inner := (BLOCK - STREET) / 2.0 - 3.0
@@ -353,6 +354,15 @@ func _try_tree(out: Array, p: Vector2, rng: RandomNumberGenerator, kind: int) ->
 	if road_distance(p, 30.0) < 13.0 or in_town(p, 14.0) >= 0: return
 	for q in pois: if p.distance_to(q["pos"]) < q["r"] + 4.0: return
 	out.append([p, tall, kind])
+
+## Lo más cercano que se puede revolver a pie: índice del sólido o -1.
+func searchable(p: Vector2, reach := 1.5) -> int:
+	var c := Vector2i((p / CELL).floor())
+	for gx in range(c.x - 1, c.x + 2):
+		for gz in range(c.y - 1, c.y + 2):
+			for s in _solid_grid.get(Vector2i(gx, gz), []):
+				if Finds.WHERE.has(s["kind"]) and _push_box(p, reach, s["c"], s["h"], s["rot"])[1] != Vector2.ZERO: return s["i"]
+	return -1
 
 ## Empuja un círculo fuera de lo sólido. Devuelve {"pos", "normal", "hit"}.
 func push_out(p: Vector2, r: float, trees: Array, extra: Array = []) -> Dictionary:

@@ -40,7 +40,10 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 | Acelerar / frenar y marcha atrás | W / S | Gatillos |
 | Volante | A y D | Stick izquierdo |
 | Freno de mano | Espacio | B |
-| Ver un auto, entrar a un lugar | F | A |
+| Ver un auto, entrar, revolver, cargar | F | A |
+| Bajar del auto o subir | G | Y |
+| Caminar / correr | W, S, A, D / Mayúsculas | Stick izquierdo / B |
+| Luces | L | |
 | Mapa / pausa | M / Esc | Back / Start |
 | Caja manual o automática | T, con E y Q | |
 | Mirar alrededor | Arrastrar con clic derecho | |
@@ -50,6 +53,9 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 **Salir a la ruta** está arriba a la derecha en el taller. Si tu auto no arranca, salís en una camioneta prestada.
 Hay tres pueblos, rutas, caminos de ripio y 67 lugares: granjas, casas abandonadas, desarmaderos, corralones de grúas, estancias y una concesionaria de clásicos.
 Los autos cambian cada tres días de juego. Los de colección y alta gama aparecen sobre todo en las estancias, que están lejos del asfalto.
+Hay tránsito en las rutas y las calles, y gente en las veredas. Los vehículos frenan si te cruzás. De noche se prenden faroles, ventanas y faros, y circula menos gente.
+A pie se pueden revolver las pilas de los desarmaderos y los galpones abandonados, donde aparecen repuestos usados.
+La pestaña **Encargos** del taller ofrece trabajos nuevos cada día: fletes entre lugares, repuestos pedidos y autos a medida.
 Se puede regatear una vez por auto. La grúa lo lleva a tu taller, donde se restaura, se pinta, se modifica o se vende.
 
 ### En línea
@@ -85,8 +91,7 @@ Son modelos simplificados, con valores verosímiles. No sirven como manual para 
 
 ## Próximas etapas
 
-1. Tránsito y gente en los pueblos, noche con luces.
-2. Repuestos sueltos en los desarmaderos y encargos.
-3. Más autos y motores.
+1. Más autos y motores.
+2. Interiores para recorrer y lluvia.
 
 Tipografía: Barlow Condensed, licencia SIL OFL (`assets/fonts/OFL.txt`).

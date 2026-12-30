@@ -189,6 +189,87 @@ func pista() -> void:
 	var again := Career.load_saved()
 	ok(again != null and again.beaten == 1 and again.build().can_start(), "la partida se guardó")
 
+func tap(k: Key) -> void:
+	key(k, true)
+	key(k, false)
+	await frames(3)
+
+## Tránsito, caminar, revolver, fletes, encargos y noche.
+func paseo() -> void:
+	main.career = Career.fresh()
+	var c: Career = main.career
+	c.money = 5000
+	var town: Vector2 = WorldMap.TOWNS[1]["pos"]
+	c.world.merge({"x": town.x, "z": town.y + 46.0, "yaw": PI / 2}, true)
+	main.show_world()
+	await frames(5)
+	var w: WorldScreen = main.screen
+	for i in 60: await physics_frame
+	ok(w.rides.size() > 3, "hay tránsito dibujado: %d" % w.rides.size())
+	ok(w.crowd.multimesh.visible_instance_count > 10, "hay gente: %d" % w.crowd.multimesh.visible_instance_count)
+	await tap(KEY_G)
+	ok(w.on_foot, "baja del auto")
+	var p0: Vector2 = w.feet["pos"]
+	key(KEY_W, true)
+	for i in 240: await physics_frame
+	key(KEY_W, false)
+	var walked := p0.distance_to(w.feet["pos"])
+	ok(walked > 2.0 and walked < 5.0, "camina: %.1f m" % walked)
+	ok(absf(w.car.v) < 0.3, "el auto queda frenado")
+	w.feet["pos"] = w.car.pos + Vector2(9, 0)
+	await tap(KEY_G)
+	ok(w.on_foot, "de lejos no se puede subir")
+	# Desarmadero: revolver pilas hasta encontrar algo y comprarlo
+	var yard: Dictionary = w.map.pois.filter(func(q): return q["kind"] == "desarmadero")[0]
+	var found := false
+	var tries := 0
+	var inv := c.inventory.size()
+	for s in w.map.solids:
+		if s["kind"] != "pila" or s["c"].distance_to(yard["pos"]) > 60.0: continue
+		w.feet["pos"] = w.map.push_out(s["c"], 1.0, [])["pos"]
+		w._scan()
+		if not w.target.has("search"): continue
+		tries += 1
+		await tap(KEY_F)
+		w._scan()
+		ok(not w.target.has("search") or w.target["search"] != s["i"], "no se revuelve dos veces")
+		if w.panel:
+			ok(await press("Comprar"), "compra el repuesto")
+			ok(c.inventory.size() == inv + 1, "queda en el inventario")
+			found = true
+			break
+	ok(found, "encuentra un repuesto en %d pilas" % tries)
+	# Flete completo
+	var j := Jobs.make(0, 0)
+	ok(Jobs.take(j, c), "toma un flete")
+	for place in ["from", "to"]:
+		w.feet["pos"] = WorldMap.to_world(w.map.poi(j[place]), Vector2(0, 8))
+		w._scan()
+		ok(w.target.has("job"), w.prompt.text)
+		var m0 := c.money
+		await tap(KEY_F)
+		if place == "to": ok(c.money == m0 + j["pay"], "cobra el flete")
+	ok(c.world["jobs"].is_empty(), "termina el encargo")
+	# Noche
+	c.world["day"] = 0.9
+	w.car.pos = Vector2(town.x, town.y + 46.0)
+	w.feet["pos"] = w.car.pos + Vector2(0, 1.8)
+	await frames(4)
+	await tap(KEY_G)
+	ok(not w.on_foot, "vuelve a subir")
+	await frames(4)
+	ok(w.dark == 1.0 and w.beam.visible, "de noche se prenden las luces")
+	ok(w.world._pool.any(func(o): return o.visible), "se prenden los faroles")
+	await tap(KEY_L)
+	await tap(KEY_L)
+	ok(not w.beam.visible, "L las apaga")
+	main.show_garage("Encargos")
+	await frames(3)
+	ok(await press("Aceptar el encargo") and c.world["jobs"].size() == 1, "acepta desde el taller")
+	var d := int(c.world["day"])
+	ok(await press("Dormir hasta") and int(c.world["day"]) == d + 1, "duerme hasta mañana")
+	ok(await press("Abandonar") and c.world["jobs"].is_empty(), "abandona el encargo")
+
 func mundo() -> void:
 	main.career = Career.fresh()
 	var c: Career = main.career

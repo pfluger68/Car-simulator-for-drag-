@@ -25,10 +25,13 @@ func run() -> void:
 	c.money = 2350
 	c.beaten = 3
 	match a[1]:
-		"taller", "banco", "auto", "picadas":
-			main.show_garage({"taller": "Motor", "banco": "Banco", "auto": "Auto", "picadas": "Picadas"}[a[1]])
+		"taller", "banco", "auto", "picadas", "encargos":
+			main.show_garage({"taller": "Motor", "banco": "Banco", "auto": "Auto", "picadas": "Picadas", "encargos": "Encargos"}[a[1]])
 			var g: Garage = main.screen
 			g.set_process(false)
+			if a[1] == "encargos":
+				for j in Jobs.offers(c).slice(1, 3): Jobs.take(j, c)
+				g.refresh()
 			if a[1] == "banco":
 				g.last_curve = VehicleSim.synth_curve(230, 4800)
 				g.dyno = {"curve": EngineModel.curve(c.build()), "max": 7500.0}
@@ -67,6 +70,10 @@ func run() -> void:
 	quit()
 
 func _world_shot(c: Career, what: String) -> void:
+	var night := what.begins_with("noche_")
+	what = what.trim_prefix("noche_")
+	var walk := what.begins_with("pie_")
+	what = what.trim_prefix("pie_")
 	var m := WorldMap.get_map()
 	var pts: PackedVector2Array = m.roads.filter(func(r): return r["kind"] == "ruta")[1]["pts"]
 	var at := pts[90]
@@ -76,6 +83,10 @@ func _world_shot(c: Career, what: String) -> void:
 		at = town["pos"] + Vector2(0, WorldMap.BLOCK * 0.5)
 		yaw = PI / 2
 		c.world["day"] = 0.12
+	elif what == "vereda":
+		at = town["pos"] + Vector2(-WorldMap.BLOCK * 0.5 + 40.0, WorldMap.BLOCK * 0.5 - 8.0)
+		yaw = PI * 0.62
+		c.world["day"] = 0.2
 	elif not m.poi(what).is_empty():
 		var q := m.poi(what)
 		var spots := m.car_spots(q)
@@ -83,6 +94,7 @@ func _world_shot(c: Career, what: String) -> void:
 		yaw = q["rot"] + PI
 		if not spots.is_empty(): yaw = atan2(spots[0][0].x - at.x, spots[0][0].y - at.y)
 	c.world.merge({"x": at.x, "z": at.y, "yaw": yaw}, true)
+	if night: c.world["day"] = 0.86
 	c.world["known"] = m.pois.map(func(q): return q["id"])
 	main.show_world()
 	var w: WorldScreen = main.screen
@@ -94,7 +106,16 @@ func _world_shot(c: Career, what: String) -> void:
 		OS.delay_msec(5)
 	w._scan()
 	while not w.to_build.is_empty(): w._mount_find(w.to_build.pop_front())
-	for i in 30: w._process(0.05)
+	if what == "vereda": # parado en la esquina del centro, mirando la calle
+		w.cam_mode = 0
+	if walk:
+		w._toggle_foot()
+		w.feet["pos"] += Vector2(sin(yaw), cos(yaw)) * 3.0
+		w.feet["v"] = 2.0
+		w.feet["step"] = 0.4
+	for i in 40:
+		w._step_traffic(0.05)
+		w._process(0.05)
 	if what in ["desarmadero_1", "estancia_0", "clasicos"]: # cámara al ras y ficha del primer auto
 		w.target = w.finds[what][0]
 		w.car.pos = w.target["f"]["pos"] + Vector2(sin(w.target["f"]["rot"]), cos(w.target["f"]["rot"])) * 5.6
@@ -106,5 +127,13 @@ func _world_shot(c: Career, what: String) -> void:
 		w.open_find(w.target)
 		w.orbit = Vector2.ZERO
 		for i in 60: w._process(0.05)
+	if what == "vereda": # acerca la cámara a un vehículo
+		var r: CarBake = null
+		for i in w.rides: if w.traffic.cars[i]["model"] == "colectivo" or r == null: r = w.rides[i]
+		print("vehículos ", w.rides.size(), " personas ", w.crowd.multimesh.visible_instance_count)
+		w.cam.position = r.position + r.basis * Vector3(6.5, 2.0, 9.5)
+		w.cam.look_at(r.position + Vector3(0, 1.2, 0))
+		w.toast.visible = false
+		return
 	w.toast_t = 0.0
 	w._process(0.01)

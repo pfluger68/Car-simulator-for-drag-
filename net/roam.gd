@@ -9,6 +9,11 @@ static func pack(c: RoadSim, t: float) -> PackedFloat32Array:
 	var ms := int(t * 1000.0)
 	return PackedFloat32Array([ms / 65536, ms % 65536, c.pos.x, c.pos.y, c.yaw, c.v, c.vy, c.rpm(), c.delta, c.throttle])
 
+## A pie se manda con acelerador -1: posición y rumbo de la persona.
+static func pack_walk(p: Vector2, yaw: float, v: float, t: float) -> PackedFloat32Array:
+	var ms := int(t * 1000.0)
+	return PackedFloat32Array([ms / 65536, ms % 65536, p.x, p.y, yaw, v, 0, 0, 0, -1])
+
 static func valid(p: PackedFloat32Array) -> bool:
 	if p.size() != FIELDS: return false
 	for f in p: if not is_finite(f): return false
@@ -32,6 +37,7 @@ func at(now: float) -> Dictionary:
 			b = buf[mini(i + 1, buf.size() - 1)]
 			break
 	var k := clampf(inverse_lerp(a[0], b[0], t), 0, 1) if b[0] > a[0] else 0.0
+	if (a[1][9] < -0.5) != (b[1][9] < -0.5): k = 0.0 # al subir o bajar no se mezcla
 	var p: PackedFloat32Array = a[1]
 	var q: PackedFloat32Array = b[1]
 	var pos := Vector2(p[2], p[3]).lerp(Vector2(q[2], q[3]), k)

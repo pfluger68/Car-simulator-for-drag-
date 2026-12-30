@@ -19,6 +19,8 @@ var hood_pivot: Node3D
 var engine_view: EngineView
 var smoke: Array[GPUParticles3D] = []
 var brake_mat: StandardMaterial3D
+var head_mat: StandardMaterial3D
+var paint_mat: Material
 var hull: Node3D
 
 var cond := 1.0 # estado de la chapa
@@ -168,6 +170,7 @@ func _surface(smooth := true) -> SurfaceTool:
 
 func _build(col: Color) -> void:
 	var pm := worn_paint(col, cond)
+	paint_mat = pm
 	var dark := Geo.mat("black")
 	var chrome := Geo.mat("chrome")
 	var rubber := Geo.mat("rubber")
@@ -335,6 +338,7 @@ func _details(pm: Material, dark: Material, chrome: Material, rubber: Material) 
 	hull.add_child(Geo.inst(Geo.rbox(hl * 1.72, gh + 0.03, 0.03, 0.03, 0.008), dark, Geo.at(0, gy, L / 2 - 0.012)))
 	for i in 4: hull.add_child(Geo.inst(Geo.box(hl * 1.0, 0.007, 0.012, 0.002), chrome, Geo.at(0, gy - gh / 2 + gh * (i + 0.5) / 4.0, L / 2 + 0.008)))
 	var lens := StandardMaterial3D.new()
+	head_mat = lens
 	lens.albedo_color = Color("f4efe0")
 	lens.roughness = 0.08
 	lens.emission_enabled = true

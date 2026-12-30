@@ -1,0 +1,1146 @@
+{
+"colibri": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "chapa",
+"rc": 0.302,
+"crease": 0.22,
+"flare": 1.0,
+"panza": 0.6
+},
+"mojarra": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "plato",
+"rc": 0.162,
+"crease": 0.2,
+"flare": 1.0,
+"panza": 0.3
+},
+"bichofeo": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "chapa",
+"rc": 0.366,
+"crease": 0.0,
+"flare": 2.2,
+"panza": 0.7
+},
+"tortuga": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "plato",
+"rc": 0.226,
+"crease": 0.27,
+"flare": 1.4,
+"panza": 0.7
+},
+"charabon": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "chapa",
+"rc": 0.114,
+"crease": 0.98
+},
+"gorrion": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "chapa",
+"rc": 0.112,
+"crease": 1.27
+},
+"torcaza": {
+"kind": "clasico",
+"front": "rect",
+"llanta": "chapa",
+"rc": 0.114,
+"crease": 1.15
+},
+"lechuza": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "chapa",
+"rc": 0.097,
+"crease": 1.2
+},
+"perdiz": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "chapa",
+"rc": 0.14,
+"crease": 0.99
+},
+"avutarda": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "chapa",
+"rc": 0.105,
+"crease": 0.89
+},
+"paloma": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "chapa",
+"rc": 0.09,
+"crease": 1.01
+},
+"bandurria": {
+"kind": "clasico",
+"front": "rect",
+"llanta": "chapa",
+"rc": 0.104,
+"crease": 0.86,
+"era": 80,
+"cola": "banda"
+},
+"cotorra": {
+"kind": "clasico",
+"era": 80,
+"cola": "banda",
+"front": "rect",
+"llanta": "chapa",
+"rc": 0.096,
+"crease": 1.26
+},
+"urraca": {
+"kind": "clasico",
+"era": 80,
+"cola": "alta",
+"front": "rect",
+"llanta": "chapa",
+"rc": 0.091,
+"crease": 1.1
+},
+"tijereta": {
+"kind": "clasico",
+"era": 80,
+"cola": "banda",
+"front": "rect",
+"llanta": "chapa",
+"rc": 0.086,
+"crease": 1.04
+},
+"picabuey": {
+"kind": "clasico",
+"era": 80,
+"cola": "banda",
+"front": "rect",
+"llanta": "chapa",
+"rc": 0.067,
+"crease": 1.26
+},
+"gallareta": {
+"kind": "clasico",
+"era": 80,
+"cola": "banda",
+"front": "doble",
+"llanta": "chapa",
+"rc": 0.101,
+"crease": 1.08
+},
+"jilguero": {
+"kind": "clasico",
+"era": 80,
+"front": "rect",
+"llanta": "chapa",
+"rc": 0.104,
+"crease": 1.03,
+"techo": 1
+},
+"ratonera": {
+"kind": "clasico",
+"era": 80,
+"front": "rect",
+"llanta": "estrella",
+"rc": 0.106,
+"crease": 0.9,
+"techo": 1,
+"flare": 1.2,
+"aleron": 1
+},
+"cabecita": {
+"kind": "clasico",
+"era": 80,
+"front": "redondo",
+"llanta": "chapa",
+"rc": 0.107,
+"crease": 0.88,
+"techo": 1
+},
+"corbatita": {
+"kind": "clasico",
+"era": 80,
+"front": "escamoteable",
+"llanta": "chapa",
+"rc": 0.09,
+"crease": 1.0,
+"techo": 1,
+"flare": 0.7
+},
+"misto": {
+"kind": "clasico",
+"era": 80,
+"front": "rect",
+"llanta": "multi",
+"rc": 0.096,
+"crease": 1.1,
+"techo": 1,
+"flare": 1.4,
+"aleron": 2
+},
+"viudita": {
+"kind": "moderno",
+"front": "compacto",
+"llanta": "multi",
+"rc": 0.356,
+"crease": 0.71,
+"cola": "alta",
+"techo": 1
+},
+"mielero": {
+"kind": "moderno",
+"front": "oval",
+"llanta": "multi",
+"rc": 0.308,
+"crease": 0.83,
+"cola": "envolvente",
+"techo": 1
+},
+"piojito": {
+"kind": "moderno",
+"front": "oval",
+"llanta": "multi",
+"rc": 0.337,
+"crease": 0.28,
+"cola": "alta",
+"techo": 1
+},
+"chinchero": {
+"kind": "moderno",
+"front": "musculo",
+"llanta": "doble",
+"rc": 0.345,
+"crease": 0.85,
+"cola": "alta",
+"techo": 1,
+"flare": 1.5,
+"splitter": 1,
+"aleron": 1
+},
+"monjita": {
+"kind": "moderno",
+"front": "oval",
+"llanta": "multi",
+"rc": 0.296,
+"crease": 0.43,
+"cola": "envolvente"
+},
+"carpintero": {
+"kind": "moderno",
+"front": "compacto",
+"llanta": "multi",
+"rc": 0.328,
+"crease": 0.41,
+"cola": "barras"
+},
+"pitanga": {
+"kind": "moderno",
+"front": "oval",
+"llanta": "multi",
+"rc": 0.322,
+"crease": 0.35,
+"cola": "tira"
+},
+"federal": {
+"kind": "moderno",
+"front": "oval",
+"llanta": "multi",
+"rc": 0.305,
+"crease": 0.96,
+"cola": "alta"
+},
+"suiriri": {
+"kind": "moderno",
+"front": "fino",
+"llanta": "multi",
+"rc": 0.342,
+"crease": 1.2,
+"cola": "tira",
+"flare": 0.9
+},
+"chaman": {
+"kind": "moderno",
+"front": "musculo",
+"llanta": "multi",
+"rc": 0.332,
+"crease": 1.36,
+"cola": "barras",
+"flare": 0.9
+},
+"remolinera": {
+"kind": "moderno",
+"front": "compacto",
+"llanta": "multi",
+"rc": 0.306,
+"crease": 0.95,
+"cola": "alta",
+"techo": 1
+},
+"vencejo": {
+"kind": "moderno",
+"front": "oval",
+"llanta": "multi",
+"rc": 0.278,
+"crease": 0.96,
+"cola": "envolvente",
+"techo": 1
+},
+"overo": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "plato",
+"rc": 0.212,
+"crease": 0.3,
+"flare": 1.8,
+"pickup": 1,
+"panza": 0.5
+},
+"zaino": {
+"kind": "clasico",
+"era": 80,
+"front": "rect",
+"llanta": "chapa",
+"rc": 0.08,
+"crease": 1.16,
+"pickup": 1,
+"alto": 0.07
+},
+"moro": {
+"kind": "clasico",
+"era": 80,
+"front": "doble",
+"llanta": "chapa",
+"rc": 0.071,
+"crease": 1.04,
+"pickup": 1,
+"alto": 0.12
+},
+"rosillo": {
+"kind": "clasico",
+"era": 80,
+"front": "rect",
+"llanta": "chapa",
+"rc": 0.084,
+"crease": 0.61,
+"pickup": 1,
+"alto": 0.12
+},
+"lobuno": {
+"kind": "moderno",
+"front": "compacto",
+"llanta": "multi",
+"rc": 0.217,
+"crease": 1.15,
+"flare": 1.3,
+"cola": "alta",
+"alto": 0.13,
+"pickup": 1,
+"vestido": 1
+},
+"batara": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "chapa",
+"rc": 0.128,
+"crease": 0.45,
+"furgon": 1
+},
+"macuco": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "chapa",
+"rc": 0.087,
+"crease": 0.55,
+"flare": 0.6,
+"alto": 0.16,
+"vestido": 1,
+"recto": 1,
+"cuadrado": 1,
+"negro": 1
+},
+"peludo": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "chapa",
+"rc": 0.084,
+"crease": 0.51,
+"flare": 0.6,
+"alto": 0.16,
+"vestido": 1,
+"recto": 1,
+"cuadrado": 1,
+"negro": 0
+},
+"paca": {
+"kind": "moderno",
+"front": "oval",
+"llanta": "multi",
+"rc": 0.331,
+"crease": 0.67,
+"flare": 1.3,
+"cola": "envolvente",
+"alto": 0.09,
+"vestido": 1,
+"techo": 1
+},
+"guazuncho": {
+"kind": "moderno",
+"front": "led",
+"llanta": "multi",
+"rc": 0.307,
+"crease": 1.15,
+"flare": 1.3,
+"cola": "barras",
+"alto": 0.09,
+"vestido": 1,
+"techo": 1
+},
+"vizcacha": {
+"kind": "moderno",
+"front": "musculo",
+"llanta": "multi",
+"rc": 0.275,
+"crease": 1.0,
+"flare": 1.3,
+"cola": "barras",
+"alto": 0.09,
+"vestido": 1,
+"techo": 1
+},
+"tacuara": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "estrella",
+"rc": 0.15,
+"crease": 0.82,
+"flare": 0.9
+},
+"calafate": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "estrella",
+"rc": 0.148,
+"crease": 0.83,
+"flare": 0.9,
+"domo": 1
+},
+"surubi": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "estrella",
+"rc": 0.126,
+"crease": 0.83,
+"flare": 0.9
+},
+"dorado": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "estrella",
+"rc": 0.13,
+"crease": 1.03,
+"flare": 1.1
+},
+"pacu": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "estrella",
+"rc": 0.127,
+"crease": 1.02,
+"flare": 1.1
+},
+"tararira": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "estrella",
+"rc": 0.116,
+"crease": 1.37,
+"flare": 1.7,
+"aleron": 1
+},
+"sauce": {
+"kind": "clasico",
+"front": "rect",
+"llanta": "estrella",
+"rc": 0.113,
+"crease": 1.16,
+"flare": 1.1
+},
+"ceibo": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "estrella",
+"rc": 0.128,
+"crease": 1.31,
+"flare": 1.4,
+"domo": 1
+},
+"timbo": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "estrella",
+"rc": 0.106,
+"crease": 1.34,
+"flare": 1.1,
+"domo": 1
+},
+"tala": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "estrella",
+"rc": 0.121,
+"crease": 1.29,
+"flare": 1.1,
+"domo": 1,
+"toma": 0.6
+},
+"chanar": {
+"kind": "clasico",
+"front": "rect",
+"llanta": "estrella",
+"rc": 0.128,
+"crease": 1.28,
+"flare": 1.1,
+"domo": 1,
+"aleron": 1
+},
+"espinillo": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "estrella",
+"rc": 0.09,
+"crease": 1.19,
+"flare": 1.1,
+"domo": 1
+},
+"guayacan": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "estrella",
+"rc": 0.13,
+"crease": 1.3,
+"flare": 1.1,
+"domo": 1,
+"aleron": 2
+},
+"molle": {
+"kind": "clasico",
+"front": "escamoteable",
+"llanta": "estrella",
+"rc": 0.125,
+"crease": 1.27,
+"flare": 1.1,
+"domo": 1
+},
+"aromo": {
+"kind": "clasico",
+"era": 80,
+"cola": "banda",
+"front": "escamoteable",
+"llanta": "multi",
+"rc": 0.08,
+"crease": 1.35,
+"flare": 1.4,
+"aleron": 1
+},
+"jacaranda": {
+"kind": "clasico",
+"era": 80,
+"cola": "banda",
+"front": "escamoteable",
+"llanta": "multi",
+"rc": 0.091,
+"crease": 1.15,
+"flare": 1.0
+},
+"curupi": {
+"kind": "clasico",
+"era": 80,
+"cola": "banda",
+"front": "rect",
+"llanta": "multi",
+"rc": 0.086,
+"crease": 1.3,
+"flare": 1.0
+},
+"ibira": {
+"kind": "clasico",
+"era": 80,
+"cola": "banda",
+"front": "doble",
+"llanta": "multi",
+"rc": 0.085,
+"crease": 1.22,
+"flare": 1.9,
+"aleron": 2
+},
+"sombratoro": {
+"kind": "clasico",
+"era": 80,
+"cola": "barras",
+"front": "rect",
+"llanta": "multi",
+"rc": 0.091,
+"crease": 1.41,
+"flare": 1.0
+},
+"viraro": {
+"kind": "clasico",
+"era": 80,
+"cola": "banda",
+"front": "escamoteable",
+"llanta": "multi",
+"rc": 0.08,
+"crease": 1.49,
+"flare": 1.0,
+"domo": 1
+},
+"araza": {
+"kind": "moderno",
+"front": "oval",
+"llanta": "doble",
+"rc": 0.375,
+"crease": 0.36,
+"flare": 1.5,
+"cola": "alta",
+"aleron": 2
+},
+"guabiyu": {
+"kind": "moderno",
+"front": "compacto",
+"llanta": "doble",
+"rc": 0.35,
+"crease": 0.43,
+"flare": 1.5,
+"cola": "alta",
+"aleron": 1
+},
+"ubajay": {
+"kind": "moderno",
+"front": "oval",
+"llanta": "doble",
+"rc": 0.37,
+"crease": 0.2,
+"flare": 1.5,
+"cola": "alta"
+},
+"nangapiri": {
+"kind": "moderno",
+"front": "oval",
+"llanta": "doble",
+"rc": 0.345,
+"crease": 0.43,
+"flare": 1.5,
+"cola": "envolvente"
+},
+"palometa": {
+"kind": "clasico",
+"era": 80,
+"front": "rect",
+"llanta": "doble",
+"rc": 0.109,
+"crease": 1.04,
+"techo": 1,
+"flare": 2.0,
+"aleron": 1,
+"toma": 0.5
+},
+"bagre": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "estrella",
+"rc": 0.275,
+"crease": 0.18,
+"flare": 1.8,
+"panza": 0.4
+},
+"manduvi": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "multi",
+"rc": 0.111,
+"crease": 1.07,
+"flare": 1.2
+},
+"pati": {
+"kind": "clasico",
+"era": 80,
+"cola": "banda",
+"front": "rect",
+"llanta": "multi",
+"rc": 0.083,
+"crease": 1.24,
+"flare": 1.7,
+"aleron": 1
+},
+"boga": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "plato",
+"rc": 0.243,
+"crease": 0.27,
+"flare": 1.4,
+"panza": 0.7
+},
+"sabalo": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "chapa",
+"rc": 0.106,
+"crease": 0.99,
+"domo": 1,
+"flare": 1.2
+},
+"tobita": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "estrella",
+"rc": 0.244,
+"crease": 0.27,
+"flare": 2.0,
+"pickup": 1,
+"panza": 0.5
+},
+"espina": {
+"kind": "moderno",
+"front": "oval",
+"llanta": "multi",
+"rc": 0.287,
+"crease": 0.35,
+"cola": "envolvente",
+"flare": 1.3,
+"aleron": 2,
+"domo": 1
+},
+"urutau": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "rayos",
+"rc": 0.288,
+"crease": 0.2,
+"flare": 1.9
+},
+"irupe": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "rayos",
+"rc": 0.312,
+"crease": 0.19,
+"flare": 1.9,
+"panza": 0.5
+},
+"flamenco": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "rayos",
+"rc": 0.275,
+"crease": 0.42,
+"flare": 1.6,
+"domo": 1
+},
+"carau": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "rayos",
+"rc": 0.172,
+"crease": 0.45,
+"flare": 1.6,
+"domo": 1
+},
+"jabiru": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "rayos",
+"rc": 0.313,
+"crease": 0.84,
+"flare": 1.6,
+"domo": 1
+},
+"tucan": {
+"kind": "clasico",
+"front": "escamoteable",
+"llanta": "rayos",
+"rc": 0.183,
+"crease": 0.38,
+"flare": 1.6,
+"domo": 1
+},
+"guacamayo": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "rayos",
+"rc": 0.258,
+"crease": 0.4,
+"flare": 2.1,
+"domo": 1,
+"toma": 0.6
+},
+"curiango": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "rayos",
+"rc": 0.139,
+"crease": 0.74,
+"flare": 1.5
+},
+"aguapey": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "rayos",
+"rc": 0.327,
+"crease": 0.22,
+"flare": 2.0,
+"toma": 1,
+"lama": 1
+},
+"siriri": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "rayos",
+"rc": 0.318,
+"crease": 0.21,
+"flare": 2.4,
+"toma": 1,
+"lama": 1
+},
+"yaguarundi": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "rayos",
+"rc": 0.312,
+"crease": 0.22,
+"flare": 2.2,
+"toma": 1,
+"lama": 1,
+"domo": 1
+},
+"macagua": {
+"kind": "clasico",
+"front": "escamoteable",
+"llanta": "rayos",
+"rc": 0.162,
+"crease": 0.19,
+"flare": 2.0,
+"toma": 1,
+"lama": 1
+},
+"martinpescador": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "rayos",
+"rc": 0.129,
+"crease": 0.92,
+"flare": 1.8,
+"domo": 1
+},
+"nacunda": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "rayos",
+"rc": 0.176,
+"crease": 0.45,
+"flare": 1.6,
+"domo": 1
+},
+"cisne": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "plato",
+"rc": 0.112,
+"crease": 1.29,
+"aletas": 1
+},
+"gaviota": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "plato",
+"rc": 0.1,
+"crease": 1.23,
+"aletas": 1
+},
+"albatros": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "plato",
+"rc": 0.128,
+"crease": 0.81
+},
+"cabure": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "plato",
+"rc": 0.354,
+"crease": 0.0,
+"flare": 2.6,
+"panza": 1
+},
+"tingazu": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "rayos",
+"rc": 0.379,
+"crease": 0.0,
+"flare": 2.8,
+"panza": 0.8
+},
+"monte": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "rayos",
+"rc": 0.268,
+"crease": 0.29,
+"flare": 1.4,
+"panza": 0.7
+},
+"caraya": {
+"kind": "clasico",
+"front": "redondo",
+"llanta": "chapa",
+"rc": 0.188,
+"crease": 0.28
+},
+"payador": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "plato",
+"rc": 0.24,
+"crease": 0.29,
+"flare": 1.4,
+"panza": 0.7
+},
+"overa": {
+"kind": "clasico",
+"front": "doble",
+"llanta": "estrella",
+"rc": 0.131,
+"crease": 1.34,
+"flare": 1.7,
+"domo": 1,
+"aleron": 1,
+"toma": 1
+},
+"milagro": {
+"kind": "clasico",
+"era": 80,
+"cola": "banda",
+"front": "escamoteable",
+"llanta": "multi",
+"rc": 0.098,
+"crease": 1.18,
+"flare": 1.8,
+"aleron": 2,
+"domo": 1
+},
+"tigre": {
+"kind": "moderno",
+"front": "fino",
+"llanta": "doble",
+"rc": 0.318,
+"crease": 1.13,
+"flare": 1.8,
+"cola": "tira",
+"splitter": 1
+},
+"ocelote": {
+"kind": "moderno",
+"front": "led",
+"llanta": "doble",
+"rc": 0.376,
+"crease": 0.95,
+"flare": 1.8,
+"cola": "barras",
+"splitter": 1
+},
+"gatopardo": {
+"kind": "moderno",
+"front": "oval",
+"llanta": "doble",
+"rc": 0.345,
+"crease": 0.89,
+"flare": 1.8,
+"cola": "envolvente",
+"splitter": 1
+},
+"margay": {
+"kind": "moderno",
+"front": "led",
+"llanta": "doble",
+"rc": 0.326,
+"crease": 1.57,
+"flare": 1.8,
+"cola": "tira",
+"splitter": 1,
+"aleron": 1
+},
+"aguarache": {
+"kind": "clasico",
+"era": 80,
+"cola": "banda",
+"front": "escamoteable",
+"llanta": "doble",
+"rc": 0.136,
+"crease": 1.11,
+"flare": 1.6,
+"toma": 1,
+"lama": 1
+},
+"zorrogris": {
+"kind": "clasico",
+"era": 80,
+"cola": "banda",
+"front": "escamoteable",
+"llanta": "doble",
+"rc": 0.119,
+"crease": 1.17,
+"flare": 2.0,
+"toma": 1,
+"lama": 1,
+"aleron": 2
+},
+"puye": {
+"kind": "clasico",
+"era": 80,
+"cola": "banda",
+"front": "rect",
+"llanta": "doble",
+"rc": 0.119,
+"crease": 0.69,
+"flare": 1.6,
+"toma": 1,
+"lama": 1
+},
+"huillin": {
+"kind": "moderno",
+"front": "led",
+"llanta": "doble",
+"rc": 0.34,
+"crease": 1.7,
+"flare": 2.0,
+"cola": "tira",
+"splitter": 1,
+"toma": 1,
+"lama": 1
+},
+"lobito": {
+"kind": "moderno",
+"front": "fino",
+"llanta": "doble",
+"rc": 0.369,
+"crease": 1.23,
+"flare": 2.0,
+"cola": "tira",
+"splitter": 1,
+"toma": 1,
+"lama": 1
+},
+"pecari": {
+"kind": "moderno",
+"front": "fino",
+"llanta": "doble",
+"rc": 0.366,
+"crease": 1.93,
+"flare": 2.0,
+"cola": "barras",
+"splitter": 1,
+"toma": 1,
+"lama": 1
+},
+"tapir": {
+"kind": "moderno",
+"front": "led",
+"llanta": "doble",
+"rc": 0.39,
+"crease": 1.62,
+"flare": 2.0,
+"cola": "barras",
+"splitter": 1,
+"toma": 1,
+"lama": 1,
+"aleron": 2
+},
+"venado": {
+"kind": "moderno",
+"front": "fino",
+"llanta": "doble",
+"rc": 0.309,
+"crease": 1.29,
+"cola": "barras",
+"flare": 1.3
+},
+"corzuela": {
+"kind": "moderno",
+"front": "led",
+"llanta": "doble",
+"rc": 0.284,
+"crease": 1.48,
+"cola": "barras",
+"flare": 1.5,
+"splitter": 1,
+"aleron": 1
+},
+"aullador": {
+"kind": "moderno",
+"front": "led",
+"llanta": "doble",
+"rc": 0.334,
+"crease": 1.28,
+"flare": 1.6,
+"cola": "tira",
+"splitter": 1
+},
+"huina": {
+"kind": "moderno",
+"front": "musculo",
+"llanta": "doble",
+"rc": 0.348,
+"crease": 1.54,
+"flare": 1.6,
+"cola": "tira",
+"splitter": 1,
+"aleron": 2
+},
+"pudu": {
+"kind": "moderno",
+"front": "led",
+"llanta": "doble",
+"rc": 0.378,
+"crease": 1.7,
+"flare": 2.1,
+"cola": "tira",
+"splitter": 1,
+"aleron": 2
+},
+"taruca": {
+"kind": "moderno",
+"front": "musculo",
+"llanta": "multi",
+"rc": 0.22,
+"crease": 1.55,
+"flare": 1.8,
+"cola": "barras",
+"splitter": 1,
+"domo": 1,
+"toma": 0.6
+},
+"guanaco": {
+"kind": "moderno",
+"front": "musculo",
+"llanta": "doble",
+"rc": 0.312,
+"crease": 1.38,
+"flare": 1.3,
+"cola": "tira",
+"alto": 0.09,
+"vestido": 1,
+"techo": 1
+}
+}

@@ -1,0 +1,180 @@
+[
+ {
+  "id": "compu-1",
+  "author": "La Turca",
+  "country": "ar",
+  "title": "La Tala, terminada",
+  "text": "Dos años buscándola y tres meses de chapa. Las franjas van en rojo, como tiene que ser.",
+  "model": "tala",
+  "hp": 0,
+  "et": 0,
+  "date": 1798000000,
+  "likes": [
+   "Mirta Bulones",
+   "Chelo Ruta 9"
+  ],
+  "comments": [
+   {
+    "who": "Chelo Ruta 9",
+    "text": "¿Y la correa la cambiaste?",
+    "date": 1798007200,
+    "compu": true
+   },
+   {
+    "who": "La Turca",
+    "text": "La correa, la bomba y la paciencia.",
+    "date": 1798014400,
+    "compu": true
+   }
+  ]
+ },
+ {
+  "id": "compu-2",
+  "author": "Susana Slick",
+  "country": "uy",
+  "title": "Lista para el barro",
+  "text": "Frenos nuevos, suspensión alta y el 14 de siempre.",
+  "model": "palometa",
+  "hp": 0,
+  "et": 0,
+  "date": 1797740800,
+  "likes": [
+   "La Turca"
+  ],
+  "comments": [
+   {
+    "who": "El Ruso Pampero",
+    "text": "Ese auto dobla solo.",
+    "date": 1797748000,
+    "compu": true
+   }
+  ]
+ },
+ {
+  "id": "compu-3",
+  "author": "Chelo Ruta 9",
+  "country": "ar",
+  "title": "Mi compañera de laburo",
+  "text": "La encontré en una granja, abajo de una lona y cuatro gallinas.",
+  "model": "overo",
+  "hp": 0,
+  "et": 0,
+  "date": 1797481600,
+  "likes": [
+   "Susana Slick",
+   "Mirta Bulones",
+   "La Turca"
+  ],
+  "comments": [
+   {
+    "who": "Mirta Bulones",
+    "text": "¿Las gallinas venían en el precio?",
+    "date": 1797488800,
+    "compu": true
+   }
+  ]
+ },
+ {
+  "id": "compu-4",
+  "author": "Mirta Bulones",
+  "country": "it",
+  "title": "No la presto",
+  "text": "La compré completa y casi sin uso. Igual le cambié todos los filtros.",
+  "model": "yaguarundi",
+  "hp": 0,
+  "et": 0,
+  "date": 1797222400,
+  "likes": [
+   "El Ruso Pampero"
+  ],
+  "comments": []
+ },
+ {
+  "id": "compu-5",
+  "author": "El Ruso Pampero",
+  "country": "py",
+  "title": "Chiquito pero bravo",
+  "text": "Motor 2.0 donde iba un mil cuatrocientos. El 37 es el número de mi casa.",
+  "model": "bagre",
+  "hp": 0,
+  "et": 0,
+  "date": 1796963200,
+  "likes": [
+   "Chelo Ruta 9"
+  ],
+  "comments": [
+   {
+    "who": "La Turca",
+    "text": "Entra en el baúl del mío.",
+    "date": 1796970400,
+    "compu": true
+   }
+  ]
+ },
+ {
+  "id": "compu-6",
+  "author": "La Turca",
+  "country": "ar",
+  "title": "Domingo de paseo",
+  "text": "Con esas aletas no se puede ir rápido. Tampoco hace falta.",
+  "model": "gaviota",
+  "hp": 0,
+  "et": 0,
+  "date": 1796704000,
+  "likes": [
+   "Mirta Bulones",
+   "Susana Slick"
+  ],
+  "comments": [
+   {
+    "who": "Susana Slick",
+    "text": "Qué color, por favor.",
+    "date": 1796711200,
+    "compu": true
+   }
+  ]
+ },
+ {
+  "id": "compu-7",
+  "author": "Susana Slick",
+  "country": "cl",
+  "title": "Damero",
+  "text": "Probé diez vinilos. Me quedé con el primero.",
+  "model": "chinchero",
+  "hp": 0,
+  "et": 0,
+  "date": 1796444800,
+  "likes": [],
+  "comments": [
+   {
+    "who": "Mirta Bulones",
+    "text": "Siempre pasa.",
+    "date": 1796452000,
+    "compu": true
+   }
+  ]
+ },
+ {
+  "id": "compu-8",
+  "author": "Chelo Ruta 9",
+  "country": "ar",
+  "title": "Once segundos y monedas",
+  "text": "Siete litros y cubiertas lisas. El vecino ya no me saluda.",
+  "model": "guayacan",
+  "hp": 0,
+  "et": 0,
+  "date": 1796185600,
+  "likes": [
+   "El Ruso Pampero",
+   "La Turca"
+  ],
+  "comments": [
+   {
+    "who": "El Ruso Pampero",
+    "text": "El domingo corremos.",
+    "date": 1796192800,
+    "compu": true
+   }
+  ]
+ }
+]

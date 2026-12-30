@@ -8,6 +8,7 @@ grep -A2 -E "SCRIPT ERROR|Parse Error" "$T/import" && S=1
 for p in armado tero nandu carancho rivales roturas motores mapa manejo transito encargos chapista inicio metas muro; do
   "$G" --headless --path . -s tests/run_tests.gd -- $p >"$T/$p" 2>&1 & P="$P $!:$p"
 done
+timeout 100 "$G" --headless --path . -s tests/cabida.gd >"$T/cabida" 2>&1 & P="$P $!:cabida"
 for p in taller mecanica service chapa varios pista mundo paseo novedades club reporte; do
   timeout 100 "$G" --headless --fixed-fps 60 --path . -s tests/play.gd -- "$T" $p >"$T/$p" 2>&1 & P="$P $!:$p"
 done

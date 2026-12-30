@@ -1,0 +1,82 @@
+[
+{
+"model": "tala",
+"design": {
+"kind": 1,
+"col": "#b3201a",
+"num": -1
+},
+"color": "#1d1f22",
+"orbit": 0.75
+},
+{
+"model": "palometa",
+"design": {
+"kind": 5,
+"col": "#b3201a",
+"num": 14
+},
+"color": "#f0efe9",
+"orbit": 0.6
+},
+{
+"model": "overo",
+"design": {
+"kind": 8,
+"col": "#ece7d8",
+"num": -1
+},
+"color": "#4c6b58",
+"orbit": -0.7
+},
+{
+"model": "yaguarundi",
+"design": {
+"kind": 0,
+"col": "#e9e4d6",
+"num": -1
+},
+"color": "#b0121b",
+"orbit": 0.8
+},
+{
+"model": "bagre",
+"design": {
+"kind": 8,
+"col": "#efece0",
+"num": 37
+},
+"color": "#2c5b46",
+"orbit": 0.55
+},
+{
+"model": "gaviota",
+"design": {
+"kind": 8,
+"col": "#f3f1e8",
+"num": -1
+},
+"color": "#7fb9b4",
+"orbit": 2.45
+},
+{
+"model": "chinchero",
+"design": {
+"kind": 6,
+"col": "#101113",
+"num": 8
+},
+"color": "#2f62a8",
+"orbit": 0.7
+},
+{
+"model": "guayacan",
+"design": {
+"kind": 7,
+"col": "#101113",
+"num": -1
+},
+"color": "#c94f18",
+"orbit": 0.65
+}
+]

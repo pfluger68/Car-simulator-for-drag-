@@ -5,6 +5,7 @@ extends Node3D
 
 const DIR := "res://assets/autos/%s.glb"
 const RIM := 0.66
+const KEEP := 20 # modelos que quedan en memoria aunque no se vean
 
 static var _scenes := {}
 static var _pieces := {}
@@ -67,8 +68,12 @@ func setup(id: String, p_parts: Dictionary, color := Color(0, 0, 0, 0), cond: Va
 	refresh_slots()
 
 static func scene(n: String) -> PackedScene:
-	if not _scenes.has(n): _scenes[n] = load(DIR % n)
-	return _scenes[n]
+	var s: PackedScene = _scenes.get(n)
+	if s == null: s = load(DIR % n)
+	_scenes.erase(n) # al final de la lista: el último usado
+	_scenes[n] = s
+	if _scenes.size() > KEEP: _scenes.erase(_scenes.keys()[0])
+	return s
 
 ## Malla suelta de piezas.glb.
 static func piece(n: String) -> Mesh:
@@ -252,7 +257,7 @@ func _loose() -> void:
 		var pts := []
 		for i in 25:
 			var a := TAU * i / 24.0
-			pts.append(Vector3(cos(a) * 0.075, 0.42 + sin(a) * 0.12 + 0.05, z))
+			pts.append(Vector3(cos(a) * 0.075, ey() + sin(a) * 0.12 + 0.15, z))
 		_add("belt", hull, [Geo.inst(Geo.tube(pts, 0.006, 6, 2), CarMat.worn("rubber", state.wear("belt")))])
 	if pickable: # tapón del cárter
 		_add("drain", hull, [Geo.inst(Geo.cyl(0.013, 0.016, -1.0, 6), CarMat.worn("steel")), Geo.inst(Geo.cyl(0.018, 0.005), CarMat.worn("alu"), Geo.at(0, 0.01, 0))])

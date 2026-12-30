@@ -10,7 +10,7 @@ const RACES := 12
 const LIST := [
 	{"id": "barrial", "name": "Copa Barrial", "text": "Autos comunes de todos los días.", "class": ["comun"], "pay": 180, "need": 0},
 	{"id": "livianos", "name": "Copa Livianos", "text": "Hasta 900 kg.", "mass": 900, "pay": 200, "need": 0},
-	{"id": "trabajo", "name": "Copa de Trabajo", "text": "Pickups, furgones, rurales y todoterrenos.", "models": ["churrinche", "hornero", "benteveo", "tatu", "coipo", "tobiano"], "pay": 240, "need": 0},
+	{"id": "trabajo", "name": "Copa de Trabajo", "text": "Pickups, furgones, rurales y todoterrenos.", "models": ["churrinche", "hornero", "benteveo", "tatu", "coipo", "tobiano", "avutarda", "paloma", "bandurria", "remolinera", "vencejo", "overo", "zaino", "moro", "rosillo", "lobuno", "batara", "macuco", "peludo", "paca", "guazuncho", "vizcacha", "sabalo", "tobita", "caraya", "guanaco"], "pay": 240, "need": 0},
 	{"id": "sudamericana", "name": "Copa Sudamericana", "text": "Autos de Sudamérica.", "origin": "Sudamérica", "pay": 280, "need": 1},
 	{"id": "oriental", "name": "Copa Oriental", "text": "Autos de Asia, menos los de colección y alta gama.", "origin": "Asia", "class": ["comun", "clasico"], "pay": 380, "need": 1},
 	{"id": "clasicos", "name": "Copa Clásicos", "text": "Autos clásicos.", "class": ["clasico"], "pay": 520, "need": 2},

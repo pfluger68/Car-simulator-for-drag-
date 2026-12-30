@@ -24,10 +24,11 @@ static func at(q: Dictionary, career: Career) -> Array:
 	var spots: Array = WorldMap.get_map().car_spots(q)
 	var turn := int(float(career.world["day"]) / ROTATION)
 	var out := []
+	var want := wanted(career, turn)
 	for i in spots.size():
 		var id := "%s:%d:%d" % [q["id"], turn, i]
 		if id in career.world["bought"]: continue
-		var f := make(kind, id)
+		var f := make(kind, id, want)
 		if f.is_empty(): continue
 		f["pos"] = spots[i][0]
 		f["rot"] = spots[i][1]
@@ -35,7 +36,19 @@ static func at(q: Dictionary, career: Career) -> Array:
 		out.append(f)
 	return out
 
-static func make(kind: String, id: String) -> Dictionary:
+## Los modelos que faltan en el álbum. Se fijan al empezar cada tanda, así un auto
+## que ya se vio no cambia por otro cuando el jugador completa algo.
+static func wanted(career: Career, turn: int) -> Array:
+	var w: Dictionary = career.world.get("wanted", {})
+	if int(w.get("turn", -1)) != turn:
+		var own := career.own_cars().map(func(k): return career.model(k))
+		w = {"turn": turn, "models": Goals.models().filter(func(m): return not Goals.has(career, m) and not m in own)}
+		career.world["wanted"] = w
+	return w["models"]
+
+## want: modelos que al jugador le faltan. La mitad de las veces aparece uno de esos,
+## para que terminar la colección dependa de buscar y no sólo de la suerte.
+static func make(kind: String, id: String, want := []) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(id)
 	for i in 3: rng.randf()
@@ -47,7 +60,11 @@ static func make(kind: String, id: String) -> Dictionary:
 		roll -= ODDS[kind][c]
 		if roll <= 0.0: break
 	var models := Catalog.cars().keys().filter(func(m): return Catalog.car(m)["class"] == cls)
-	var model: String = models[rng.randi() % models.size()]
+	var pick := rng.randi()
+	var helped := rng.randf() < 0.5
+	var missing := want.filter(func(m): return m in models)
+	if helped and not missing.is_empty(): models = missing
+	var model: String = models[pick % models.size()]
 	var body := rng.randf_range(BODY[kind][0], BODY[kind][1])
 	var shown := kind == "clasicos"
 	var tuned := rng.randf() < (0.35 if cls in ["coleccion", "alta"] else 0.08)

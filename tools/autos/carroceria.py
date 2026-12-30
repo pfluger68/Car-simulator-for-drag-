@@ -54,6 +54,10 @@ STYLE = {  # moderno: ópticas y paragolpes integrados. clasico: cromados y faro
     'tobiano':   dict(kind='moderno', front='musculo', llanta='multi', rc=.18, crease=1.0, flare=1.2, cola='alta', alto=.14, pickup=1, vestido=1),
 }
 
+import json as _j, os as _o
+_f = _o.path.join(_o.path.dirname(_o.path.abspath(__file__)), 'flota.json')
+if _o.path.exists(_f): STYLE.update(_j.load(open(_f)))  # segunda tanda, ver flota.py
+
 sm = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 bump = lambda x, c, w: np.exp(-((x - c) / w) ** 2)
 

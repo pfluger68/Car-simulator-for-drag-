@@ -45,7 +45,10 @@ static func clean_design(d: Variant) -> Dictionary:
 	return {"kind": clampi(int(d["kind"]), 0, DESIGNS.size() - 1), "col": d["col"] if d.get("col") is String and Color.html_is_valid(d["col"]) else "#e9e4d6", "num": clampi(int(n), -1, 99) if n is int or n is float else -1}
 
 ## Lo que se ve: el vinilo elegido o las franjas de fábrica.
-func look() -> Dictionary: return design if not design.is_empty() else {"kind": 1 if Catalog.car(model).get("stripes", false) else 0, "col": "#e9e4d6", "num": -1}
+func look() -> Dictionary:
+	if not design.is_empty(): return design
+	var c := Catalog.car(model)
+	return clean_design(c["look"]) if c.has("look") else {"kind": 1 if c.get("stripes", false) else 0, "col": "#e9e4d6", "num": -1}
 
 func _init(p_model := "") -> void: model = p_model
 

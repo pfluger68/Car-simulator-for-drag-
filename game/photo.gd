@@ -20,7 +20,9 @@ static func open(garage: Garage) -> Photo:
 	garage.set_tab("Autos")
 	garage.ui.visible = false
 	garage.car_view.open_hood(false)
-	garage.dist_goal = 5.0
+	garage.dist_goal = 5.9
+	garage.lift.go(0.0, true)
+	garage.lift.show_frame(false) # sin columnas delante del auto
 	l.add_child(p)
 	return p
 

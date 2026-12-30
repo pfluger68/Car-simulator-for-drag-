@@ -74,19 +74,31 @@ En el menú principal y en la pausa del mapa se elige calidad Baja, Media, Alta 
 | Caja manual o automática | T, con E y Q | |
 | Mirar alrededor | Arrastrar con clic derecho | |
 
-En la pista la caja viene automática: se larga y se acelera con W. En manual, bien usada, se baja el tiempo.
+En la pista se acelera con W y los cambios se pasan con E, con el embrague solo. Un cambio en la zona verde entra más rápido. Con T se elige caja automática, que es más lenta, o manual completa con embrague.
 
 ### Mapa abierto
 
-Hay 36 autos inventados, con aire de Asia, Europa, América y Sudamérica: cupés livianas de los 80, deportivos de los 90, clásicos con aletas, todoterrenos, utilitarios, superdeportivos de motor central y más. Los mueven 11 motores, de un 1.4 de cuatro cilindros a un V12, con varilleros, doble árbol de levas, dos turbo y un V10.
+Hay 155 autos inventados (61 comunes, 40 clásicos, 30 de colección y 24 de alta gama), con aire de Asia, Europa, América y Sudamérica: cupés livianas de los 80, deportivos de los 90, clásicos con aletas, todoterrenos, utilitarios, superdeportivos de motor central y más. Los mueven 11 motores, de un 1.4 de cuatro cilindros a un V12, con varilleros, doble árbol de levas, dos turbo y un V10.
 
 **Salir a la ruta** está arriba a la derecha en el taller. Si tu auto no está en condiciones, salís en una camioneta prestada.
 Hay tres pueblos, rutas, caminos de ripio y 67 lugares: granjas, casas abandonadas, desarmaderos, corralones de grúas, estancias y una concesionaria de clásicos.
-Los autos cambian cada tres días de juego. Los de colección y alta gama aparecen sobre todo en las estancias, que están lejos del asfalto.
+Los autos cambian cada tres días de juego, y los modelos que te faltan en el álbum aparecen más seguido. Los de colección y alta gama aparecen sobre todo en las estancias, que están lejos del asfalto.
 Los pueblos tienen comercios, edificios con balcones, plazas y autos estacionados. Hay tránsito en las rutas y las calles, y gente en las veredas. Los vehículos frenan si te cruzás. De noche se prenden faroles, ventanas y faros, y circula menos gente.
 A pie se pueden revolver las pilas de los desarmaderos y los galpones abandonados, donde aparecen repuestos usados.
 La pestaña **Encargos** del taller ofrece cinco trabajos nuevos cada día. Con más clientes contentos llegan autos de colección y de alta gama.
 Se puede regatear una vez por auto. La grúa lo lleva a tu taller, donde se restaura, se pinta, se modifica o se vende.
+
+### El Club
+
+- **Copas**: 12 copas, con 3 categorías y 4 fechas cada una. Cada una pide un tipo de auto.
+- **Colección**: el álbum de los 155 modelos. Entra el que tengas con la chapa al 95 % y listo para andar.
+- **Logros**: 24, con premio. Uno es completar los autos de colección.
+- **Temporada**: puntos y 6 divisiones, con cierre el primer día de cada mes. Los puntos vuelven a cero y la división se conserva.
+- **Muro**: foto de tu auto con tu diseño, me gusta y comentarios. Se comparte con los amigos que estén en la misma sala.
+
+### Reportar un error
+
+F8, el menú, la pausa o la Ayuda. El reporte se guarda en la PC y puede abrir la página de errores de GitHub con todo cargado; ahí decidís si lo enviás. No incluye tu nombre de usuario de Windows.
 
 ### En línea
 

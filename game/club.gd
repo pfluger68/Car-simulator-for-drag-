@@ -188,6 +188,11 @@ func _album() -> void:
 			var key := ""
 			for k in career.own_cars(): if career.model(k) == m: key = k
 			v.add_child(UI.label("✓  Día %d" % int(career.stats["album"][m]) if got else Goals.lacks(career, key) if key != "" else "Sin encontrar", 17, UI.GREEN if got else UI.YELLOW if key != "" else UI.DIM, "Medium", true))
+			if key != "" and not career.demo:
+				if key == career.car_id: v.add_child(UI.label("En el elevador", 17, UI.DIM))
+				else: v.add_child(UI.button("Traer al elevador", func():
+					g._use_car(key)
+					refresh()))
 
 ## --- Logros ---
 
@@ -235,7 +240,11 @@ func _season() -> void:
 	var b := VBoxContainer.new()
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.add_theme_constant_override("separation", 6)
-	h.add_child(b)
+	var mb := MarginContainer.new() # aire para la barra de desplazamiento
+	mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mb.add_theme_constant_override("margin_right", 16)
+	h.add_child(mb)
+	mb.add_child(b)
 	_h("Entre amigos", b)
 	var fr := Season.friends(career)
 	if fr.size() == 1: b.add_child(UI.label("Cuando juegues en una sala con amigos, aparecen acá con sus puntos del mes.", 20, UI.DIM, "Medium", true))

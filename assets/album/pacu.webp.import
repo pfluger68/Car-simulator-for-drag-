@@ -15,10 +15,10 @@ dest_files=["res://.godot/imported/pacu.webp-d2736d3c4d9432369d86cbff9085c57a.ct
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

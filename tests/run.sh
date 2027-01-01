@@ -14,5 +14,6 @@ for p in taller mecanica service chapa varios pista mundo paseo novedades club r
   timeout 100 "$G" --headless --fixed-fps 60 --path . -s tests/play.gd -- "$T" $p >"$T/$p" 2>&1 & P="$P $!:$p"
 done
 timeout 100 "$G" --headless --path . -s tests/practice.gd >"$T/practica" 2>&1 & P="$P $!:practica"
+timeout 100 "$G" --headless --path . -s tests/update.gd >"$T/actualizar" 2>&1 & P="$P $!:actualizar"
 for q in $P; do wait "${q%%:*}" || S=1; grep -v -e '^Godot' -e '^$' "$T/${q#*:}"; grep -q "SCRIPT ERROR" "$T/${q#*:}" && S=1; done
 rm -r "$T"; [ $S = 0 ] && echo "TODO BIEN" || echo "HAY FALLAS"; exit $S

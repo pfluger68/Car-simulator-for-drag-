@@ -5,10 +5,20 @@ var career: Career
 var screen: Node
 var sound: Sound
 var net: Net
+var update: Update
 var welcome := false  # al entrar al taller por primera vez se abre la ayuda
 var _fps: Label
 
 func _ready() -> void:
+	update = Update.new()
+	update.main = self
+	add_child(update)
+	var old := Update.target(OS.get_cmdline_user_args(), Update.exe)
+	if old != "": # recién bajada: se instala en lugar de la anterior y no abre el juego
+		set_process(false)
+		set_process_unhandled_key_input(false)
+		update.install(old)
+		return
 	get_tree().auto_accept_quit = false
 	Report.started()
 	sound = Sound.new()
@@ -27,12 +37,15 @@ func _ready() -> void:
 	_fps.add_theme_constant_override("outline_size", 5)
 	top.add_child(_fps)
 	show_menu()
+	if OS.has_feature("template"): # el juego exportado, no las pruebas ni el editor
+		update.tidy()
+		update.check()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if career: career.save()
 		get_tree().quit()
-	elif what == NOTIFICATION_EXIT_TREE: Report.closed()
+	elif what == NOTIFICATION_EXIT_TREE and net: Report.closed()
 
 var _fps_t := 0.0
 func _process(dt: float) -> void:
@@ -59,6 +72,8 @@ func show_menu() -> void:
 	var m := MainMenu.new()
 	m.main = self
 	_swap(m)
+	update.corner(m.ui)
+	update.offer()
 
 func show_cup(id: String, n: int) -> void:
 	var r := RaceScreen.new()

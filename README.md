@@ -114,6 +114,16 @@ Quien crea la sala hace de servidor. El juego intenta abrir solo el puerto UDP 4
 Si el router no lo permite, hay que abrirlo a mano. Todos necesitan la misma versión del juego.
 La búsqueda de autos es de cada uno: si uno compra un auto, los demás lo siguen viendo en venta.
 
+### Actualizaciones
+
+Al abrirse, el juego pregunta en la página de versiones de GitHub si salió una nueva. Si la hay, avisa en el menú, la baja, se reemplaza solo y se vuelve a abrir. La partida no se toca.
+
+- Sin internet, o si no hay nada nuevo, no aparece nada.
+- **Ahora no** lo deja para después: queda un botón abajo a la derecha del menú.
+- Si la descarga se corta o llega dañada, el juego queda como estaba.
+
+Para publicar una versión: subir `config/version` en `project.godot`, exportar, y crear una release con la etiqueta `v` + versión (por ejemplo `v0.10.0`) y un solo `.zip` con el `.exe` adentro. El texto de la release se muestra en el aviso.
+
 ## Qué se simula
 
 - **Armado**: orden de montaje, torque por tornillo y en etapas, luces de bancada, biela, pistón y aros, sobremedidas y submedidas.

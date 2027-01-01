@@ -52,8 +52,10 @@ static func apply(v: Viewport) -> void:
 	load_file()
 	loud()
 	v.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][level]
-	v.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if level < 3 else Viewport.SCREEN_SPACE_AA_DISABLED
-	v.use_taa = level == 3
+	# Sin TAA: promedia cuadros y deja todo borroso al andar. SMAA corrige bordes sin lavar las texturas.
+	v.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if level < 2 else Viewport.SCREEN_SPACE_AA_SMAA
+	v.use_taa = false
+	v.texture_mipmap_bias = [0.0, -0.2, -0.4, -0.5][level]
 	v.scaling_3d_scale = 0.77 if level == 0 else 1.0
 	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if level == 0 else Viewport.SCALING_3D_MODE_BILINEAR
 	v.mesh_lod_threshold = [4.0, 2.0, 1.0, 0.5][level]

@@ -141,6 +141,7 @@ func refresh_panel(p: String) -> void:
 					pm = CarMat.paint(Color(d.get("color", state.color)), {"rust": bad if d.has("rust") else low * 0.5, "dent": d.get("dent", 0.0), "fade": d.get("fade", low * 0.8), "stage": int(d.get("stage", 0)), "dirt": state.dirt * 0.8, "seed": sd}, state.look() if n == "paint" else {}, Vector4(L, body["height"], body["belt"], (front_z + rear_z) / 2.0))
 				m = pm
 			"glass": m = CarMat.glass(clampf(state.dirt * 0.9, 0.0, 1.0), clampf(d.get("wear", 0.0) * 1.3 - 0.35, 0.0, 1.0))
+			"plate": m = CarMat.plate(mi.mesh, s, hash(car_id))
 			"headlight", "drl": m = head_mat
 			"tail": m = brake_mat
 			"lens", "lensrib": m = CarMat.fixed(n) if d.get("wear", 0.0) < 0.35 else CarMat.clear(Color(0.72, 0.64, 0.45, 0.25 + d["wear"] * 0.6), 0.6)

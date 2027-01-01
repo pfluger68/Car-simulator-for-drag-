@@ -120,7 +120,9 @@ func _sky() -> void:
 	env.fog_enabled = true
 	env.fog_density = 0.00042
 	env.fog_sky_affect = 0.25
-	env.ssao_enabled = false
+	env.adjustment_enabled = true # un poco más de contraste y color que en el taller
+	env.adjustment_contrast = 1.07
+	env.adjustment_saturation = 1.04
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()

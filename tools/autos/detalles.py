@@ -64,8 +64,9 @@ def capot(s, M, tipo, L):
         toma(m, s, 0, W * .26, zb - .20, zb + .06, .030)
     elif tipo in ('persianas', 'persianas_negras'):
         for x in (-1, 1):
+            X = .30 if s.c.get('mid') else .40  # con motor atrás la tapa es más angosta
             for i in range(9):
-                z = za + l * (.18 + .07 * i); rbox(m, 'paint' if tipo == 'persianas' else 'trim', (x * W * .40, float(s.Y(W * .40, z)) + .006, z), (W * .26, .016, .030), .007, 2, rot('x', -pend(s, W * .4, z) + 12))
+                z = za + l * (.18 + .07 * i); rbox(m, 'paint' if tipo == 'persianas' else 'trim', (x * W * X, float(s.Y(W * X, z)) + .006, z), (W * (.26 if X == .4 else .20), .016, .030), .007, 2, rot('x', -pend(s, W * .4, z) + 12))
     elif tipo == 'rejillas':
         sello(m, 'trim', s, W * .26, W * .52, za + l * .30, za + l * .50)
         for x in (-1, 1):
@@ -198,7 +199,7 @@ def techo(s, M, tipo, L):
 
 # --- Cola ---
 def cola(s, M, tipo, L):
-    b = s.b; W = s.W * (.93 if not s.mod else .90); zt = -s.L / 2; yt = b['tail']; m = M('trunk'); q = Mesh(); x = np.linspace(-1, 1, 31); hatch = b['roof_b'] > .8
+    b = s.b; W = s.W * (.93 if not s.mod else .90); zt = -s.L / 2; yt = b['tail']; m = M('trunk' if not s.c.get('mid') else 'roof' if tipo[:5] in ('techo', 'persi') else 'bumper_r'); q = Mesh(); x = np.linspace(-1, 1, 31); hatch = b['roof_b'] > .8
     ala = [(-.10, .012), (-.05, .002), (0, -.004), (.07, .002), (.11, .012), (.07, .016), (0, .014), (-.05, .016)]
     if tipo in ('pato', 'pato_negro'):  # labio levantado de lado a lado
         w = W * .86; P = np.zeros((31, 7, 3)); alto = .085 * (1 - np.abs(x) ** 6 * .55); zz = zt + .055 + .10 * np.abs(x) ** 2.2 * (1 if s.mod else .4)

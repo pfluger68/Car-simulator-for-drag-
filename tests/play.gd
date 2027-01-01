@@ -429,6 +429,16 @@ func mundo() -> void:
 	key(KEY_M, false)
 	await frames(3)
 	ok(w.big_map == null, "cierra el mapa")
+	var yard := w.map.first_yard()
+	ok(yard in c.world["known"], "el desarmadero está marcado desde el principio")
+	ok(c.world["known"].size() < 6, "los demás lugares no: %d" % c.world["known"].size())
+	var track: Dictionary = w.map.roads.filter(func(r): return r.has("id") and not r.has("poi"))[0]
+	w.car.pos = track["pts"][track["pts"].size() / 2]
+	w._scan()
+	ok(track["id"] in c.world["trails"] and w.map.on_map(track, c.world), "pasar por una huella la anota en el mapa")
+	w.car.pos = WorldMap.TOWNS[4]["pos"] + Vector2(0, 0)
+	w._scan()
+	ok(w.map.town_known(4, c.world) and not w.map.town_known(5, c.world), "un pueblo nuevo se descubre al llegar")
 	# Recorre todos los lugares y mira cada auto
 	var seen := 0
 	var bought := 0

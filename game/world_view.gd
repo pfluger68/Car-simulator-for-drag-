@@ -320,7 +320,7 @@ func _roads() -> void:
 				var side: Vector2 = Vector2(-dir.y, dir.x) * r["w"] / 2.0
 				for s in [-1.0, 0.0, 1.0]:
 					var p: Vector2 = pts[i] + side * s
-					v.append(Vector3(p.x, map.height(p) + lift[r["kind"]], p.y))
+					v.append(Vector3(p.x, map.road_height(p) + lift[r["kind"]], p.y))
 					uv.append(Vector2(0.5 + s * 0.5, dist / 9.0))
 					nr.append(Vector3.UP)
 				if i > from:
@@ -664,7 +664,11 @@ func _signs() -> void:
 			for s in [-1.0, 1.0]: _board(pts[0] + d * 8.0 + side * s * 7.0, atan2(side.x * s, side.y * s), q["name"], Color("2f5a43"), 0.0045, 2.1)
 		elif r["kind"] == "ruta":
 			for e in [[0, 14, 1.0], [pts.size() - 1, pts.size() - 15, -1.0]]:
-				var town: Dictionary = WorldMap.TOWNS[0]
-				for t in WorldMap.TOWNS: if pts[e[0]].distance_to(t["pos"]) < pts[e[0]].distance_to(town["pos"]): town = t
+				var near := map.in_town(pts[e[0]], 12.0)
 				var d2: Vector2 = (pts[e[1]] - pts[e[0]]).normalized()
+				if near < 0: # cruce en el campo: dice a qué pueblo lleva
+					var to := map.in_town(pts[-1] if e[0] == 0 else pts[0], 12.0)
+					if to >= 0: _board(pts[e[1]] + Vector2(-d2.y, d2.x) * 8.0, atan2(-d2.x, -d2.y), "%s\n%d km" % [WorldMap.TOWNS[to]["name"], maxi(1, roundi(pts.size() * 0.012))], Color("23507a"), 0.007, 3.0)
+					continue
+				var town: Dictionary = WorldMap.TOWNS[near]
 				_board(pts[e[1]] + Vector2(d2.y, -d2.x) * 8.0, atan2(d2.x, d2.y), town["name"], Color("23507a"), 0.007, 3.0)

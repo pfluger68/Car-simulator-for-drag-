@@ -3,14 +3,19 @@ class_name Finds
 
 const ROTATION := 3.0
 const ODDS := {
+	"cochera": {"comun": 0.52, "clasico": 0.34, "coleccion": 0.12, "alta": 0.02},
 	"granja": {"comun": 0.74, "clasico": 0.21, "coleccion": 0.05}, "casa": {"comun": 0.6, "clasico": 0.3, "coleccion": 0.1},
 	"desarmadero": {"comun": 0.76, "clasico": 0.23, "coleccion": 0.01}, "corralon": {"comun": 0.62, "clasico": 0.3, "coleccion": 0.06, "alta": 0.02},
 	"estancia": {"clasico": 0.25, "coleccion": 0.5, "alta": 0.25}, "clasicos": {"clasico": 0.25, "coleccion": 0.5, "alta": 0.25}}
-const BODY := {"granja": [0.2, 0.65], "casa": [0.12, 0.5], "desarmadero": [0.05, 0.35], "corralon": [0.3, 0.75], "estancia": [0.4, 0.85], "clasicos": [0.88, 1.0]}
-const PRICE := {"granja": [0.65, 0.95], "casa": [0.55, 0.9], "desarmadero": [0.8, 1.05], "corralon": [0.75, 1.0], "estancia": [0.8, 1.05], "clasicos": [1.15, 1.35]}
+## Cuántas veces no hay nada en un puesto. Buscar autos lleva tiempo: no todos los lugares tienen.
+const EMPTY := {"granja": 0.62, "casa": 0.58, "desarmadero": 0.66, "corralon": 0.66, "estancia": 0.55, "cochera": 0.45, "clasicos": 0.0}
+const EMPTY_YARD := 0.25 # el desarmadero marcado en el mapa casi siempre tiene algo
+const BODY := {"cochera": [0.3, 0.8], "granja": [0.2, 0.65], "casa": [0.12, 0.5], "desarmadero": [0.05, 0.35], "corralon": [0.3, 0.75], "estancia": [0.4, 0.85], "clasicos": [0.88, 1.0]}
+const PRICE := {"cochera": [0.7, 1.0], "granja": [0.65, 0.95], "casa": [0.55, 0.9], "desarmadero": [0.8, 1.05], "corralon": [0.75, 1.0], "estancia": [0.8, 1.05], "clasicos": [1.15, 1.35]}
 const CLASS_LABEL := {"comun": "Común", "clasico": "Clásico", "coleccion": "De colección", "alta": "Alta gama"}
 const COLORS := ["#8c2f25", "#3f5f7a", "#d8d2c0", "#4d6a4b", "#c29a3d", "#2b2f36", "#8a8f93", "#b5622d", "#6f4a5e", "#e6e3da"]
 const STORIES := {
+	"cochera": ["Lo guardo acá porque en casa no entra.", "Medio pueblo aprendió a manejar en este.", "Era el remís del pueblo. Lo jubilamos."],
 	"granja": ["Era del abuelo. Quedó en el galpón desde la última cosecha.", "Lo usábamos para llevar leche al pueblo.", "Dejó de arrancar un invierno y ahí quedó."],
 	"casa": ["El dueño se mudó y dejó las llaves con un vecino.", "Hace años que nadie abre este galpón.", "La familia lo quiere vender sin vueltas."],
 	"desarmadero": ["Entró para repuestos, pero todavía se salva.", "Si no se lo lleva alguien, el lunes lo prenso.", "Le falta poco. Bueno, no tan poco."],
@@ -25,9 +30,10 @@ static func at(q: Dictionary, career: Career) -> Array:
 	var turn := int(float(career.world["day"]) / ROTATION)
 	var out := []
 	var want := wanted(career, turn)
+	var empty: float = EMPTY_YARD if q["id"] == WorldMap.get_map().first_yard() else EMPTY[kind]
 	for i in spots.size():
 		var id := "%s:%d:%d" % [q["id"], turn, i]
-		if id in career.world["bought"]: continue
+		if id in career.world["bought"] or vacant(id, empty): continue
 		var f := make(kind, id, want)
 		if f.is_empty(): continue
 		f["pos"] = spots[i][0]
@@ -35,6 +41,12 @@ static func at(q: Dictionary, career: Career) -> Array:
 		if id in career.world["haggled"]: f["price"] = int(f["price"] * f["haggle"])
 		out.append(f)
 	return out
+
+## Aparte del sorteo del auto, así los que aparecen son los mismos que antes.
+static func vacant(id: String, chance: float) -> bool:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("vacío " + id)
+	return rng.randf() < chance
 
 ## Los modelos que faltan en el álbum. Se fijan al empezar cada tanda, así un auto
 ## que ya se vio no cambia por otro cuando el jugador completa algo.

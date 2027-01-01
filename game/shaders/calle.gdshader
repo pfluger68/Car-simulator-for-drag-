@@ -4,7 +4,7 @@ shader_type spatial;
 // UV.x va de borde a borde, UV.y cada 9 m a lo largo.
 uniform int kind = 2; // 0 tierra, 1 calle, 2 ruta
 uniform float width = 8.0;
-uniform vec4 towns[3]; // centro del pueblo y media extensión
+uniform vec4 towns[10]; // centro del pueblo y media extensión
 uniform float block = 92.0;
 uniform sampler2D asf_c : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D asf_n : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -21,7 +21,7 @@ void fragment() {
 	// En los pueblos las calles forman una cuadrícula: con la posición alcanza para
 	// saber dónde están las esquinas y pintar sendas peatonales y líneas.
 	float along = 1000.0; float mark = 0.0; float yel = 0.0;
-	if (width > 10.5) for (int i = 0; i < 3; i++) {
+	if (width > 10.5) for (int i = 0; i < 10; i++) {
 		vec2 q = p - towns[i].xy;
 		if (abs(q.x) > towns[i].z + 6.0 || abs(q.y) > towns[i].w + 6.0) continue;
 		vec2 g = mod(q + towns[i].zw + block * 0.5, block) - block * 0.5;

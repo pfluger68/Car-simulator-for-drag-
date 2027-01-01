@@ -83,7 +83,8 @@ Hay 155 autos inventados (61 comunes, 40 clásicos, 30 de colección y 24 de alt
 Cada modelo tiene su propia trompa, cola, llanta de fábrica y silueta, y detalles como tomas de aire, compresor a la vista, escapes laterales o ruedas de atrás más grandes. Se eligen auto por auto en `tools/autos/rasgos.py`.
 
 **Salir a la ruta** está arriba a la derecha en el taller. Si tu auto no está en condiciones, salís en una camioneta prestada.
-Hay tres pueblos, rutas, caminos de ripio y 67 lugares: granjas, casas abandonadas, desarmaderos, corralones de grúas, estancias y una concesionaria de clásicos.
+Hay diez pueblos, 68 km de ruta, caminos de ripio, huellas de tierra y 144 lugares: granjas, casas abandonadas, desarmaderos, corralones de grúas, estancias, garages de pueblo y una concesionaria de clásicos.
+El mapa (M) marca de entrada el taller, la pista y el desarmadero más cercano. Los demás lugares, los siete pueblos nuevos y las huellas se anotan al encontrarlos. No todos los lugares tienen autos y algunas huellas no llevan a nada.
 Los autos cambian cada tres días de juego, y los modelos que te faltan en el álbum aparecen más seguido. Los de colección y alta gama aparecen sobre todo en las estancias, que están lejos del asfalto.
 Los pueblos tienen comercios, edificios con balcones, plazas y autos estacionados. Hay tránsito en las rutas y las calles, y gente en las veredas. Los vehículos frenan si te cruzás. De noche se prenden faroles, ventanas y faros, y circula menos gente.
 A pie se pueden revolver las pilas de los desarmaderos y los galpones abandonados, donde aparecen repuestos usados.

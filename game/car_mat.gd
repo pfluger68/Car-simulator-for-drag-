@@ -4,6 +4,7 @@ class_name CarMat
 static var _sh := {}
 static var _shared := {}
 static var _tex := {}
+static var _plates := {}
 
 static func tex(n: String) -> Texture2D:
 	if not _tex.has(n): _tex[n] = load("res://assets/texturas/%s.webp" % n)
@@ -86,6 +87,22 @@ static func clear(col: Color, rough := 0.03) -> StandardMaterial3D:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.roughness = rough
 	m.metallic_specular = 0.7
+	return m
+
+## Patente con número propio. La altura de cada una sale de la malla.
+static func plate(mesh: Mesh, surface: int, sd: int) -> ShaderMaterial:
+	var key := "%d:%d" % [mesh.get_instance_id(), surface]
+	if not _plates.has(key):
+		var at := [Vector2.ZERO, Vector2.ZERO] # adelante y atrás: suma de alturas y cantidad
+		for v: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			if absf(v.x) > 0.17 and absf(v.x) < 0.21: at[0 if v.z > 0.0 else 1] += Vector2(v.y, 1)
+		_plates[key] = at.map(func(q): return q.x / maxf(q.y, 1.0))
+	var m := ShaderMaterial.new()
+	m.shader = shader("patente")
+	m.set_shader_parameter("sheet", tex("patentes"))
+	m.set_shader_parameter("front", _plates[key][0])
+	m.set_shader_parameter("back", _plates[key][1])
+	m.set_shader_parameter("num", absi(sd) % 32)
 	return m
 
 static func fixed(n: String) -> Material: ## los que no cambian con el estado

@@ -77,15 +77,15 @@ func home() -> void:
 	if Report.crashed: v.add_child(UI.label("La última vez el juego se cerró de golpe. Si lo reportás, lo arreglamos.", 19, UI.YELLOW, "Medium", true))
 	v.add_child(UI.button("Salir", func(): get_tree().quit()))
 
-func _enter() -> void:
+func _enter(tab := "Motor") -> void:
 	main.welcome = true
-	main.show_garage()
+	main.show_garage(tab)
 
 func _new_game() -> void:
 	var go := func():
-		main.career = Career.fresh_running()
+		main.career = Career.from_scratch()
 		main.career.save()
-		_enter()
+		_enter("Encargos")
 	if Profile.exists(): go.call()
 	else: Profile.popup(ui, null, go, true, "Empezar")
 
@@ -102,7 +102,7 @@ func trial() -> void:
 	UI.clear(_box)
 	_box.position.y = 60
 	_box.add_child(UI.label("Prueba libre", 56, UI.INK, "Bold"))
-	_box.add_child(UI.label("Elegí un auto prestado y salí. Acá nada se guarda ni toca tu partida.", 23, UI.DIM))
+	_box.add_child(UI.label("Elegí un auto prestado y salí, con plata de sobra para probar. Acá nada se guarda ni toca tu partida.", 23, UI.DIM))
 	var top := HBoxContainer.new()
 	top.custom_minimum_size.x = 430
 	top.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

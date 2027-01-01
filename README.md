@@ -80,6 +80,8 @@ En la pista se acelera con W y los cambios se pasan con E, con el embrague solo.
 
 Hay 155 autos inventados (61 comunes, 40 clásicos, 30 de colección y 24 de alta gama), con aire de Asia, Europa, América y Sudamérica: cupés livianas de los 80, deportivos de los 90, clásicos con aletas, todoterrenos, utilitarios, superdeportivos de motor central y más. Los mueven 11 motores, de un 1.4 de cuatro cilindros a un V12, con varilleros, doble árbol de levas, dos turbo y un V10.
 
+Cada modelo tiene su propia trompa, cola, llanta de fábrica y silueta, y detalles como tomas de aire, compresor a la vista, escapes laterales o ruedas de atrás más grandes. Se eligen auto por auto en `tools/autos/rasgos.py`.
+
 **Salir a la ruta** está arriba a la derecha en el taller. Si tu auto no está en condiciones, salís en una camioneta prestada.
 Hay tres pueblos, rutas, caminos de ripio y 67 lugares: granjas, casas abandonadas, desarmaderos, corralones de grúas, estancias y una concesionaria de clásicos.
 Los autos cambian cada tres días de juego, y los modelos que te faltan en el álbum aparecen más seguido. Los de colección y alta gama aparecen sobre todo en las estancias, que están lejos del asfalto.

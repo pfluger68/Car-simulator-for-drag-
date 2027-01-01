@@ -380,7 +380,24 @@ func test_world() -> void:
 			for i in pts.size() - 1: worst = maxf(worst, absf(m.height(pts[i + 1]) - m.height(pts[i])) / pts[i].distance_to(pts[i + 1]))
 			ok(worst < 0.08, "pendiente de ruta razonable: %.3f" % worst)
 	print("%.1f km de ruta" % km)
-	near(km, 10, 30, "kilómetros de ruta")
+	near(km, 50, 90, "kilómetros de ruta")
+	# Partidas de la 0.10: los lugares que ya estaban siguen en el mismo sitio
+	var old := []
+	for q in m.pois.slice(0, 67): old.append("%s %d %d" % [q["id"], roundi(q["pos"].x), roundi(q["pos"].y)])
+	ok("|".join(old).md5_text() == "140554824205158f89ff08c710e1f97e", "los lugares viejos no se movieron: " + "|".join(old).md5_text())
+	# Qué se ve en el mapa al empezar
+	var start: Dictionary = Career.fresh().world
+	var yard := m.first_yard()
+	ok(m.poi(yard)["pos"].distance_to(m.poi("taller")["pos"]) < 2500.0, "el desarmadero marcado queda cerca")
+	var shown := m.roads.filter(func(r): return m.on_map(r, start)).size()
+	ok(m.roads.all(func(r): return m.on_map(r, start) or r.has("id") or r.has("town")) and shown < m.roads.size() / 2, "los caminos a los lugares no se ven: %d de %d" % [shown, m.roads.size()])
+	var spur: Dictionary = m.roads.filter(func(r): return r.get("poi", "") == yard)[0]
+	start["known"].append(yard)
+	ok(m.on_map(spur, start), "al conocer un lugar se ve su camino")
+	var ids_seen := {}
+	for r in m.roads: if r.has("id"): ids_seen[r["id"]] = true
+	ok(ids_seen.size() == m.roads.filter(func(r): return r.has("id")).size(), "cada huella tiene su identificador")
+	for i in WorldMap.TOWNS.size(): ok(m.pois.any(func(q): return q["kind"] == "cochera" and m.in_town(q["pos"], 60.0) == i), "hay autos para buscar en " + WorldMap.TOWNS[i]["name"])
 	for q in m.pois:
 		var flat := absf(m.height(q["pos"]) - m.height(q["pos"] + Vector2(q["r"] * 0.7, 0)))
 		ok(flat < 2.5, q["name"] + " está en terreno parejo: %.2f" % flat)
@@ -422,6 +439,9 @@ func test_world() -> void:
 					var b: EngineBuild = c.cars[c.cars.keys()[-1]]["engine"]
 					ok(b.can_start() == (f["engine"] == "andando"), "%s motor %s: %s" % [f["model"], f["engine"], b.diagnose().map(func(d): return d["text"])])
 	print(count)
+	var per := 0.0
+	for k in count: per += count[k] / 30.0
+	near(per, 80, 150, "autos en venta por tanda")
 	ok(count["comun"] > count["clasico"] and count["clasico"] > count["coleccion"] * 0.8 and count["coleccion"] > count["alta"], "los mejores son más raros")
 	var saved: Variant = JSON.parse_string(JSON.stringify(c.world))
 	ok(saved["bought"].size() == bought, "lo comprado se guarda")

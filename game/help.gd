@@ -35,9 +35,9 @@ const PAGES := [
 		["p", "Que lo haga el ayudante cuesta poco y arma el paso que sigue. Sirve para avanzar o para aprender mirando."]]],
 	["Manejar en la calle", [
 		["k", "W y S", "acelerar, frenar y marcha atrás"], ["k", "A y D", "doblar"], ["k", "Espacio", "freno de mano"],
-		["k", "F", "entrar, ver un auto en venta, revolver"], ["k", "G", "bajar del auto y caminar"], ["k", "M", "mapa. Tocá un lugar para marcar el destino"],
+		["k", "F", "entrar, ver un auto en venta, revolver"], ["k", "G", "bajar del auto y caminar"], ["k", "M", "mapa. Tocá un lugar para marcar el destino, y acercá con la rueda"],
 		["k", "C", "cambiar la cámara"], ["k", "Clic derecho", "arrastrar para mirar alrededor"], ["k", "L", "luces"], ["k", "Esc", "pausa, volver al taller o al camino"],
-		["p", "Los autos en venta están en granjas, casas abandonadas, desarmaderos y corralones. Regateá siempre: es gratis."]]],
+		["p", "El mapa marca un desarmadero cerca de tu taller. Lo demás hay que encontrarlo: pueblos, granjas, casas abandonadas y corralones aparecen en el mapa cuando llegás. No todos tienen autos, y cambian cada tres días. Regateá siempre: es gratis."]]],
 	["Correr una picada", [
 		["n", "Calentá las cubiertas: mantené B y W unos segundos, hasta que diga A punto."],
 		["n", "Apretá Enter para que arranque el semáforo."],

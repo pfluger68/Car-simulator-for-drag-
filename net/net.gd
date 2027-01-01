@@ -12,7 +12,7 @@ signal race_over(verdict: Dictionary)
 signal wall_changed
 signal roam_state(id: int, p: PackedFloat32Array)
 
-const PROTO := 9
+const PROTO := 10
 const PORT := 47710
 const MAX_PLAYERS := 8
 const NAME_LEN := 18

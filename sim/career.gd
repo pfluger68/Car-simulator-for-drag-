@@ -12,7 +12,7 @@ var player_name := "Piloto"
 var demo := false     # prueba libre: no se guarda
 var stats := {"races": 0, "wins": 0, "net_races": 0, "net_wins": 0, "km": 0.0, "top": 0.0, "did": [],
 	"jobs": 0, "posts": 0, "album": {}, "goals": [], "cups": {}, "season": {}, "season_log": [], "friends": {}}
-var world := {"day": 0.3, "known": ["taller", "pista"], "bought": [], "haggled": [], "searched": [], "jobs": [], "jobs_seen": [], "rep": 0}
+var world := {"day": 0.3, "known": ["taller", "pista"], "trails": [], "towns": [], "bought": [], "haggled": [], "searched": [], "jobs": [], "jobs_seen": [], "rep": 0}
 var inventory: Array = []
 var beaten := 0
 var best_et := 0.0
@@ -97,7 +97,6 @@ static func trial(model_id: String) -> Career:
 	rng.seed = 7
 	c.cars[model_id] = {"model": model_id, "color": Catalog.car(model_id)["color"], "body": 1.0, "parts": {"gearbox": "gb_4c", "diff": "df_373", "tires": "ti_street", "suspension": "su_std"}, "engine": used_engine(Catalog.car(model_id)["engine"], 0.03, false, rng), "state": CarBuild.generate(model_id, 7, 1.0, 0.0, "", "ri_estrella")}
 	c.beaten = Catalog.rivals().size() - 1
-	c.world["known"] = WorldMap.get_map().pois.map(func(q): return q["id"])
 	c.sync(model_id)
 	return c
 

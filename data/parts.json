@@ -139,7 +139,7 @@
   {"id": "su_drag", "name": "Suspensión de picada", "price": 640, "transfer": 1.12}
  ],
  "rims": [
-  {"id": "ri_chapa", "name": "Llanta de chapa", "price": 38, "style": "chapa", "grip": 1.0},
+  {"id": "ri_chapa", "name": "Llanta de fábrica", "price": 38, "style": "fabrica", "grip": 1.0},
   {"id": "ri_plato", "name": "Llanta con taza cromada", "price": 62, "style": "plato", "grip": 1.0},
   {"id": "ri_rayos", "name": "Llanta de rayos", "price": 120, "style": "rayos", "grip": 1.0},
   {"id": "ri_estrella", "name": "Llanta de aleación de cinco puntas", "price": 135, "style": "estrella", "grip": 1.005},

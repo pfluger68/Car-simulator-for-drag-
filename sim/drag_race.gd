@@ -70,6 +70,19 @@ func winner() -> int:
 	if lanes.size() < 2: return 0 if lanes[0]["done"] else -1
 	return decide(lanes[0], lanes[1])
 
+## Llegó a la meta sin falta y por su carril.
+static func clean(r: Dictionary) -> bool: return r["done"] and not r["foul"] and not r["out"]
+
+## Orden de llegada con varios autos: los limpios por tiempo desde la luz verde,
+## después los que no llegaron y al final los que hicieron falta.
+static func rank(reports: Array) -> Array:
+	var key := func(i: int) -> Array:
+		var r: Dictionary = reports[i]
+		return [1 if r["foul"] or r["out"] else 0, r["reaction"] + r["times"][-1] if r["done"] and not r["times"].is_empty() else INF, i]
+	var out := range(reports.size())
+	out.sort_custom(func(a, b): return key.call(a) < key.call(b))
+	return out
+
 ## Regla de la picada: la falta pierde; si no, gana quien cruza primero
 ## contando reacción más tiempo. 0, 1, o -1 si nadie llegó.
 static func decide(a: Dictionary, b: Dictionary) -> int:

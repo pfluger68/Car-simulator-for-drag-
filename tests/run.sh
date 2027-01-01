@@ -5,7 +5,7 @@ G=${GODOT:-godot}
 T=$(mktemp -d); S=0; P=""
 "$G" --headless --path . --import >"$T/import" 2>&1
 grep -A2 -E "SCRIPT ERROR|Parse Error" "$T/import" && S=1
-for p in armado tero nandu carancho rivales roturas motores mapa manejo transito encargos chapista inicio metas muro; do
+for p in armado tero nandu carancho rivales roturas motores mapa manejo transito encargos chapista inicio metas muro torneo; do
   "$G" --headless --path . -s tests/run_tests.gd -- $p >"$T/$p" 2>&1 & P="$P $!:$p"
 done
 timeout 100 "$G" --headless --path . -s tests/cabida.gd >"$T/cabida" 2>&1 & P="$P $!:cabida"
@@ -14,5 +14,6 @@ for p in taller mecanica service chapa varios pista mundo paseo novedades club r
   timeout 100 "$G" --headless --fixed-fps 60 --path . -s tests/play.gd -- "$T" $p >"$T/$p" 2>&1 & P="$P $!:$p"
 done
 timeout 100 "$G" --headless --path . -s tests/practice.gd >"$T/practica" 2>&1 & P="$P $!:practica"
+timeout 100 "$G" --headless --path . -s tests/update.gd >"$T/actualizar" 2>&1 & P="$P $!:actualizar"
 for q in $P; do wait "${q%%:*}" || S=1; grep -v -e '^Godot' -e '^$' "$T/${q#*:}"; grep -q "SCRIPT ERROR" "$T/${q#*:}" && S=1; done
 rm -r "$T"; [ $S = 0 ] && echo "TODO BIEN" || echo "HAY FALLAS"; exit $S

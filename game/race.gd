@@ -1,13 +1,18 @@
 class_name RaceScreen
 extends Node3D
-## Una pasada de 400 m, sola o contra un rival.
+## Una pasada de 400 m, sola, contra un rival o de a varios en un torneo.
 
 var main: Node
 var rival := -1
 var cup := {}          # fecha de copa: el rival que devuelve Cups.foe
-var online := {}       # {id, a, b, stake} cuando es contra otro jugador
+var online := {}       # {id, ids, stake, tour} cuando es contra otros jugadores
 var watching := false  # espectador
 var ghosts := []       # [carril, Ghost] de los autos que llegan por red
+var order := []        # en línea: qué piloto va en cada carril de "race", el propio primero
+var foes: Array[VehicleSim] = [] # los demás autos; "foe" es el primero
+var sounds: Array[Sound] = []    # sus motores
+var xs := [Track.LANE, -Track.LANE] # dónde está cada carril
+var wait_note: Label   # cuánto falta para la próxima del torneo
 var sent := false
 var verdict := {}
 var _send_t := 0.0
@@ -23,7 +28,6 @@ var help: Label
 var cam: Camera3D
 var cam_mode := 0
 var bulbs: Array
-var foe_sound: Sound
 var over := false
 var end_t := 0.0
 var _lit := -1
@@ -41,10 +45,9 @@ func _ready() -> void:
 	career = main.career
 	_set_mode(clampi(int(career.stats.get("caja", 2 if career.stats.get("manual", false) else 0)), 0, 2))
 	_rng.randomize()
-	bulbs = Track.build(self)["bulbs"]
+	bulbs = Track.build(self, online["tour"]["seats"].size() if online.has("tour") else 2)["bulbs"]
 	if not online.is_empty(): _setup_online()
 	if not watching: car = VehicleSim.new(career.vehicle_spec())
-	var cars := [car]
 	if not watching:
 		_add_view(career.model(), career.car()["parts"], career.color(), career.state())
 		views.push_front(views.pop_back()) # el propio siempre primero
@@ -53,14 +56,10 @@ func _ready() -> void:
 		foe = VehicleSim.new(Career.rival_spec(r))
 		foe.tire_temp = 0.55
 		ai = DriverAI.new(foe, r["skill"], r["rpm"] * 1.04, _rng)
-		cars.append(foe)
+		foes = [foe]
 		_add_view(r["car"], {"tires": "ti_slick" if r["tire"] > 1.4 else "ti_semi" if r["tire"] > 1.1 else "ti_street", "rims": ["ri_plato", "ri_rayos", "ri_estrella", "ri_doble", "ri_multi"][rival % 5], "design": _foe_design()}, Color.from_hsv(fmod(rival * 0.37 + 0.08 + hash(cup.get("cup", "")) % 10 * 0.1, 1.0), 0.55, 0.5))
-		foe_sound = Sound.new()
-		add_child(foe_sound)
-		foe_sound.volume = 0.35
-		foe_sound.start_engine(EngineBuild.new(Catalog.car(r["car"])["engine"]).cylinders())
-	if foe and not cars.has(foe): cars.append(foe)
-	race = DragRace.new(cars)
+		sounds = [_engine_sound(r["car"])]
+	race = DragRace.new([car] + foes)
 	for g in ghosts: race.lanes[g[0]]["remote"] = true
 	if not watching: main.sound.start_engine(career.build().cylinders())
 	main.net.set_where("carrera", career.profile())
@@ -91,8 +90,15 @@ func _ready() -> void:
 
 func _setup_online() -> void:
 	var net: Net = main.net
-	watching = not net.me() in [online["a"], online["b"]]
-	var ids: Array = [online["a"], online["b"]] if watching else [online["b"] if net.me() == online["a"] else online["a"]]
+	watching = not net.me() in online["ids"]
+	if not watching and not career.build().can_start(): # lo desarmó en el taller justo antes
+		watching = true
+		net.forfeit.call_deferred()
+	var ids: Array = online["ids"].filter(func(i): return watching or i != net.me())
+	order = ids if watching else [net.me()] + ids
+	if online.has("tour"):
+		var seats: Array = online["tour"]["seats"]
+		xs = order.map(func(i): return Track.lane_x(seats.find(i), seats.size()))
 	for i in ids.size():
 		var p: Dictionary = net.players.get(ids[i], {"model": "tero", "tires": "ti_street", "rims": "ri_chapa", "body": 1.0, "color": "#888888"})
 		var sim := VehicleSim.new(VehicleSim.spec_for(p["model"], {"gearbox": "gb_5", "diff": "df_373", "tires": p["tires"], "suspension": "su_std"}, VehicleSim.synth_curve(150, 5500), 0.2, 2.0, 7500))
@@ -102,15 +108,14 @@ func _setup_online() -> void:
 			car = sim
 			ghosts.append([0, g])
 		else:
-			foe = sim
-			ghosts.append([1, g])
+			foes.append(sim)
+			ghosts.append([foes.size(), g])
 		_add_view(p["model"], {"tires": p["tires"], "rims": p["rims"], "design": p["design"]}, Color(p["color"]), p["body"])
-		var s := Sound.new()
-		add_child(s)
-		s.volume = 0.35
-		s.start_engine(EngineBuild.new(Catalog.car(p["model"])["engine"]).cylinders())
+		if online.has("tour"): _name_tag(views[-1], net.name_of(ids[i]))
+		var s := _engine_sound(p["model"])
 		if watching and i == 0: car_sound = s
-		else: foe_sound = s
+		else: sounds.append(s)
+	if not foes.is_empty(): foe = foes[0]
 	net.tree_go.connect(func(t0: float):
 		if race.phase != DragRace.STAGING: return
 		race.phase = DragRace.TREE
@@ -120,13 +125,29 @@ func _setup_online() -> void:
 
 func _on_verdict(v: Dictionary) -> void:
 	verdict = v
-	var mine: bool = main.net.me() == online["b"]
-	for i in 2:
-		var r: Dictionary = v["reports"][1 - i if mine else i]
+	for i in order.size():
+		var r: Dictionary = v["reports"].get(order[i], {})
 		if not r.is_empty() and (watching or i == 1): race.set_report(i, r)
 	if not over: _finish()
 
 var car_sound: Sound
+
+func _engine_sound(model: String) -> Sound:
+	var s := Sound.new()
+	add_child(s)
+	s.volume = 0.35
+	s.start_engine(EngineBuild.new(Catalog.car(model)["engine"]).cylinders())
+	return s
+
+func _name_tag(v: CarView, text: String) -> void:
+	var tag := Label3D.new()
+	tag.text = text
+	tag.font = UI.font("Bold")
+	tag.font_size = 48
+	tag.pixel_size = 0.005
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.position.y = 1.9
+	v.add_child(tag)
 
 func _add_view(id: String, parts: Dictionary, col: Color, cond: Variant = 1.0) -> void:
 	var v := CarView.new()
@@ -280,10 +301,13 @@ func _physics_process(dt: float) -> void:
 
 func _physics_online(dt: float) -> void:
 	var net: Net = main.net
-	for g in ghosts: g[1].apply(car if g[0] == 0 else foe, net.now())
+	for g in ghosts: g[1].apply(car if g[0] == 0 else foes[g[0] - 1], net.now())
 	if race.phase >= DragRace.TREE: race.update(dt)
+	if online.has("tour") and race.phase >= DragRace.RUN and not over and not race.lanes[0]["done"]:
+		hud.place = "%d.º de %d" % [1 + foes.filter(func(f): return f.x > car.x).size(), order.size()]
 	if watching: return
-	if not over: _controls()
+	# El que ya llegó frena solo mientras espera a los demás
+	if not over and not race.lanes[0]["done"]: _controls()
 	else:
 		car.throttle = 0.0
 		car.brake = 0.55
@@ -309,13 +333,15 @@ func _wear(dt: float) -> void:
 		main.sound.fx("break")
 
 func _process(dt: float) -> void:
-	views[0].apply(car, Track.LANE, dt)
-	if foe: views[1].apply(foe, -Track.LANE, dt)
+	views[0].apply(car, xs[0], dt)
+	for i in foes.size(): views[i + 1].apply(foes[i], xs[i + 1], dt)
 	(car_sound if watching else main.sound).update(car.rpm() if not car.stalled or car.engine_w > 5 else 0.0, car.throttle * (0.25 if car.cut else 1.0), dt, clampf(car.slip * 1.4, 0, 1) if car.wheel_w > 6.0 else 0.0)
-	if foe:
-		var d := cam.position.distance_to(views[1].position)
-		foe_sound.volume = clampf(6.0 / (6.0 + d), 0.05, 0.6)
-		foe_sound.update(foe.rpm(), foe.throttle, dt, clampf(foe.slip, 0, 0.6))
+	for i in foes.size():
+		var f := foes[i]
+		var d := cam.position.distance_to(views[i + 1].position)
+		sounds[i].volume = clampf(6.0 / (6.0 + d), 0.05, 0.6) / sqrt(foes.size())
+		sounds[i].update(f.rpm(), f.throttle, dt, clampf(f.slip, 0, 0.6))
+	if wait_note and is_instance_valid(wait_note): _tick_wait()
 	_lights()
 	_update_cam(dt)
 	match race.phase:
@@ -324,12 +350,13 @@ func _process(dt: float) -> void:
 			help.text = ("1. Calentá las cubiertas: mantené B y W\n2. Después, Enter para el semáforo" if not warm else "Cubiertas a punto. Enter para el semáforo") + "\n\nW acelera     S frena     A y D volante\n" + ["E sube el cambio, Q lo baja. El embrague va solo.\nCambiá cuando la aguja entra en la zona verde.\nT: caja automática", "Caja automática: no hay que tocar nada más, pero es más lenta.\nT: manual con embrague", "Manual completa. Espacio embrague     E sube     Q baja\nT: embrague solo"][mode] + "\nC cámara     F1 ayuda     Esc volver"
 			if not online.is_empty():
 				if watching: help.text = "Mirando la picada. Esc para salir"
-				elif armed: help.text = "Listo. Esperando al otro piloto..."
-				else: help.text += "\n\nContra " + main.net.name_of(online["b"] if main.net.me() == online["a"] else online["a"])
+				elif armed: help.text = "Listo. Esperando a los demás..." if online.has("tour") else "Listo. Esperando al otro piloto..."
+				else: help.text += "\n\nContra " + ", ".join(order.slice(1).map(func(i): return main.net.name_of(i)))
+				if online.has("tour"): help.text = "Torneo, carrera %d de %d\n\n" % [online["tour"]["n"], online["tour"]["total"]] + help.text
 			if car.stalled: help.text = "Se paró el motor. Tocá W para arrancar."
 		DragRace.TREE: help.text = "" if watching else ("Con la luz verde, apretá W" if _fresh else "Soltá W y volvé a apretarla con la luz verde") if auto else "Mantené Espacio, subí las vueltas con W\ny soltá Espacio con la luz verde"
 		_ when auto and not _go and not watching: help.text = "¡Verde! Apretá W" if _fresh else "¡Verde! Soltá W y apretala de nuevo"
-		_: help.text = "Motor roto" if car.broken else "Se paró el motor. Tocá W para arrancar." if car.stalled else ""
+		_: help.text = "Motor roto" if car.broken else "Se paró el motor. Tocá W para arrancar." if car.stalled and not race.lanes[0]["done"] else "Llegaste. Esperando a los demás..." if race.lanes[0]["done"] and online.has("tour") else ""
 	if car.stalled and not car.broken and car.throttle > 0.3 and car.engine_w < 34.0:
 		car.stalled = false
 		car.engine_w = 105.0
@@ -357,12 +384,19 @@ func _update_cam(dt: float) -> void:
 		0:
 			goal = p + Vector3(-0.9, 1.75, -5.6 - g * 0.7)
 			look = p + Vector3(-0.35, 0.95, 6)
+			if online.has("tour"): # más atrás y mirando hacia el medio, para ver a los demás
+				var side: float = -xs[0] / maxf(1.0, absf(xs[0]))
+				goal = p + Vector3(-side * 0.6, 2.7, -8.8 - g * 0.7)
+				look = p + Vector3(side * 2.4, 0.6, 6)
 		1:
-			goal = p + Basis(Vector3.UP, car.yaw) * Vector3(0, 1.12, 0.55)
+			goal = p + Basis(Vector3.UP, car.yaw) * Vector3(0, views[0].eye_y(), 0.55)
 			look = goal + Basis(Vector3.UP, car.yaw) * Vector3(0, -0.03 + g * 0.02, 10)
 		2:
 			goal = p + Vector3(5.2, 0.8, 4.2)
 			look = p + Vector3(-1.2, 0.6, 0)
+			if online.has("tour"): # de costado taparía el auto de al lado
+				goal = p + Vector3(-signf(p.x) * 2.0, 2.4, 8.5)
+				look = p + Vector3(-signf(p.x) * 1.5, 0.5, 0)
 	cam.position = goal if cam_mode == 1 else Vector3(lerpf(cam.position.x, goal.x, 1.0 - exp(-dt * 8.0)), lerpf(cam.position.y, goal.y, 1.0 - exp(-dt * 8.0)), goal.z)
 	cam.look_at(look)
 	cam.position += j
@@ -423,10 +457,94 @@ func _finish_online(me: Dictionary) -> void:
 		if verdict["winner"] != 0: gain = int(online["stake"]) * (1 if win else -1)
 		career.money = maxi(0, career.money + gain)
 		_count(me, win, "net_")
-		if main.net.bots == null: Season.add(career, 15 if win else 5)
+		if main.net.bots == null and order.filter(func(i): return not Bots.is_bot(i)).size() > 1: Season.add(career, 15 if win else 5)
 		if me["done"] and not me["foul"] and (career.best_et == 0.0 or me["times"][-1] < career.best_et): career.best_et = me["times"][-1]
 		_store()
-	_slip(me, win, gain)
+	if online.has("tour"):
+		main.net.set_where("carrera", career.profile()) # si se rompió el motor, la sala se entera
+		_tour_slip(me)
+	else: _slip(me, win, gain)
+
+const PLACES := ["primero", "segundo", "tercero", "cuarto", "quinto", "sexto"]
+
+## Planilla de una carrera de torneo, con la tabla de posiciones al lado.
+func _tour_slip(me: Dictionary) -> void:
+	var t: Tour = main.net.tour
+	var id: int = main.net.me()
+	var place: Array = verdict.get("order", [])
+	hud.place = ""
+	var v := UI.panel(ui, Control.PRESET_CENTER_LEFT, Rect2(40, -300, 640, 10))
+	var title := "Carrera terminada"
+	if verdict["why"] != "": title = verdict["why"]
+	elif watching: title = "Ganó " + t.name_of(verdict["winner"]) if verdict["winner"] != 0 else "Nadie llegó a la meta"
+	elif me["foul"]: title = "Largaste antes de tiempo"
+	elif me["out"]: title = "Te fuiste de tu carril"
+	elif car.broken: title = "Rompiste el motor"
+	elif not me["done"]: title = "No llegaste a la meta"
+	elif id in place: title = "Ganaste" if verdict["winner"] == id else "Saliste " + PLACES[place.find(id)]
+	v.add_child(UI.label(title, 44, UI.GREEN if verdict["winner"] == id and not watching else UI.INK, "Bold"))
+	if not place.is_empty():
+		var rows := []
+		for k in place.size():
+			var r: Dictionary = verdict["reports"][place[k]]
+			var et: String = UI.num(r["times"][-1], 2) + " s" if r["done"] else "no llegó"
+			rows.append([place[k], [UI.num(r["reaction"], 3) if r["started"] else "", "falta" if r["foul"] or r["out"] else et, "%d km/h" % int(r["speed"]) if r["done"] else "", str(verdict["pts"][place[k]])]])
+		v.add_child(UI.label("Carrera %d de %d" % [online["tour"]["n"], online["tour"]["total"]], 22, UI.DIM))
+		v.add_child(tour_grid(t, id, rows, ["Reacción", "402 m", "Velocidad", "Puntos"]))
+	if not watching:
+		if not shifts.is_empty(): v.add_child(UI.label("Cambios perfectos: %d de %d" % [shifts.count("Perfecto"), shifts.size()], 20, UI.DIM, "SemiBold"))
+		for q in Goals.check(career): v.add_child(UI.label(q, 22, UI.GREEN, "SemiBold", true))
+		career.save()
+		if first > 0: v.add_child(UI.label("Primer paso hecho: %s más" % UI.money(first), 22, UI.GREEN, "SemiBold"))
+		for d in career.build().diagnose().slice(0, 2): v.add_child(UI.label("!  " + d["text"], 20, UI.RED if d["sev"] == 2 else UI.YELLOW, "Medium", true))
+	if not t.s.is_empty():
+		var w := UI.panel(ui, Control.PRESET_CENTER_LEFT, Rect2(720, -300, 470, 10))
+		var done: bool = t.s["done"]
+		w.add_child(UI.label("%s ganó el torneo" % t.name_of(t.table()[0]) if done else "Posiciones", 34, UI.YELLOW if done else UI.INK, "Bold", true))
+		w.add_child(tour_table(t, id))
+	var h := HBoxContainer.new()
+	v.add_child(h)
+	if t.on():
+		wait_note = UI.label("", 22, UI.YELLOW, "SemiBold", true)
+		v.add_child(wait_note)
+		v.move_child(h, -1)
+		if t.has(id):
+			var b := UI.button("Listo para la próxima", func(): pass, true)
+			b.pressed.connect(func():
+				b.disabled = true
+				t.ask("listo"))
+			h.add_child(b)
+	h.add_child(UI.button("Volver al taller", func(): main.show_garage("En línea"), not t.on()))
+
+func _tick_wait() -> void:
+	var t: Tour = main.net.tour
+	if not t.on():
+		wait_note.text = "El torneo se suspendió."
+		return
+	var hum := t.humans()
+	wait_note.text = "La próxima larga en %d s" % ceili(t.left())
+	if hum.size() > 1: wait_note.text += ", o cuando estén todos listos (%d de %d)" % [t.s["ready"].size(), hum.size()]
+
+## Posiciones del torneo. También la usa la pestaña En línea.
+static func tour_table(t: Tour, me: int) -> GridContainer:
+	return tour_grid(t, me, t.table().map(func(i): return [i, [str(t.s["wins"][i]), UI.num(t.s["best"][i], 2) + " s" if t.s["best"][i] < 99.0 else "", str(t.s["pts"][i])]]), ["Ganadas", "Mejor", "Puntos"])
+
+## rows: [piloto, [textos]] en orden de puesto.
+static func tour_grid(t: Tour, me: int, rows: Array, heads: Array) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = heads.size() + 2
+	g.add_theme_constant_override("h_separation", 14)
+	for q in ["", "Piloto"] + heads: g.add_child(UI.label(q, 18, UI.DIM))
+	for k in rows.size():
+		var col := UI.YELLOW if rows[k][0] == me else UI.INK
+		g.add_child(UI.label("%d.º" % (k + 1), 22, col, "Bold"))
+		var nm := UI.label(t.name_of(rows[k][0]), 22, col, "SemiBold")
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm.clip_text = true
+		nm.custom_minimum_size.x = 120
+		g.add_child(nm)
+		for q in rows[k][1]: g.add_child(UI.label(q, 22, col))
+	return g
 
 func _slip(me: Dictionary, win: bool, gain: int) -> void:
 	var v := UI.panel(ui, Control.PRESET_CENTER_LEFT, Rect2(60, -260, 520, 10))
@@ -446,8 +564,8 @@ func _slip(me: Dictionary, win: bool, gain: int) -> void:
 	v.add_child(g)
 	var cols := [me] + ([race.lanes[1]] if foe else [])
 	g.add_child(UI.label("", 20))
-	g.add_child(UI.label("Vos" if not watching else main.net.name_of(online["a"]), 22, UI.YELLOW, "SemiBold"))
-	if foe: g.add_child(UI.label(_foe()["name"] if online.is_empty() else main.net.name_of(online["b"] if watching or main.net.me() == online["a"] else online["a"]), 22, UI.DIM, "SemiBold"))
+	g.add_child(UI.label("Vos" if not watching else main.net.name_of(order[0]), 22, UI.YELLOW, "SemiBold"))
+	if foe: g.add_child(UI.label(_foe()["name"] if online.is_empty() else main.net.name_of(order[1]), 22, UI.DIM, "SemiBold"))
 	g.add_child(UI.label("Reacción", 22, UI.DIM))
 	for l in cols: g.add_child(UI.label(UI.num(l["reaction"], 3) + " s" if l["started"] else "sin salir", 24))
 	for i in DragRace.MARKS.size():

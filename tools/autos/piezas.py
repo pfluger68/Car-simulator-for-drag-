@@ -12,7 +12,7 @@ def tire(kind):
     """Cubierta con flanco, hombro redondeado y dibujo."""
     m = Mesh(); h = .5; R = 1.0
     side = [(RIM, -.40), (RIM + .02, -.455), (.74, -.50), (.80, -.515), (.86, -.512), (.915, -.495), (.955, -.465), (.982, -.42), (.994, -.375)]
-    grooves = {'calle': (-.19, 0, .19), 'semi': (-.13, .13), 'slick': ()}[kind]
+    grooves = {'calle': (-.19, 0, .19), 'semi': (-.13, .13), 'slick': (), 'banda': (-.19, 0, .19)}[kind]
     tr = []; w = .028
     for g in grooves: tr += [(1.0 - .02 * g * g, g - w - .004), (.972, g - w), (.972, g + w), (1.0 - .02 * g * g, g + w + .004)]
     prof = side + tr + [(a, -b) for a, b in side[::-1]]; lx(m, 'tire', prof, 72, 30)
@@ -22,7 +22,7 @@ def tire(kind):
             a = 2 * np.pi * i / n
             for sx in (-1, 1):
                 q = Mesh(); rbox(q, 'tire', (0, 0, 0), (.150, .016, .060), .004, 1); m.join(q.moved(rot('x', np.degrees(a)) @ rot('z', -sx * 9), (sx * .345, np.cos(a) * .991, np.sin(a) * .991)))
-    lx(m, 'tirelogo', [(.835, .5165), (.875, .5135)], 72)
+    lx(m, 'whitewall' if kind == 'banda' else 'tirelogo', [(.765, .511), (.80, .519), (.86, .516), (.895, .505)] if kind == 'banda' else [(.835, .5165), (.875, .5135)], 72)
     return m
 
 def barrel(m, mat):
@@ -74,6 +74,42 @@ def rim(kind):
     elif kind == 'plato':
         barrel(m, 'rimsteel'); lx(m, 'chrome', [(RIM - .03, .385), (RIM - .07, .40), (.50, .36), (.42, .34), (.36, .365), (.22, .39), (.10, .42), (1e-4, .425)], 72, 50)
         for k in range(36): spoke(m, 'chrome', A * k / 36, .38, .56, .012, .018, .365, .395, .02, .02, edge=.004, n=3)
+    elif kind == 'turbina':  # aletas curvas
+        barrel(m, 'rimalu'); hub(m, 'rimalu', .27, .22, .10); lx(m, 'rimdark', [(RIM - .085, .10), (.19, .12)], 64)
+        for k in range(18): spoke(m, 'rimalu', A * k / 18, .18, RIM - .050, .030, .062, .24, .345, .10, .08, sweep_=.42, dish=.02, edge=.010)
+    elif kind == 'malla':  # rejilla cruzada con aro pulido
+        barrel(m, 'chrome'); hub(m, 'rimalu', .22, .16, .07)
+        for k in range(14):
+            for e in (-1, 1): spoke(m, 'rimalu', A * k / 14, .15, RIM - .075, .034, .026, .20, .285, .09, .06, sweep_=e * .45, dish=.03, edge=.007, n=8)
+        for k in range(28): a = A * k / 28; q = Mesh(); lathe(q, 'steel', [(.013, 0), (.013, .02), (1e-4, .024)], 6, 20); m.join(q.moved(AX, (.335, np.cos(a) * (RIM - .068), np.sin(a) * (RIM - .068))))
+    elif kind == 'ocho':  # ocho rayos macizos, de rally
+        barrel(m, 'rimalu'); hub(m, 'rimalu', .23, .23)
+        for k in range(8): spoke(m, 'rimalu', A * k / 8, .15, RIM - .055, .105, .120, .24, .27, .15, .13, edge=.022)
+        nuts(m, .235)
+    elif kind == 'tres':  # tres palos anchos
+        barrel(m, 'rimalu'); hub(m, 'rimalu', .21, .24)
+        for k in range(3): spoke(m, 'rimalu', A * k / 3, .13, RIM - .050, .25, .30, .26, .36, .13, .09, sweep_=.12, dish=.015, edge=.030)
+        nuts(m, .245, .13)
+    elif kind == 'telefono':  # disco con cinco agujeros grandes
+        barrel(m, 'rimalu'); lx(m, 'rimalu', [(RIM - .05, .33), (RIM - .08, .345), (.20, .30), (.12, .30), (.10, .34), (1e-4, .345)], 72, 40)
+        for k in range(5):
+            a = A * k / 5; q = Mesh(); lathe(q, 'liner', [(.108, .0), (1e-4, .001)], 28); lathe(q, 'rimalu', [(.108, -.005), (.112, .012), (.124, .012), (.130, -.005)], 28); m.join(q.moved(AX, (.337, np.cos(a) * .40, np.sin(a) * .40)))
+        nuts(m, .30, .17)
+    elif kind == 'lisa':  # taza lisa pulida
+        barrel(m, 'rimsteel'); lx(m, 'chrome', [(RIM - .02, .40), (RIM - .05, .425), (.45, .47), (.30, .50), (.15, .515), (1e-4, .52)], 72, 50)
+    elif kind == 'artillera':  # chapa con ventanas, aro cromado y tacita
+        barrel(m, 'rimsteel'); lx(m, 'chrome', [(RIM + .005, .425), (RIM - .02, .435), (RIM - .07, .40), (RIM - .085, .36)], 72, 50); lx(m, 'rimsteel', [(RIM - .085, .30), (.47, .33), (.36, .33), (.27, .22), (.13, .20)], 72, 50)
+        for k in range(5):
+            a = A * k / 5; R_ = rot('x', np.degrees(a)); rbox(m, 'liner', R_ @ np.array([.322, .435, 0]), (.022, .085, .22), .010, 2, R_)
+        lx(m, 'chrome', [(.215, .20), (.21, .28), (.18, .33), (.10, .365), (1e-4, .375)], 48, 50)
+    elif kind == 'seis':  # todoterreno, seis rayos y aro abulonado
+        barrel(m, 'rimdark'); hub(m, 'rimdark', .20, .25, .10); lx(m, 'rimalu', [(RIM + .01, .425), (RIM - .015, .445), (RIM - .065, .435), (RIM - .07, .38)], 72, 40)
+        for k in range(6): spoke(m, 'rimdark', A * k / 6, .17, RIM - .055, .16, .20, .24, .33, .16, .12, edge=.022)
+        for k in range(18): a = A * k / 18; q = Mesh(); lathe(q, 'steel', [(.016, 0), (.016, .018), (1e-4, .022)], 6, 20); m.join(q.moved(AX, (.438, np.cos(a) * (RIM - .040), np.sin(a) * (RIM - .040))))
+        nuts(m, .205, .165)
+    elif kind == 'tapa':  # tapa aerodinámica
+        barrel(m, 'rimalu'); lx(m, 'rimalu', [(RIM - .03, .385), (RIM - .05, .405), (.40, .41), (.16, .42), (.13, .40), (1e-4, .40)], 72, 40)
+        for k in range(9): a = A * k / 9; R_ = rot('x', np.degrees(a)); rbox(m, 'liner', R_ @ np.array([.398, .50, 0]), (.022, .115, .075), .010, 2, R_ @ rot('x', 24))
     return m
 
 def disc(vent=True):
@@ -144,7 +180,7 @@ def gearbox():
 
 if __name__ == '__main__':
     P = {}
-    for k in ('calle', 'semi', 'slick'): P['cubierta_' + k] = tire(k)
-    for k in ('chapa', 'estrella', 'multi', 'doble', 'rayos', 'plato'): P['llanta_' + k] = rim(k)
+    for k in ('calle', 'semi', 'slick', 'banda'): P['cubierta_' + k] = tire(k)
+    for k in ('chapa', 'estrella', 'multi', 'doble', 'rayos', 'plato', 'turbina', 'malla', 'ocho', 'tres', 'telefono', 'lisa', 'artillera', 'seis', 'tapa'): P['llanta_' + k] = rim(k)
     P.update(disco=disc(), pinza=caliper(0), pastillas=pads(), campana=drum(), cintas=shoes(), espiral=coil(.052, .30, 6.0, .0068, 'spring'), espiral_corto=coil(.050, .25, 5.5, .0075, 'springred'), amortiguador=shock('shockblk'), amortiguador_sport=shock('shockyel'), parrilla=arm(), punta=knuckle(), puente=axle(), caja=gearbox())
     out = os.path.join(ROOT, 'assets/autos/piezas.glb'); save(P, out); print({k: m.tris() for k, m in P.items()}, os.path.getsize(out) // 1024, 'KB')

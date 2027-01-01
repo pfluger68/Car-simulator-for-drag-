@@ -7,6 +7,7 @@ var race: DragRace
 var lane := 0
 var shift_rpm := 5000.0
 var mode := 0
+var place := ""   # en un torneo: puesto durante la carrera
 var _word := ""
 var _word_t := 0.0
 
@@ -52,6 +53,7 @@ func _draw() -> void:
 	draw_rect(Rect2(bx.position + Vector2(clampf(car.tire_temp / 1.3, 0, 1) * bx.size.x - 2, -4), Vector2(4, 22)), UI.INK)
 	draw_string(UI.font(), bx.position + Vector2(0, -12), "Cubiertas: %s" % ("frías" if car.tire_temp < 0.5 else "a punto" if car.tire_temp < 0.9 else "pasadas"), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UI.INK)
 	if car.slip > 0.25 and car.v > 0.5: draw_string(UI.font("Bold"), bx.position + Vector2(0, -44), "Patina", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, UI.YELLOW)
+	if place != "": draw_string(UI.font("Bold"), Vector2(size.x - 330, 70), place, HORIZONTAL_ALIGNMENT_RIGHT, 300, 48, UI.YELLOW)
 	# Semáforo
 	if race.phase >= DragRace.TREE and race.since_green() < 1.2:
 		var t := Vector2(size.x / 2, 60)

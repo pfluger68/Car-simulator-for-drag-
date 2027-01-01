@@ -80,6 +80,8 @@ En la pista se acelera con W y los cambios se pasan con E, con el embrague solo.
 
 Hay 155 autos inventados (61 comunes, 40 clásicos, 30 de colección y 24 de alta gama), con aire de Asia, Europa, América y Sudamérica: cupés livianas de los 80, deportivos de los 90, clásicos con aletas, todoterrenos, utilitarios, superdeportivos de motor central y más. Los mueven 11 motores, de un 1.4 de cuatro cilindros a un V12, con varilleros, doble árbol de levas, dos turbo y un V10.
 
+Cada modelo tiene su propia trompa, cola, llanta de fábrica y silueta, y detalles como tomas de aire, compresor a la vista, escapes laterales o ruedas de atrás más grandes. Se eligen auto por auto en `tools/autos/rasgos.py`.
+
 **Salir a la ruta** está arriba a la derecha en el taller. Si tu auto no está en condiciones, salís en una camioneta prestada.
 Hay tres pueblos, rutas, caminos de ripio y 67 lugares: granjas, casas abandonadas, desarmaderos, corralones de grúas, estancias y una concesionaria de clásicos.
 Los autos cambian cada tres días de juego, y los modelos que te faltan en el álbum aparecen más seguido. Los de colección y alta gama aparecen sobre todo en las estancias, que están lejos del asfalto.
@@ -110,9 +112,27 @@ Con amigos:
 2. Le pasa el código a sus amigos (hasta 8 jugadores en total).
 3. En la sala se desafían a picadas, con o sin apuesta, y se ven en el mapa abierto.
 
+**Torneo**: en la misma pestaña, uno elige 4, 5 o 6 pilotos y 8 o 10 carreras, y los demás se anotan. Corren todos a la vez.
+
+- El primero suma 5 puntos, el segundo 3 y el tercero 1. Del cuarto en adelante, los que hacen falta y los que no llegan no suman.
+- Si faltan jugadores, quien lo armó puede largar igual: los lugares libres los ocupan pilotos de la computadora. También se puede correr solo, desde la sala de práctica.
+- Entre carreras hay hasta 45 segundos para mirar la tabla o pasar por el taller. Si todos tocan **Listo**, larga antes.
+- Quien rompe el motor mira las carreras hasta que lo arregla. Quien se va deja su lugar a un piloto de la computadora, que empieza de cero.
+- Si hay empate en puntos, define quien ganó más carreras y después el mejor tiempo.
+
 Quien crea la sala hace de servidor. El juego intenta abrir solo el puerto UDP 47710 del router (UPnP) y lo cierra al salir.
 Si el router no lo permite, hay que abrirlo a mano. Todos necesitan la misma versión del juego.
 La búsqueda de autos es de cada uno: si uno compra un auto, los demás lo siguen viendo en venta.
+
+### Actualizaciones
+
+Al abrirse, el juego pregunta en la página de versiones de GitHub si salió una nueva. Si la hay, avisa en el menú, la baja, se reemplaza solo y se vuelve a abrir. La partida no se toca.
+
+- Sin internet, o si no hay nada nuevo, no aparece nada.
+- **Ahora no** lo deja para después: queda un botón abajo a la derecha del menú.
+- Si la descarga se corta o llega dañada, el juego queda como estaba.
+
+Para publicar una versión: subir `config/version` en `project.godot`, exportar, y crear una release con la etiqueta `v` + versión (por ejemplo `v0.10.0`) y un solo `.zip` con el `.exe` adentro. El texto de la release se muestra en el aviso.
 
 ## Qué se simula
 
@@ -136,7 +156,7 @@ Son modelos simplificados, con valores verosímiles. No sirven como manual para 
 | `game/` | Taller, pista, mapa abierto, interfaz, modelos 3D y sonido |
 | `assets/` | Autos, texturas y luces, ya generados |
 | `tools/` | Programas en Python que generan los autos, los motores y las texturas |
-| `tests/` | `GODOT=/ruta/a/godot tests/run.sh` corre todo en paralelo; `tests/net.sh` conecta tres copias del juego |
+| `tests/` | `GODOT=/ruta/a/godot tests/run.sh` corre todo en paralelo; `tests/net.sh` conecta tres copias del juego y `tests/tour.sh` corre un torneo con cuatro |
 
 ## Próximas etapas
 

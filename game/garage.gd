@@ -54,6 +54,7 @@ var last_curve := PackedFloat32Array()
 
 func _ready() -> void:
 	career = main.career
+	Loading.step("Abriendo el taller", 0.1)
 	Workshop.build(self)
 	lift = Lift.new()
 	lift.position = Workshop.BAY
@@ -65,12 +66,15 @@ func _ready() -> void:
 		others.append(q)
 	shop = CarShop.new(self)
 	shop.lift = lift
+	Loading.step("Armando el motor", 0.45)
 	_build_stand()
+	Loading.step("Entrando tu auto", 0.65)
 	_show_car()
 	cam = Camera3D.new()
 	cam.fov = 38
 	cam.near = 0.03
 	add_child(cam)
+	Loading.step("Ordenando las herramientas", 0.9)
 	_build_ui()
 	set_tab(start_tab)
 	main.net.changed.connect(_net_changed)

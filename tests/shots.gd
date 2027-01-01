@@ -11,6 +11,7 @@ func run() -> void:
 		Gfx.level = int(OS.get_environment("CALIDAD"))
 	main = load("res://game/main.tscn").instantiate()
 	root.add_child(main)
+	main.loading.off = true # la foto es del lugar, no de la carga
 	main.screen.queue_free()
 	main.screen = null
 	var v8: bool = a[1] in ["banco", "auto", "carrera", "quemada"]

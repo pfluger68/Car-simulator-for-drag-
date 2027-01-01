@@ -12,7 +12,9 @@ var _pick := "carancho"
 var _spec: VBoxContainer
 
 func _ready() -> void:
+	Loading.step("Abriendo el taller", 0.1)
 	Workshop.build(self)
+	Loading.step("Entrando el auto", 0.6)
 	_show_car("carancho", {"tires": "ti_semi", "rims": "ri_multi"})
 	_cam = Camera3D.new()
 	_cam.fov = 42

@@ -6,6 +6,7 @@ var screen: Node
 var sound: Sound
 var net: Net
 var update: Update
+var loading: Loading
 var welcome := false  # al entrar al taller por primera vez se abre la ayuda
 var _fps: Label
 
@@ -36,6 +37,8 @@ func _ready() -> void:
 	_fps.add_theme_color_override("font_outline_color", Color.BLACK)
 	_fps.add_theme_constant_override("outline_size", 5)
 	top.add_child(_fps)
+	loading = Loading.new()
+	add_child(loading)
 	show_menu()
 	if OS.has_feature("template"): # el juego exportado, no las pruebas ni el editor
 		update.tidy()
@@ -61,14 +64,17 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if e.physical_keycode == KEY_F1 and screen and screen.get("ui") is Control and not (screen is RaceScreen and screen.race.phase != DragRace.STAGING):
 		Help.open(screen.ui, career, 4 if screen is WorldScreen else 5 if screen is RaceScreen else 0)
 
+## Antes de armar el lugar nuevo hay que llamar a loading.open().
 func _swap(n: Node) -> void:
 	sound.stop_engine()
 	if screen: screen.queue_free()
 	screen = n
 	add_child(n)
+	loading.close()
 
 func show_menu() -> void:
 	net.leave()
+	loading.open("Cargando el menú")
 	var m := MainMenu.new()
 	m.main = self
 	_swap(m)
@@ -76,6 +82,7 @@ func show_menu() -> void:
 	update.offer()
 
 func show_cup(id: String, n: int) -> void:
+	loading.open("Cargando la pista")
 	var r := RaceScreen.new()
 	r.main = self
 	r.cup = Cups.foe(id, n)
@@ -83,6 +90,7 @@ func show_cup(id: String, n: int) -> void:
 	_swap(r)
 
 func show_garage(tab := "Motor", club := "") -> void:
+	loading.open("Cargando el taller")
 	var g := Garage.new()
 	g.main = self
 	g.start_tab = tab
@@ -90,17 +98,20 @@ func show_garage(tab := "Motor", club := "") -> void:
 	_swap(g)
 
 func show_net_race(info: Dictionary) -> void:
+	loading.open("Cargando la pista")
 	var r := RaceScreen.new()
 	r.main = self
 	r.online = info
 	_swap(r)
 
 func show_world() -> void:
+	loading.open("Cargando la ciudad")
 	var w := WorldScreen.new()
 	w.main = self
 	_swap(w)
 
 func show_race(rival := -1) -> void:
+	loading.open("Cargando la pista")
 	var r := RaceScreen.new()
 	r.main = self
 	r.rival = rival

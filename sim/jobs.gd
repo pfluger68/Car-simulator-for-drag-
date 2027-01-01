@@ -153,8 +153,26 @@ static func done(t: Dictionary, car: Dictionary) -> bool:
 		"engine": return e.items.has(t["type"]) and e.items[t["type"]]["wear"] < 0.1 and e.complete()
 	return false
 
+## Lo que hay que gastar, más o menos, para hacerlo a mano.
+static func need(j: Dictionary) -> int:
+	var n := 0.0
+	for t in j["tasks"]: n += _cost(t, j) + {"oil": 36.0, "align": 40.0}.get(t["k"], 0.0)
+	return int(ceilf(n / 5.0)) * 5
+
+## Adelanto para quien no llega a comprar los repuestos: sólo en trabajos chicos y uno por
+## día. Se descuenta al cobrar y se devuelve si el auto se va sin terminar.
+const ADVANCE_MAX := 150
+static func advance(j: Dictionary, career: Career) -> int:
+	var n := need(j)
+	if n > ADVANCE_MAX or int(career.world.get("advance_day", -1)) == int(career.world["day"]): return 0
+	return maxi(0, n - career.money)
+
 static func take(j: Dictionary, career: Career) -> bool:
 	if career.world["jobs"].size() >= LIMIT or j["id"] in career.world["jobs_seen"]: return false
+	j["advance"] = advance(j, career)
+	if j["advance"] > 0:
+		career.money += j["advance"]
+		career.world["advance_day"] = int(career.world["day"])
 	career.world["jobs_seen"].append(j["id"])
 	career.world["jobs"].append(j)
 	var rng := RandomNumberGenerator.new()
@@ -215,7 +233,7 @@ static func pending(j: Dictionary, career: Career) -> Array:
 
 static func deliver(j: Dictionary, career: Career) -> int: ## lo cobrado, o -1
 	if not pending(j, career).is_empty(): return -1
-	var pay := maxi(0, int(j["pay"]) - penalty(j, career))
+	var pay := maxi(0, int(j["pay"]) - penalty(j, career)) - int(j.get("advance", 0))
 	career.money += pay
 	career.world["rep"] = int(career.world.get("rep", 0)) + 1
 	career.stats["jobs"] += 1
@@ -225,6 +243,7 @@ static func deliver(j: Dictionary, career: Career) -> int: ## lo cobrado, o -1
 
 static func drop(j: Dictionary, career: Career) -> void:
 	career.world["rep"] = maxi(0, int(career.world.get("rep", 0)) - 1)
+	career.money -= int(j.get("advance", 0))
 	_close(j, career)
 
 static func _close(j: Dictionary, career: Career) -> void:

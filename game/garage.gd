@@ -149,6 +149,7 @@ func _build_ui() -> void:
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(gap)
+	if career.demo: h.add_child(UI.label("Prueba libre", 20, UI.DIM, "SemiBold"))
 	money = UI.label("", 28, UI.YELLOW, "Bold")
 	h.add_child(money)
 	h.add_child(UI.button("Club", func(): Club.open(ui, self)))
@@ -798,9 +799,11 @@ func _panel_car() -> void:
 		side.add_child(UI.confirm("Vender este auto  %s" % UI.money(career.sell_price(career.car_id)), "¿Seguro? Tocá otra vez para venderlo", func():
 			career.sell_car(career.car_id)
 			_use_car(career.car_id)))
-	_head("Otros autos")
+	if career.cars.size() > 1: _head("En tu taller")
 	for id in career.cars:
 		if id != career.car_id: side.add_child(UI.button("Trabajar en el %s%s" % [career.car_name(id), " de " + Jobs.of_car(id, career).get("client", "un cliente") if career.is_client(id) else ""], func(): _use_car(id)))
+	_head("En venta por aviso")
+	side.add_child(UI.label("No son tuyos. Vienen con el motor usado y desarmado. En la ruta hay muchos más.", 18, UI.DIM, "Medium", true))
 	for id in Catalog.cars().keys().filter(func(k): return Catalog.car(k).get("shop", false)):
 		var o := Catalog.car(id)
 		if not career.cars.values().any(func(k): return k["model"] == id):
@@ -915,8 +918,8 @@ func _panel_jobs() -> void:
 		var cut := Jobs.penalty(j, career)
 		if cut > 0: side.add_child(UI.label("Le faltan piezas que traía o están peores: te descuentan %s." % UI.money(cut), 18, UI.RED, "Medium", true))
 		var bt := UI.button("Entregar el auto y cobrar", func():
+			if not Jobs.pending(j, career).is_empty(): return
 			var n := Jobs.deliver(j, career)
-			if n < 0: return
 			var won := career.done_step("encargo")
 			say("Cobraste %s.%s" % [UI.money(n), " Primer paso hecho: %s más." % UI.money(won) if won > 0 else ""])
 			main.sound.fx("place")
@@ -924,7 +927,7 @@ func _panel_jobs() -> void:
 		bt.disabled = not left.is_empty()
 		side.add_child(bt)
 		if not left.is_empty(): side.add_child(UI.label("Falta: %s" % left[0] + (" Y %d cosas más." % (left.size() - 1) if left.size() > 1 else ""), 18, UI.DIM, "Medium", true))
-		side.add_child(UI.confirm("Devolverlo sin terminar", "¿Seguro? No cobrás nada", func():
+		side.add_child(UI.confirm("Devolverlo sin terminar", "¿Seguro? " + ("Devolvés el adelanto" if int(j.get("advance", 0)) > 0 else "No cobrás nada"), func():
 			Jobs.drop(j, career)
 			_use_car(career.car_id)))
 	_head("Ofertas de hoy")
@@ -932,12 +935,15 @@ func _panel_jobs() -> void:
 	if list.is_empty(): side.add_child(UI.label("No quedan. Mañana hay más.", 20, UI.DIM))
 	for j in list:
 		_job_text(j, today)
+		var adv := Jobs.advance(j, career)
+		var full: bool = career.world["jobs"].size() >= Jobs.LIMIT
+		side.add_child(UI.label("Para hacerlo vas a gastar unos %s.%s" % [UI.money(Jobs.need(j)), " No te alcanza: te adelanta %s y los descuenta al pagar." % UI.money(adv) if adv > 0 else " No te alcanza." if career.money < Jobs.need(j) else ""], 18, UI.YELLOW if career.money < Jobs.need(j) else UI.DIM, "Medium", true))
 		var tk := UI.button("Aceptar el encargo", func():
 			if Jobs.take(j, career):
 				say("%s te dejó el auto en el taller." % (j["client"].left(1).to_upper() + j["client"].substr(1)))
 				_use_car(j["car"])
 			career.save())
-		tk.disabled = career.world["jobs"].size() >= Jobs.LIMIT
+		tk.disabled = full
 		side.add_child(tk)
 	_head("Descanso")
 	side.add_child(UI.label("Día %d, %02d:%02d" % [today + 1, int(career.hour()), int(fmod(career.hour(), 1.0) * 60)], 20))
@@ -952,6 +958,7 @@ func _job_text(j: Dictionary, today: int, cb: CarBuild = null) -> void:
 	UI.row(side, j["client"].left(1).to_upper() + j["client"].substr(1), UI.money(int(j["pay"])), UI.GREEN)
 	side.add_child(UI.label("%s %s" % [Catalog.car(j["model"])["name"], Jobs.COLOR_NAME[j["color"]]], 20, UI.INK, "SemiBold"))
 	side.add_child(UI.label(Jobs.text(j, cb), 20, UI.INK, "Medium", true))
+	if int(j.get("advance", 0)) > 0: side.add_child(UI.label("Ya te adelantó %s." % UI.money(int(j["advance"])), 18, UI.DIM))
 	side.add_child(UI.label("Vence hoy" if left <= 0 else "Vence mañana" if left == 1 else "Quedan %d días" % left, 18, UI.RED if left <= 0 else UI.DIM))
 
 ## --- En línea ---

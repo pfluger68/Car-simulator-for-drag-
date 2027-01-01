@@ -810,6 +810,49 @@ func test_shop() -> void:
 	var o := Career.load_saved()
 	ok(o != null and o.state().parts.size() == CarBuild.slot_names().size() and o.world["jobs"].is_empty(), "abre partidas de la versión anterior")
 
+## La partida nueva: poca plata, un auto que no anda, y se puede salir adelante sólo con encargos.
+func _scratch() -> void:
+	var c := Career.from_scratch()
+	ok(c.money == 150 and c.own_cars().size() == 1 and not c.build().can_start(), "arranca con poco y un auto que no anda")
+	var junk := 0
+	for it in c.inventory: junk += c.resale(it)
+	ok(junk < 80, "los repuestos viejos no son plata fácil: %d" % junk)
+	ok(Jobs.offers(c).any(func(j): return Jobs.need(j) <= c.money), "el primer día hay un encargo que se puede pagar")
+	# Cuatro días haciendo sólo lo que alcanza
+	for day in 4:
+		c.world["day"] = day + 0.3
+		for j in Jobs.offers(c):
+			if Jobs.need(j) + 20 > c.money: continue
+			Jobs.take(j, c)
+			solve(j, c)
+			ok(c.money >= 0, "lo que dice que se gasta alcanza: " + Jobs.text(j))
+			Jobs.deliver(j, c)
+	print("cuatro días de encargos desde 150: %d" % c.money)
+	ok(c.money > 1000, "con encargos se junta para un auto: %d" % c.money)
+	# Sin un peso: un adelanto chico por día, que se descuenta o se devuelve
+	c = Career.from_scratch()
+	c.money = 0
+	var small := Jobs.offers(c).filter(func(j): return Jobs.need(j) <= Jobs.ADVANCE_MAX)
+	ok(small.size() >= 2 and Jobs.offers(c).all(func(j): return j in small or Jobs.advance(j, c) == 0), "sólo se adelanta en trabajos chicos")
+	var j: Dictionary = small[0]
+	Jobs.take(j, c)
+	var adv := c.money
+	ok(adv == Jobs.need(j) and Jobs.advance(small[1], c) == 0, "un adelanto por día")
+	c.save()
+	c = Career.load_saved()
+	j = c.world["jobs"][0]
+	ok(c.inventory.all(func(i): return i.get("junk", false)), "los repuestos viejos se guardan como viejos")
+	solve(j, c)
+	var m0 := c.money
+	ok(m0 >= 0 and Jobs.deliver(j, c) == j["pay"] - adv and c.money == m0 + j["pay"] - adv, "el adelanto se descuenta al cobrar")
+	c.world["day"] = 1.3
+	c.money = 0
+	j = Jobs.offers(c).filter(func(q): return Jobs.need(q) <= Jobs.ADVANCE_MAX)[0]
+	Jobs.take(j, c)
+	ok(c.money > 0, "al otro día adelantan de nuevo")
+	Jobs.drop(j, c)
+	ok(c.money == 0, "si no lo terminás, lo devolvés")
+
 ## Partida nueva, "te falta", prueba libre, perfil y ciudad.
 func test_start() -> void:
 	print("== inicio ==")
@@ -818,6 +861,7 @@ func test_start() -> void:
 	ok(c.build().can_start(), "el primer auto anda")
 	ok(EngineModel.summary(c.build())["hp"] > 40.0, "y tiene fuerza: %.0f cv" % EngineModel.summary(c.build())["hp"])
 	ok(c.missing_parts().is_empty(), "no le falta nada al motor")
+	_scratch()
 	c = Career.fresh_running()
 	c.car_id = "picaflor"
 	var list := c.missing_parts()

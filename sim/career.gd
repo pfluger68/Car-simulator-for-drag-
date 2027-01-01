@@ -63,7 +63,19 @@ static func fresh() -> Career:
 	c.add_car("tero", true)
 	return c
 
-## Con un Tero que anda pero pide mantenimiento, y un segundo auto para armarle el motor.
+## Partida nueva: poca plata y un Picaflor viejo que no anda. Se empieza con encargos;
+## los repuestos que vienen con él no valen casi nada, para que no sean plata fácil.
+const START_MONEY := 150
+static func from_scratch() -> Career:
+	var c := Career.new()
+	c.money = START_MONEY
+	c.car_id = c.add_car("picaflor", true)
+	c.car()["state"] = CarBuild.generate("picaflor", 21, 0.6, 0.45)
+	c.sync()
+	for it in c.inventory: it["junk"] = true
+	return c
+
+## Con un Tero que anda y un segundo auto para armarle el motor. La usan las pruebas.
 static func fresh_running() -> Career:
 	var c := Career.new()
 	c.money = 1500
@@ -139,7 +151,7 @@ func buy(part_id: String, engine_id: String, size := 0.0) -> Dictionary:
 
 func resale(item: Dictionary) -> int:
 	if item["used"]: return 0
-	return int(Catalog.price(item["id"], item["engine"]) * 0.45 * (1.0 - clampf(item["wear"], 0.0, 0.8)))
+	return int(Catalog.price(item["id"], item["engine"]) * (0.04 if item.get("junk", false) else 0.45) * (1.0 - clampf(item["wear"], 0.0, 0.8)))
 
 func sell(item: Dictionary) -> void:
 	money += resale(item)

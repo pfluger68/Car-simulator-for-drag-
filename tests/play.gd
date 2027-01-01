@@ -494,7 +494,7 @@ func mundo() -> void:
 	ok(await press("Se borra la partida") and main.screen is MainMenu, "pide nombre y país")
 	(main.screen.find_children("Apodo", "LineEdit", true, false)[0] as LineEdit).text = "Tito  "
 	ok(await press("Empezar") and main.screen is Garage and Profile.player == "Tito", "y empieza de cero")
-	ok(main.career.cars.size() == 2 and main.career.out_block() == "", "con un auto que anda y otro para armar: %s" % main.career.out_block())
+	ok(main.career.cars.size() == 1 and main.career.out_block() != "" and main.career.money == Career.START_MONEY, "con poca plata y un auto para armar")
 	ok(Help.is_open(main.screen.ui), "la primera vez se abre la ayuda")
 
 ## Lo que pidió el jugador: filtro que falta, ayuda, perfil y prueba libre.
@@ -642,6 +642,40 @@ func reporte() -> void:
 	await frames(2)
 	await tap(KEY_F8)
 	ok(main.has_node("Reporte") and "Mecánica" in main.get_node("Reporte").get_child(0).where, "F8 desde el taller")
+
+## Partida nueva desde el menú: poca plata, encargos primero y autos en venta aparte de los propios.
+func arranque() -> void:
+	Profile.player = "Ana"
+	Profile.country = "uy"
+	Profile.save_file()
+	DirAccess.remove_absolute(Career.path)
+	main.show_menu()
+	await frames(3)
+	ok(await press("Partida nueva") and main.screen is Garage, "empieza la partida")
+	var g: Garage = main.screen
+	var c: Career = main.career
+	ok(c.money == Career.START_MONEY and g.tab == "Encargos", "con poca plata y en Encargos")
+	ok(Help.is_open(g.ui), "y se abre la ayuda")
+	await tap(KEY_ESCAPE)
+	await frames(3)
+	await shot("arranque_encargos")
+	g.set_tab("Autos")
+	await frames(3)
+	g.side_scroll.scroll_vertical = 330
+	await shot("arranque_autos")
+	ok(find_button("Trabajar en") == null and find_button("Comprar ") == null, "ningún auto más, ni plata para comprarlo")
+	g.set_tab("Encargos")
+	c.money = 0
+	g.refresh()
+	await frames(2)
+	await shot("arranque_adelanto")
+	ok(await press("Aceptar el encargo") and c.is_client() and c.money > 0, "sin plata, el cliente adelanta: %d" % c.money)
+	ok(await press("Devolverlo") and await press("¿Seguro?") and c.money == 0 and not c.is_client(), "devolverlo devuelve el adelanto")
+	ok(await press("Salir a la ruta") and main.screen is WorldScreen, "sale en la camioneta prestada")
+	main.career = Career.trial("carancho")
+	main.show_garage("Autos")
+	await frames(3)
+	await shot("arranque_libre")
 
 ## Copa, foto y Muro.
 func club() -> void:

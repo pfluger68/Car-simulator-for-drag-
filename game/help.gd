@@ -6,7 +6,7 @@ const PAGES := [
 	["Qué se puede hacer", [
 		["h", "Este es tu taller"],
 		["p", "Armás motores, arreglás autos propios y de clientes, los pintás, los mejorás y salís a correr. Todo se hace a mano o pagándole al ayudante."],
-		["b", "Encargos", "arreglás autos de clientes y cobrás. Es la mejor forma de juntar plata al principio."],
+		["b", "Encargos", "arreglás autos de clientes y cobrás. Al principio casi no tenés plata: se empieza por acá y después se compran autos."],
 		["b", "Salir a la ruta", "recorrés pueblos, granjas y desarmaderos para encontrar autos y comprarlos. Si el tuyo no anda, te prestan una camioneta."],
 		["b", "Picadas", "400 metros contra rivales cada vez más rápidos."],
 		["b", "Club", "copas, álbum de autos, logros, temporada del mes y el Muro para mostrar tus autos."],
@@ -60,7 +60,8 @@ const PAGES := [
 		["p", "Si no hay nadie conectado, Sala de práctica trae tres pilotos de la computadora que aceptan desafíos, te desafían y andan por el mapa. Sirve para conocer el modo antes de invitar gente."],
 		["p", "Todos necesitan la misma versión del juego."]]],
 	["Recomendaciones", [
-		["b", "Primero un encargo", "elegí uno de frenos o de service. Se cobra bien y enseña a trabajar."],
+		["b", "Primero un encargo", "elegí uno de frenos, de service o de chapa. Cada oferta dice cuánto vas a gastar."],
+		["b", "Si no llegás a los repuestos", "en los trabajos chicos el cliente te adelanta la plata, una vez por día, y la descuenta al pagar."],
 		["b", "Revisión completa", "cuesta poco y muestra qué está gastado de verdad. No cambies lo que está sano."],
 		["b", "No gastes todo en el motor", "frenos y cubiertas buenas hacen más diferencia en la calle."],
 		["b", "Cubiertas antes que caballos", "en la picada, si patina no sirve tener más potencia."],
@@ -70,7 +71,7 @@ const PAGES := [
 		["b", "Si algo falla", "apretá F8 en cualquier momento. El reporte junta solo los datos técnicos y vos contás qué pasó."]]]]
 
 ## Primeros pasos: [clave, texto]. Se marcan solos y dejan un poco de plata.
-const STEPS := [["revision", "Hacé una revisión completa del auto en Mecánica"], ["pieza", "Cambiá una pieza gastada"], ["ruta", "Salí a la ruta y manejá 1 km"], ["lugar", "Encontrá un lugar nuevo en el mapa"], ["picada", "Terminá una pasada en Picadas"], ["encargo", "Entregá un encargo"]]
+const STEPS := [["encargo", "Entregá un encargo"], ["revision", "Hacé una revisión completa del auto en Mecánica"], ["pieza", "Cambiá una pieza gastada"], ["ruta", "Salí a la ruta y manejá 1 km"], ["lugar", "Encontrá un lugar nuevo en el mapa"], ["picada", "Terminá una pasada en Picadas"]]
 const REWARD := 60
 
 var career: Career

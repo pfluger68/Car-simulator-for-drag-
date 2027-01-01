@@ -42,16 +42,22 @@ func setup(focus: Vector2) -> void:
 	_bark = _flat(Color("5a4a3a"))
 	_trunk = Geo.cyl(0.16, 1.0, 0.1, 6)
 	_blob = crown(16, 1.0) # de lejos, menos tarjetas y más grandes
+	Loading.step("Abriendo los caminos", 0.05)
 	_roads()
+	Loading.step("Levantando los pueblos", 0.15)
 	_buildings()
 	_sidewalks()
+	Loading.step("Poniendo los carteles", 0.35)
 	_signs()
 	_plazas()
+	Loading.step("Estacionando los autos", 0.4)
 	_park(focus, 999)
 	# Lo cercano se arma antes de mostrar nada
 	_want(focus)
+	var near := PI * pow(NEAR / SIZE, 2.0)
 	while _jobs.values().any(func(j): return j[1] == 0):
 		_collect(99)
+		Loading.step("Armando el terreno", 0.5 + 0.3 * minf(1.0, chunks.size() / near))
 		OS.delay_msec(2)
 		_want(focus)
 
@@ -309,6 +315,7 @@ func _roads() -> void:
 		var pts: PackedVector2Array = r["pts"]
 		var chunk := 60
 		for from in range(0, pts.size() - 1, chunk):
+			Loading.beat()
 			var v := PackedVector3Array()
 			var uv := PackedVector2Array()
 			var nr := PackedVector3Array()
@@ -407,6 +414,7 @@ func _buildings() -> void:
 	var roofs := {"casa": Color("8a4a34"), "casco": Color("8c4b36"), "tapera": Color("6d5a4a"), "granero": Color("77706a"), "galpon": Color("868b8c"), "casilla": Color("7c8284")}
 	var rusty := [Color("7a4b33"), Color("5d6b74"), Color("8b7a5e"), Color("4d5a48"), Color("6d3529"), Color("9a958a")]
 	for s in map.solids:
+		Loading.beat()
 		var c: Vector2 = s["c"]
 		var g := Vector2i((c / 500.0).floor())
 		if not groups.has(g): groups[g] = {"box": [[], []], "roof": [[], []], "wreck": [[], []], "silo": [[], []], "cone": [[], []], "plain": [[], []], "leaf": [[], []]}
@@ -500,6 +508,7 @@ func _buildings() -> void:
 		add_child(o)
 		_pool.append(o)
 	for g in groups:
+		Loading.beat()
 		var G: Dictionary = groups[g]
 		for k in {"roof": gable, "wreck": null, "silo": silo, "cone": cone, "plain": box, "leaf": _crown}:
 			if G[k][0].is_empty(): continue

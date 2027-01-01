@@ -62,11 +62,13 @@ func _ready() -> void:
 		at = Vector2(career.world["x"], career.world["z"])
 		yaw = career.world["yaw"]
 	world.setup(at)
+	Loading.step("Sacando los autos a la calle", 0.82)
 	traffic = Traffic.new(map)
 	CarBake.warm()
 	if main.net.bots: main.net.bots.join_traffic(traffic, at)
 	crowd = Crowd.new()
 	add_child(crowd)
+	Loading.step("Preparando tu auto", 0.9)
 	_spawn_car(at, yaw)
 	_ui()
 	main.net.roam_state.connect(_on_roam)
@@ -213,7 +215,7 @@ func close_panel() -> void:
 	if big_map: big_map.queue_free()
 	big_map = null
 
-func busy() -> bool: return panel != null or big_map != null or Help.is_open(ui)
+func busy() -> bool: return panel != null or big_map != null or Help.is_open(ui) or Loading.on()
 
 func _card(w: float) -> VBoxContainer:
 	close_panel()

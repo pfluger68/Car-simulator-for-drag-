@@ -52,6 +52,7 @@ func rebuild() -> void:
 	_block = _make_block()
 	add_child(_block)
 	for s in build.slots():
+		Loading.beat()
 		if build.has_slot(s["id"]): _show(s["id"])
 	set_crank(theta)
 

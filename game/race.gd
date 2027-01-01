@@ -45,7 +45,9 @@ func _ready() -> void:
 	career = main.career
 	_set_mode(clampi(int(career.stats.get("caja", 2 if career.stats.get("manual", false) else 0)), 0, 2))
 	_rng.randomize()
+	Loading.step("Preparando la pista", 0.1)
 	bulbs = Track.build(self, online["tour"]["seats"].size() if online.has("tour") else 2)["bulbs"]
+	Loading.step("Acomodando los autos", 0.4)
 	if not online.is_empty(): _setup_online()
 	if not watching: car = VehicleSim.new(career.vehicle_spec())
 	if not watching:

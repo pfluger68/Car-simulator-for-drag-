@@ -19,7 +19,9 @@ static func build(w: Node3D) -> void:
 	e.tonemap_exposure = 1.15
 	we.environment = e
 	w.add_child(we)
-	var put := func(m: Mesh, mat: Material, x: float, y: float, z: float, r := Vector3.ZERO) -> void: w.add_child(Geo.inst(m, mat, Geo.at(x, y, z, r)))
+	var put := func(m: Mesh, mat: Material, x: float, y: float, z: float, r := Vector3.ZERO) -> void:
+		w.add_child(Geo.inst(m, mat, Geo.at(x, y, z, r)))
+		Loading.beat()
 	var floor_m := Geo.tex("hormigon", 0.23, Color("b9b6b0"), 0.5, 0.8)
 	var brick := Geo.tex("ladrillo", 0.55, Color("c9b9ac"), 1.0)
 	var wall := Geo.tex("revoque", 0.35, Color("cdc7b6"), 0.6)

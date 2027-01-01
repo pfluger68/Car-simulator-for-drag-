@@ -1,44 +1,47 @@
 class_name Bots
 extends Node
-## Pilotos de la computadora para la sala de práctica. Usan los mismos caminos
-## que un jugador real: aceptan, largan, mandan su estado y su planilla.
+## Pilotos de la computadora: los tres de la sala de práctica, que charlan y
+## desafían, y los que completan un torneo. BotRacer los maneja en la pista.
 
 const CAST := [
 	{"name": "Rulo", "country": "ar", "car": "nandu", "rpm": 4900, "power": 0.85, "tire": 0.95, "skill": 0.45, "color": "#3f6f86", "rims": "ri_plato"},
 	{"name": "Vale", "country": "uy", "car": "cardenal", "rpm": 6300, "power": 1.0, "tire": 1.0, "skill": 0.62, "color": "#a3271f", "rims": "ri_multi"},
 	{"name": "Tano", "country": "it", "car": "aguilucho", "rpm": 5600, "power": 1.2, "tire": 1.08, "skill": 0.78, "color": "#2e3338", "rims": "ri_estrella"}]
+## Sólo aparecen en los torneos
+const EXTRA := [
+	{"name": "Gringa", "country": "br", "car": "tero", "rpm": 5800, "power": 0.94, "tire": 0.98, "skill": 0.55, "color": "#c9a23a", "rims": "ri_rayos"},
+	{"name": "Flaco", "country": "cl", "car": "carancho", "rpm": 5400, "power": 1.1, "tire": 1.04, "skill": 0.7, "color": "#4c6b45", "rims": "ri_doble"}]
 const FIRST := 101
 
 var net: Net
-var sim: VehicleSim
-var race: DragRace
-var ai: DriverAI
-var racer := 0
+var racer := 0        # el que corre una picada contra el jugador
 var cars := {}      # id -> vehículo del tránsito que maneja en el mapa
-var specs := {}
 var _rng := RandomNumberGenerator.new()
 var _todo: Array = []  # [cuándo, qué hacer]
 var _next := 25.0      # segundos hasta el próximo desafío propio
-var _send := 0.0
 var _roam := 0.0
-var _sent := false
 var _waiting := 0      # piloto que espera respuesta del jugador
 
-static func is_bot(id: int) -> bool: return id >= FIRST and id < FIRST + CAST.size()
+static func is_bot(id: int) -> bool: return id >= FIRST and id < FIRST + CAST.size() + EXTRA.size()
 
 ## Potencia parecida a la del jugador, según el peso de cada auto.
 func fill(me: Dictionary) -> void:
 	_rng.randomize()
-	var hp: float = clampf(me["hp"], 60.0, 900.0) if me["ok"] else 110.0
-	var ratio: float = hp / Catalog.car(me["model"])["mass"]
-	var mu: float = Catalog.part(me["tires"]).get("mu", 1.0)
-	for i in CAST.size():
-		var b: Dictionary = CAST[i]
-		var r := {"car": b["car"], "rpm": b["rpm"], "tire": mu * b["tire"], "skill": b["skill"], "hp": ratio * Catalog.car(b["car"])["mass"] * b["power"]}
-		var id := FIRST + i
-		specs[id] = r
-		var money: int = net.players[id]["money"] if net.players.has(id) else 1000
-		net.players[id] = Net.clean_profile({"name": b["name"], "country": b["country"], "model": b["car"], "color": b["color"], "tires": "ti_semi" if r["tire"] > 1.1 else "ti_street", "rims": b["rims"], "body": 1.0, "hp": r["hp"], "money": money, "ok": true, "where": "mapa", "ride": b["car"]})
+	var q := level(me)
+	for i in CAST.size(): add(net, FIRST + i, q[0], q[1])
+
+## Potencia por kilo y agarre de un jugador.
+static func level(p: Dictionary) -> Array:
+	var hp: float = clampf(p["hp"], 60.0, 900.0) if p["ok"] else 110.0
+	return [hp / Catalog.car(p["model"])["mass"], Catalog.part(p["tires"]).get("mu", 1.0)]
+
+## Mete un piloto en la sala.
+static func add(net: Net, id: int, ratio: float, mu: float) -> void:
+	var b: Dictionary = (CAST + EXTRA)[id - FIRST]
+	var r := {"car": b["car"], "rpm": b["rpm"], "tire": mu * b["tire"], "skill": b["skill"], "hp": ratio * Catalog.car(b["car"])["mass"] * b["power"]}
+	net.bot_specs[id] = r
+	var money: int = net.players[id]["money"] if net.players.has(id) else 1000
+	net.players[id] = Net.clean_profile({"name": b["name"], "country": b["country"], "model": b["car"], "color": b["color"], "tires": "ti_semi" if r["tire"] > 1.1 else "ti_street", "rims": b["rims"], "body": 1.0, "hp": r["hp"], "money": money, "ok": true, "where": "mapa", "ride": b["car"]})
 
 func later(secs: float, what: Callable) -> void: _todo.append([secs, what])
 
@@ -62,57 +65,17 @@ func asked(id: int, from: int, stake: int) -> void:
 
 func opened(info: Dictionary) -> void:
 	_waiting = 0
-	racer = info["a"] if is_bot(info["a"]) else info["b"] if is_bot(info["b"]) else 0
-	if racer == 0: return
-	net.players[racer]["where"] = "carrera"
-	var r: Dictionary = specs[racer]
-	sim = VehicleSim.new(Career.rival_spec(r))
-	sim.tire_temp = 0.55
-	ai = DriverAI.new(sim, r["skill"], r["rpm"] * 1.04, _rng)
-	race = null
-	_sent = false
-	var id: int = info["id"]
-	later(_rng.randf_range(1.5, 3.0), func(): if net.race.get("id", -1) == id: net._handle_arm(racer))
-
-func lights(t0: float) -> void:
-	if sim == null: return
-	race = DragRace.new([sim])
-	race.phase = DragRace.TREE
-	race.tree_t = net.now() - t0
+	var foes: Array = info["ids"].filter(func(i): return is_bot(i))
+	racer = foes[0] if foes.size() == 1 and not info.has("tour") else 0
 
 func finished(v: Dictionary, stake: int) -> void:
+	_next = _rng.randf_range(60.0, 100.0)
 	if racer == 0: return
 	var won: bool = v["winner"] == racer
 	if v["winner"] != 0:
 		net.players[racer]["money"] = maxi(0, net.players[racer]["money"] + (stake if won else -stake))
 		talk(racer, pick(["Buena carrera. ¿Revancha?", "Ganó el auto, yo sólo acompañé.", "Te esperé en la meta."]) if won else pick(["Bien corrido.", "Me ganaste en la largada.", "Mañana le cambio las bujías y vuelvo."]))
-	net.players[racer]["where"] = "mapa"
 	racer = 0
-	sim = null
-	race = null
-	_next = _rng.randf_range(60.0, 100.0)
-
-func _physics_process(dt: float) -> void:
-	if sim == null: return
-	if race:
-		race.update(dt)
-		if race.lanes[0]["done"]:
-			sim.throttle = 0.0
-			sim.brake = 0.4
-		else: ai.update(dt, race.since_green())
-	else:
-		sim.clutch = 1.0
-		sim.brake = 1.0
-		sim.throttle = 0.12
-	sim.advance(dt)
-	if race == null or race.since_green() < ai.reaction: sim.x = 0.0
-	_send += dt
-	if _send >= 0.04:
-		_send = 0.0
-		if net.ghosts.has(racer): net.ghosts[racer].push(Ghost.pack(sim, net.now()))
-	if race and not _sent and (race.lanes[0]["done"] or race.lanes[0]["out"] or race.since_green() > 45.0):
-		_sent = true
-		net._handle_report(racer, race.report(0))
 
 func _process(dt: float) -> void:
 	for q in _todo.duplicate():
@@ -127,7 +90,7 @@ func _process(dt: float) -> void:
 ## Cada tanto alguno desafía, sólo si el jugador está mirando la sala o en la calle.
 func _challenge(dt: float) -> void:
 	var s: Node = net.main.screen
-	var free: bool = net.race.is_empty() and net._prompt == null and net.players[1]["ok"] and (s is WorldScreen and not s.busy() or s is Garage and s.tab == "En línea")
+	var free: bool = net.race.is_empty() and not net.tour.on() and net._prompt == null and net.players[1]["ok"] and (s is WorldScreen and not s.busy() or s is Garage and s.tab == "En línea")
 	if not free: return
 	_next -= dt
 	if _next > 0.0: return

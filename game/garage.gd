@@ -973,7 +973,7 @@ var _chat := ""
 
 func _panel_online() -> void:
 	var net: Net = main.net
-	_title("En línea", "Salas de 2 a %d jugadores para picadas entre amigos." % Net.MAX_PLAYERS)
+	_title("En línea", "Salas de 2 a %d jugadores para picadas de a dos y torneos." % Net.MAX_PLAYERS)
 	if not net.active():
 		_name_card()
 		_head("Practicar solo")
@@ -1015,6 +1015,7 @@ func _panel_online() -> void:
 	elif not net.ready_in_room:
 		side.add_child(UI.label("Conectando...", 22, UI.YELLOW))
 	if not b().can_start(): side.add_child(UI.label(NO_ENGINE, 19, UI.YELLOW, "Medium", true))
+	if net.ready_in_room: _tour_panel(net.tour)
 	_head("Jugadores")
 	for id in net.players:
 		var p: Dictionary = net.players[id]
@@ -1025,7 +1026,7 @@ func _panel_online() -> void:
 		side.add_child(nh)
 		side.add_child(UI.label("%s, %s. %s" % [Catalog.car(p["model"])["name"], "%d cv" % int(p["hp"]) if p["ok"] else "motor sin terminar", {"taller": "En el taller", "carrera": "Corriendo", "mapa": "En la ruta"}.get(p["where"], "")], 18, UI.DIM, "Medium", true))
 		if me: continue
-		var can: bool = p["ok"] and p["where"] != "carrera" and b().can_start() and net.race.is_empty()
+		var can: bool = p["ok"] and p["where"] != "carrera" and b().can_start() and net.race.is_empty() and not net.tour.on()
 		var hh := HFlowContainer.new()
 		for stake in [0, 200, 1000]:
 			var bt := UI.button("Desafiar" if stake == 0 else "Por " + UI.money(stake), func():
@@ -1043,6 +1044,46 @@ func _panel_online() -> void:
 	side.add_child(UI.button("Salir de la sala", func():
 		net.leave()
 		refresh()))
+
+var _seats := 4
+var _total := 8
+
+func _tour_panel(t: Tour) -> void:
+	var id: int = main.net.me()
+	_head("Torneo")
+	if t.on() or not t.s.is_empty() and t.s["done"]:
+		side.add_child(UI.label("Van %d de %d carreras" % [t.s["n"], t.s["total"]] if t.on() else "%s ganó el torneo" % t.name_of(t.table()[0]), 22, UI.YELLOW, "SemiBold", true))
+		side.add_child(RaceScreen.tour_table(t, id))
+		if t.on():
+			if t.has(id):
+				if main.net.race.is_empty() and not id in t.s["ready"]: side.add_child(UI.button("Listo para la próxima", func(): t.ask("listo"), true))
+				side.add_child(UI.confirm("Dejar el torneo", "Tocá otra vez para dejarlo", func(): t.ask("salir")))
+			return
+	if t.signing():
+		side.add_child(UI.label("%d carreras. Anotados %d de %d: %s." % [t.s["total"], t.s["ids"].size(), t.s["seats"], ", ".join(t.s["ids"].map(func(i): return main.net.name_of(i)))], 20, UI.INK, "Medium", true))
+		if not t.has(id):
+			var j := UI.button("Anotarme", func(): t.ask("anotarse"), true)
+			j.disabled = not b().can_start()
+			side.add_child(j)
+			return
+		if t.s["by"] == id:
+			side.add_child(UI.label("Larga solo cuando se completa. Si largás antes, los lugares libres los ocupan pilotos de la computadora.", 18, UI.DIM, "Medium", true))
+			side.add_child(UI.button("Largar ahora", func(): t.ask("largar"), true))
+		side.add_child(UI.button("Borrarme", func(): t.ask("salir")))
+		return
+	side.add_child(UI.label("Corren todos a la vez. El primero suma 5 puntos, el segundo 3 y el tercero 1.", 19, UI.DIM, "Medium", true))
+	for q in [["Pilotos", Tour.SEATS, _seats, func(n): _seats = n], ["Carreras", Tour.TOTALS, _total, func(n): _total = n]]:
+		var h := HBoxContainer.new()
+		var l := UI.label(q[0], 20, UI.INK, "SemiBold")
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(l)
+		for n in q[1]: h.add_child(UI.button(str(n), func():
+			q[3].call(n)
+			refresh(), n == q[2]))
+		side.add_child(h)
+	var go := UI.button("Armar torneo", func(): t.ask("nuevo", [_seats, _total]), true)
+	go.disabled = not b().can_start()
+	side.add_child(go)
 
 func _line(text: String, hint: String, maxlen: int, cb: Callable) -> LineEdit:
 	var l := LineEdit.new()

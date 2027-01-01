@@ -17,7 +17,8 @@ var c := {}
 var body := {}
 var L: float
 var W: float
-var R: float
+var R: float  # rueda trasera
+var Rf: float # rueda delantera
 var front_z: float
 var rear_z: float
 var wheels: Array[Node3D] = []
@@ -45,10 +46,11 @@ func setup(id: String, p_parts: Dictionary, color := Color(0, 0, 0, 0), cond: Va
 	L = body["length"]
 	W = body["width"] / 2.0
 	R = c["wheel_r"]
+	Rf = c.get("wheel_f", R)
 	front_z = L / 2 - body["front_axle"]
 	rear_z = front_z - c["wheelbase"]
 	if cond is CarBuild: state = cond
-	else: state = CarBuild.generate(id, hash(id) + int(float(cond) * 997.0), float(cond), clampf(0.7 - float(cond) * 0.7, 0.0, 0.7), "#" + (color if color.a > 0.0 else Color(c["color"])).to_html(false), parts.get("rims", "ri_estrella" if parts.get("tires", "") != "ti_street" else "ri_chapa"), parts.get("tires", "ti_street"))
+	else: state = CarBuild.generate(id, hash(id) + int(float(cond) * 997.0), float(cond), clampf(0.7 - float(cond) * 0.7, 0.0, 0.7), "#" + (color if color.a > 0.0 else Color(c["color"])).to_html(false), parts.get("rims", "ri_chapa"), parts.get("tires", "ti_street"))
 	if not cond is CarBuild: state.design = CarBuild.clean_design(parts.get("design"))
 	if hull == null:
 		hull = Node3D.new()
@@ -147,8 +149,10 @@ func refresh_panel(p: String) -> void:
 
 ## --- Ruedas, frenos y suspensión ---
 
+func _r(i: int) -> float: return R if i >= 2 else Rf
+
 func _track(i: int) -> float: ## ancho de cubierta de esa rueda
-	return Catalog.part(state.parts["wheel_" + CarBuild.CORNERS[i]]["id"])["width"] if state.parts.has("wheel_" + CarBuild.CORNERS[i]) else 0.185
+	return float(c.get("wide_r" if i >= 2 else "wide_f", 0.0)) + Catalog.part(state.parts["wheel_" + CarBuild.CORNERS[i]]["id"])["width"] if state.parts.has("wheel_" + CarBuild.CORNERS[i]) else 0.185
 
 func refresh_slots() -> void:
 	for s in slots.values() + _nuts: s.queue_free()
@@ -159,9 +163,9 @@ func refresh_slots() -> void:
 	for i in 4:
 		var q: String = CarBuild.CORNERS[i]
 		var s := 1.0 if i % 2 == 0 else -1.0
-		var tw := _track(i) if i >= 2 else minf(_track(i), 0.205)
+		var tw := _track(i) if i >= 2 else minf(_track(i), 0.205 + float(c.get("wide_f", 0.0)))
 		var side := Transform3D(Basis.from_scale(Vector3.ONE) if s > 0 else Basis(Vector3.UP, PI), Vector3.ZERO)
-		_wheel_at[i].position = Vector3(s * (W - 0.03 - tw / 2), R, rear_z if i >= 2 else front_z)
+		_wheel_at[i].position = Vector3(s * (W - 0.03 + float(c.get("out", 0.0)) - tw / 2), _r(i), rear_z if i >= 2 else front_z)
 		var sp := wheels[i]
 		drop += float(state.part("spring_" + q).get("low", 0.0)) / 4
 		_corner(q, _wheel_at[i], sp, side, tw, i >= 2)
@@ -183,8 +187,9 @@ func _add(id: String, parent: Node3D, list: Array) -> void:
 	slots[id] = n
 
 func _corner(q: String, at: Node3D, spin: Node3D, side: Transform3D, tw: float, rear: bool) -> void:
-	var k := R * 0.49 / 0.14 # el cáliper está dibujado para un disco de 28 cm
-	var rd := R * 0.49
+	var r := R if rear else Rf
+	var k := r * 0.49 / 0.14 # el cáliper está dibujado para un disco de 28 cm
+	var rd := r * 0.49
 	var dx := 0.10 * tw - 0.052
 	var drum := rear and state.drums()
 	var got := func(t: String) -> bool: return state.parts.has("%s_%s" % [t, q])
@@ -210,17 +215,30 @@ func _corner(q: String, at: Node3D, spin: Node3D, side: Transform3D, tw: float, 
 		else: _add("caliper_" + q, at, [put("pinza", side * Transform3D(Basis(Vector3.RIGHT, -PI / 2 if not rear else PI / 2).scaled(Vector3(1, k, k)), Vector3(dx, 0, 0)), bad.call("caliper"), {"caliper": "caliper_red"} if lv.call("caliper") == "bc_sport" else {})])
 	if got.call("wheel"):
 		var it: Dictionary = state.parts["wheel_" + q]
-		_add("wheel_" + q, spin, wheel(it, side, tw, R))
+		_add("wheel_" + q, spin, wheel(it, side, tw, r, car_id))
 
 func _deco(q: String, m: MeshInstance3D) -> Node3D:
 	slots["puente_" + q] = m
 	return m
 
-static func wheel(it: Dictionary, xf: Transform3D, tw: float, r: float) -> Array:
+## La llanta de fábrica es distinta en cada modelo: id dice cuál.
+static func wheel(it: Dictionary, xf: Transform3D, tw: float, r: float, id := "") -> Array:
 	var kind: String = {"ti_semi": "semi", "ti_slick": "slick"}.get(it["id"], "calle")
 	var st: String = Catalog.part(it.get("rim", "ri_chapa"))["style"]
+	var own: Dictionary = Catalog.car(id) if id != "" else {}
+	var ts := {}
+	var rs := {}
+	if own.get("tire", "") != "" and kind == "calle":
+		if own["tire"] == "banda": kind = "banda"
+		else: ts = {"tirelogo": own["tire"]}
+	if st == "fabrica":
+		st = own.get("rim", "chapa")
+		if own.has("rim_col"): for m in ["rimalu", "rimsteel", "rimdark"]: rs[m] = own["rim_col"]
 	var b := xf * Transform3D(Basis.from_scale(Vector3(tw, r, r)), Vector3.ZERO)
-	return [put("cubierta_" + kind, b, it["wear"] * 0.8), put("llanta_" + st, b, clampf(it["wear"] * 1.2 - 0.2, 0.0, 1.0))]
+	return [put("cubierta_" + kind, b, it["wear"] * 0.8, ts), put("llanta_" + st, b, clampf(it["wear"] * 1.2 - 0.2, 0.0, 1.0), rs)]
+
+## Altura de los ojos en la cámara del conductor: por encima de lo que asome del capot.
+func eye_y() -> float: return clampf(panels["hood"].mesh.get_aabb().end.y + 0.05, 1.12, maxf(1.12, body["height"] - 0.08)) if panels.has("hood") else 1.12
 
 func mid() -> bool: return c.get("mid", false) # motor central, detrás de los asientos
 func engine_z() -> float: return rear_z + 0.06 if mid() else L / 2 - body["hood"] * L + 0.12
@@ -291,7 +309,8 @@ func _bolts(id: String) -> void:
 	var q := CarBuild.corner_of(id)
 	var i := CarBuild.CORNERS.find(q)
 	var s := 1.0 if i % 2 == 0 else -1.0
-	var tw := _track(i) if i >= 2 else minf(_track(maxi(i, 0)), 0.205)
+	var tw := _track(i) if i >= 2 else minf(_track(maxi(i, 0)), 0.205 + float(c.get("wide_f", 0.0)))
+	var R := _r(maxi(i, 0))
 	var pos := []
 	match t:
 		"wheel": for k in 5:
@@ -438,7 +457,7 @@ func apply(sim: VehicleSim, lane_x: float, dt: float) -> void:
 	hull.rotation.x = lerpf(hull.rotation.x, -g * 0.035, 1.0 - exp(-dt * 7.0))
 	hull.position.y = lerpf(hull.position.y, absf(g) * 0.012 - get_meta("drop", 0.0), 1.0 - exp(-dt * 7.0))
 	for i in 4:
-		wheels[i].rotation.x += (sim.wheel_w if i >= 2 else sim.v / R) * dt
+		wheels[i].rotation.x += (sim.wheel_w if i >= 2 else sim.v / Rf) * dt
 	for p in smoke: p.emitting = sim.slip > 0.35 and sim.wheel_w * R > 4.0
 	brake_mat.emission_energy_multiplier = 3.0 if sim.brake > 0.1 or sim.line_lock else 0.25
 

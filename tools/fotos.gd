@@ -48,7 +48,7 @@ func _run() -> void:
 		var v := CarView.new()
 		root.add_child(v)
 		var d := Catalog.car(ids[i])
-		v.setup(ids[i], {"rims": "ri_plato" if d["class"] == "clasico" and hash(ids[i]) % 2 == 0 else ["ri_rayos", "ri_estrella", "ri_doble", "ri_multi"][hash(ids[i]) % 4] if d["class"] != "comun" else "ri_chapa"}, Color(d["color"]), 1.0)
+		v.setup(ids[i], {}, Color(d["color"]), 1.0)
 		var l: float = d["body"]["length"]
 		cam.position = Vector3(1.05, 0.42, 1.25).normalized() * (l * 1.75 + 1.0)
 		cam.look_at(Vector3(0, d["body"]["height"] * 0.42, 0))

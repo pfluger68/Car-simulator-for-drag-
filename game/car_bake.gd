@@ -57,9 +57,9 @@ static func _bake(model: String) -> Dictionary:
 		d["nose"] = Vector3(0, b["nose"], b["length"] / 2)
 		d["mats"] = []
 		for s in d["body"].get_surface_count(): d["mats"].append(String(d["body"].surface_get_material(s).resource_name))
-		d["rim"] = "ri_plato" if c["class"] == "clasico" else "ri_chapa" if hash(model) % 3 == 0 else "ri_estrella"
+		d["id"] = model
 		d["wheels"] = []
-		for i in 4: d["wheels"].append([null, Vector3((1.0 if i % 2 == 0 else -1.0) * (b["width"] / 2 - 0.12), r, fz if i < 2 else fz - c["wheelbase"])])
+		for i in 4: d["wheels"].append([null, Vector3((1.0 if i % 2 == 0 else -1.0) * (b["width"] / 2 - 0.12 + float(c.get("out", 0.0))), r if i >= 2 else float(c.get("wheel_f", r)), fz if i < 2 else fz - c["wheelbase"])])
 	_cache[model] = d
 	return d
 
@@ -131,7 +131,7 @@ func setup(model: String, color: Color) -> void:
 		pivot.position = w[1]
 		add_child(pivot)
 		var wm := Node3D.new()
-		if w[0] == null: for p in CarView.wheel({"id": "ti_street", "rim": d["rim"], "wear": 0.2}, Transform3D(Basis.IDENTITY if w[1].x > 0 else Basis(Vector3.UP, PI), Vector3.ZERO), 0.185, d["r"]): wm.add_child(p)
+		if w[0] == null: for p in CarView.wheel({"id": "ti_street", "rim": "ri_chapa", "wear": 0.2}, Transform3D(Basis.IDENTITY if w[1].x > 0 else Basis(Vector3.UP, PI), Vector3.ZERO), 0.185, w[1].y, d["id"]): wm.add_child(p)
 		else: wm.add_child(Geo.inst(w[0], null))
 		pivot.add_child(wm)
 		wheels.append(wm)

@@ -30,7 +30,7 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 - **Aceite**: subí el auto, sacá el tapón, cambiá el filtro, poné el tapón a 30 Nm, bajalo y cargá 4,5 litros.
 - **Líquidos y alineación**: después de tocar los frenos hay que purgar, y después de tocar el tren hay que alinear.
 - **Chapa**: cada panel tiene bollos, óxido y pintura propios. Se martilla, se suelda, se lija, se enmasilla, se da fondo y se pinta.
-- **Encargos**: la gente deja su auto para un arreglo, un service, chapa o una mejora. Cada oferta dice cuánto se gasta en hacerla; si no alcanza, en los trabajos chicos el cliente adelanta la plata una vez por día. A veces sólo cuenta el síntoma y hay que revisar. Si el auto vuelve con piezas peores que las que traía, se descuenta.
+- **Encargos**: la gente deja su auto para un arreglo, un service, chapa o una mejora. Cada oferta dice cuánto se gasta en hacerla; si no alcanza, en los trabajos chicos el cliente adelanta la plata una vez por día. A veces sólo cuenta el síntoma y hay que revisar. El pedido se ve con casillas que se tildan solas al terminar cada cosa, en Encargos y mientras se trabaja en el auto. Si el auto vuelve con piezas peores que las que traía, se descuenta.
 - El ayudante hace cualquiera de estos trabajos pagando.
 - **Te falta poner**: cuando hay algo afuera, el panel de la derecha dice qué es, cuánto sale y te lleva a esa pieza. Al comprarla queda colocada.
 

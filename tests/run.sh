@@ -10,7 +10,7 @@ for p in armado tero nandu carancho rivales roturas motores mapa manejo transito
 done
 timeout 100 "$G" --headless --path . -s tests/cabida.gd >"$T/cabida" 2>&1 & P="$P $!:cabida"
 for s in 1 2; do timeout 100 "$G" --headless --fixed-fps 60 --path . -s tests/loco.gd -- $s 45 >"$T/loco$s" 2>&1 & P="$P $!:loco$s"; done
-for p in taller mecanica service chapa varios pista mundo paseo novedades club reporte arranque; do
+for p in taller mecanica nombres service chapa varios pista mundo paseo novedades club reporte arranque; do
   timeout 100 "$G" --headless --fixed-fps 60 --path . -s tests/play.gd -- "$T" $p >"$T/$p" 2>&1 & P="$P $!:$p"
 done
 timeout 100 "$G" --headless --path . -s tests/practice.gd >"$T/practica" 2>&1 & P="$P $!:practica"

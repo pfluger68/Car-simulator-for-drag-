@@ -575,10 +575,22 @@ func novedades() -> void:
 	await frames(2)
 	ok(await press("Mi perfil"), "abre el perfil")
 	await shot("perfil")
-	ok(await press("Cambiar nombre"), "edita")
+	ok(find_button("Cambiar nombre") == null and await press("Cambiar país"), "sólo deja cambiar el país")
 	await shot("perfil_editar")
-	(g.find_children("Apodo", "LineEdit", true, false)[0] as LineEdit).text = "Rayo"
-	ok(await press("Guardar perfil") and c.profile()["name"] == "Rayo" and c.profile()["country"] == "uy", "guarda el nombre")
+	ok(g.find_children("Apodo", "LineEdit", true, false).is_empty(), "el nombre ya elegido no se edita")
+	for b in g.find_children("*", "Button", true, false): if b.tooltip_text == Flag.NAMES["cl"] and b.is_visible_in_tree(): b.pressed.emit()
+	ok(await press("Guardar perfil") and c.profile()["name"] == "Ana" and c.profile()["country"] == "cl", "cambia el país y queda el nombre")
+	# Quien quedó como "Piloto" nunca eligió: puede hacerlo una vez, y no vacío
+	Profile.player = "Piloto"
+	await press("Mi perfil")
+	await shot("perfil_elegir")
+	var box: LineEdit = g.find_children("Apodo", "LineEdit", true, false)[0]
+	for bad in ["", "  ", "piloto"]:
+		box.text = bad
+		await press("Guardar perfil")
+		ok(Profile.player == "Piloto" and is_instance_valid(box) and box.is_visible_in_tree(), "no acepta \"%s\"" % bad)
+	box.text = "Rayo"
+	ok(await press("Guardar perfil") and c.profile()["name"] == "Rayo" and Profile.exists(), "elige el nombre una vez")
 	c.save()
 	Profile._from = ""
 	ok(Career.load_saved().stats["wins"] == 3 and Career.load_saved().profile()["name"] == "Rayo", "queda guardado")

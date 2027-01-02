@@ -13,7 +13,7 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 - **Partida nueva**: elegís nombre y país. Arrancás con $ 150 y un Picaflor viejo con el motor desarmado. Se empieza haciendo encargos para juntar plata, y después se arregla ese auto o se compran otros.
 - **Prueba libre**: elegís cualquier auto y salís a la ciudad, a una picada o a la sala de práctica, con $ 60.000 para probar. No se guarda ni toca tu partida.
 - **Ayuda (F1)**: guía corta por temas, con recomendaciones y primeros pasos que dejan algo de plata.
-- **Mi perfil**: nombre, país, nivel, mejor tiempo, picadas, kilómetros y lugares conocidos. Los demás ven tu nombre y tu bandera.
+- **Mi perfil**: nombre, país, nivel, mejor tiempo, picadas, kilómetros y lugares conocidos. Los demás ven tu nombre y tu bandera. El nombre se elige una sola vez; el país se puede cambiar. Si en una sala dos se llaman igual, al segundo se le agrega un número.
 
 ### Orden recomendado para el primer motor
 

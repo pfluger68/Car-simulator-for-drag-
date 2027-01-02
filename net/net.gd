@@ -16,6 +16,7 @@ const PROTO := 10
 const PORT := 47710
 const MAX_PLAYERS := 8
 const NAME_LEN := 18
+const NO_NAME := "Piloto" # quien todavía no eligió nombre
 const CHAT_LEN := 140
 const ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -229,7 +230,7 @@ static func clean_profile(p: Variant) -> Dictionary:
 	var ti: Variant = p.get("tires")
 	var co: Variant = p.get("color")
 	var ri: Variant = p.get("rims")
-	return {"name": nm if nm != "" else "Piloto", "country": p["country"] if p.get("country") is String and Flag.NAMES.has(p["country"]) else "",
+	return {"name": nm if nm != "" else NO_NAME, "country": p["country"] if p.get("country") is String and Flag.NAMES.has(p["country"]) else "",
 		"model": mo if mo is String and Catalog.cars().has(mo) else "tero",
 		"tires": ti if ti is String and Catalog.part(ti).get("type", "") == "tires" else "ti_street",
 		"rims": ri if ri is String and Catalog.part(ri).get("type", "") == "rims" else "ri_chapa", "design": CarBuild.clean_design(p.get("design")),
@@ -251,6 +252,21 @@ static func clean_report(r: Variant) -> Dictionary:
 		"foul": r.get("foul") == true, "out": r.get("out") == true, "started": r.get("started") == true, "done": done}
 
 ## --- Sala ---
+
+## Nombre para mostrar en la sala: si otro ya lo usa, se le agrega un número.
+func _free_name(id: int, want: String) -> String:
+	var used := {}
+	for k in players: if k != id: used[players[k]["name"].to_lower()] = true
+	var out := want
+	var n := 2
+	while used.has(out.to_lower()):
+		out = "%s %d" % [want.left(NAME_LEN - 3).strip_edges(), n]
+		n += 1
+	return out
+
+static func _unnamed(n: String) -> bool:
+	var rest := n.trim_prefix(NO_NAME).strip_edges()
+	return n.begins_with(NO_NAME) and (rest == "" or rest.is_valid_int())
 
 func _peer_in(_id: int) -> void: pass
 
@@ -277,9 +293,13 @@ func _hello(proto: Variant, profile: Variant) -> void:
 	if not proto is int or proto != PROTO:
 		_refuse.rpc_id(id, "Tienen versiones distintas del juego.")
 		return
-	players[id] = clean_profile(profile)
+	var p := clean_profile(profile)
+	var wanted: String = p["name"]
+	p["name"] = _free_name(id, wanted)
+	players[id] = p
 	_roster.rpc(players)
 	_welcome.rpc_id(id, race)
+	if p["name"] != wanted and not _unnamed(wanted): _tell(id, "Ya hay alguien que se llama %s. En esta sala te ven como %s." % [wanted, p["name"]])
 	if not tour.s.is_empty(): tour._sync.rpc_id(id, tour.s)
 	_ask_wall.rpc_id(id)
 	share_wall(id)
@@ -322,7 +342,11 @@ func _where(p: Variant) -> void:
 
 func _apply_where(id: int, p: Variant) -> void:
 	if not players.has(id): return
-	players[id] = clean_profile(p)
+	var q := clean_profile(p)
+	var old: String = players[id]["name"]
+	# Adentro de la sala nadie cambia de nombre; sólo lo elige quien no tenía.
+	q["name"] = _free_name(id, q["name"]) if _unnamed(old) and not _unnamed(q["name"]) else old
+	players[id] = q
 	if bots and id == 1 and race.is_empty(): bots.fill(players[1])
 	_roster.rpc(players)
 

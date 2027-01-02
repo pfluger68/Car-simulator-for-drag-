@@ -927,6 +927,11 @@ func test_start() -> void:
 	Profile.load_file()
 	ok(Profile.country == "uy" and Profile.player.begins_with("Ana") and not Profile.player.contains("\n"), "el perfil se guarda: " + Profile.player)
 	ok(Net.clean_profile({"country": "zz"})["country"] == "" and Net.clean_profile({"country": 7})["country"] == "" and Net.clean_profile({"country": "uy"})["country"] == "uy", "país ajeno se revisa")
+	var net := Net.new()
+	net.players = {1: {"name": "Ana"}, 2: {"name": "ANA 2"}, 3: {"name": "Un nombre muy largo"}}
+	ok(net._free_name(4, "ana") == "ana 3" and net._free_name(1, "Ana") == "Ana" and net._free_name(4, "Beto") == "Beto", "dos con el mismo nombre se distinguen en la sala")
+	ok(net._free_name(4, "Un nombre muy largo").length() <= Net.NAME_LEN, "y el nombre no se pasa de largo")
+	net.free()
 	for x in Flag.NAMES: ok(x == "" or Flag.DRAW.has(x), "bandera de " + Flag.NAMES[x])
 	# Ciudad: lo que se agregó en la calle no tapa esquinas ni se encima
 	var m := WorldMap.get_map()

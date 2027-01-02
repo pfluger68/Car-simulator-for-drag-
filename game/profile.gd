@@ -1,5 +1,5 @@
 class_name Profile
-## Perfil del jugador: nombre y país. Va aparte de la partida, así no se pierde al empezar otra.
+## Perfil del jugador: nombre y país. El nombre se elige una sola vez; el país se puede cambiar. Va aparte de la partida, así no se pierde al empezar otra.
 
 static var player := ""
 static var country := ""
@@ -36,21 +36,30 @@ static func save_file() -> void:
 	f.set_value("perfil", "id", _uid)
 	f.save(file())
 
+## Si ya eligió nombre. "Piloto" es el que se ponía al dejarlo vacío, así que ese todavía puede elegir.
 static func exists() -> bool:
 	load_file()
-	return player != ""
+	return name_ok(player)
 
-## Nombre y país. "done" se llama al guardar.
+static func name_ok(n: String) -> bool: return n != "" and n.to_lower() != Net.NO_NAME.to_lower()
+
+## Nombre y país, o sólo el país si el nombre ya está elegido. "done" se llama al guardar.
 static func edit(box: Control, save_text: String, done: Callable, suggested := "") -> void:
 	load_file()
-	var draft := {"name": player if player != "" else suggested, "country": country}
+	var fixed := exists()
+	var draft := {"country": country}
 	box.add_child(UI.label("Cómo te llamás en el juego", 20, UI.DIM))
-	var l := LineEdit.new()
-	l.name = "Apodo"
-	l.text = draft["name"]
-	l.placeholder_text = "Tu nombre o apodo"
-	l.max_length = Net.NAME_LEN
-	box.add_child(l)
+	var l: LineEdit = null if fixed else LineEdit.new()
+	var warn: Label = null if fixed else UI.label("Elegilo bien: después no se puede cambiar.", 19, UI.YELLOW, "Medium", true)
+	if fixed:
+		box.add_child(UI.label(player, 26, UI.INK, "Bold"))
+	else:
+		l.name = "Apodo"
+		l.text = suggested
+		l.placeholder_text = "Tu nombre o apodo"
+		l.max_length = Net.NAME_LEN
+		box.add_child(l)
+		box.add_child(warn)
 	box.add_child(UI.label("De dónde sos", 20, UI.DIM))
 	var picked := UI.label("", 21, UI.INK, "SemiBold")
 	var g := HFlowContainer.new()
@@ -77,12 +86,18 @@ static func edit(box: Control, save_text: String, done: Callable, suggested := "
 	box.add_child(picked)
 	mark.call()
 	var ok := UI.button(save_text, func():
-		var n := Net.clean_text(l.text, Net.NAME_LEN)
-		player = n if n != "" else "Piloto"
+		if not fixed:
+			var n := Net.clean_text(l.text, Net.NAME_LEN)
+			if not name_ok(n):
+				warn.text = "Escribí un nombre para seguir." if n == "" else "Ese nombre no se puede usar. Elegí otro."
+				l.grab_focus()
+				return
+			player = n
 		country = draft["country"]
 		save_file()
 		done.call(), true)
 	box.add_child(ok)
+	if fixed: return
 	l.text_submitted.connect(func(_t): ok.pressed.emit())
 	l.grab_focus.call_deferred()
 
@@ -103,7 +118,7 @@ static func popup(parent: Control, c: Career, done: Callable, editing := false, 
 		v.add_child(UI.button("Volver", func(): over.queue_free()))
 		return
 	card(v, c)
-	v.add_child(UI.button("Cambiar nombre o país", func():
+	v.add_child(UI.button("Cambiar país", func():
 		over.queue_free()
 		popup(parent, c, done, true)))
 	v.add_child(UI.button("Cerrar", close, true))

@@ -47,6 +47,7 @@ var nm_label: Label
 var flipped := false
 var dragged := 0.0
 var drag := false
+var walk := Vector2.ZERO # A/D y W/S, suavizado
 var dyno := {}
 var chart: DynoChart
 var busy := false
@@ -1118,8 +1119,8 @@ func _net_changed() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
-		if e.button_index == MOUSE_BUTTON_WHEEL_UP: dist_goal = maxf(dist_goal * 0.9, 0.55 if stand.visible else 0.8)
-		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: dist_goal = minf(dist_goal * 1.1, 3.2 if stand.visible else 6.6)
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP: _zoom(0.9)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: _zoom(1.1)
 		elif e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
 			if e.pressed:
 				drag = true
@@ -1195,9 +1196,37 @@ func _hover_at(pos: Vector2) -> void:
 	hover.reset_size()
 	hover.position = pos + Vector2(18, 14)
 
+func _zoom(f: float) -> void:
+	dist_goal = clampf(dist_goal * f, 0.55 if stand.visible else 0.8, 3.2 if stand.visible else 6.6)
+
+## Hay una ventana abierta encima o se está escribiendo: las teclas no mueven la cámara.
+func _keys_taken() -> bool:
+	var f := get_viewport().gui_get_focus_owner()
+	if f is LineEdit or f is TextEdit: return true
+	return main.has_node("Reporte") or ui.get_children().any(func(o): return o is Help or o is Club)
+
+## W y S acercan y alejan, A y D dan la vuelta alrededor.
+func _walk(dt: float) -> void:
+	var to := Vector2.ZERO
+	for q in [[KEY_A, Vector2.LEFT], [KEY_D, Vector2.RIGHT], [KEY_W, Vector2.UP], [KEY_S, Vector2.DOWN]]:
+		if Input.is_physical_key_pressed(q[0]): to += q[1]
+	if to != Vector2.ZERO and _keys_taken(): to = Vector2.ZERO
+	walk = walk.lerp(to, 1.0 - exp(-dt * 9.0))
+	if walk.length() < 0.01: return
+	orbit.x += walk.x * 1.3 * dt
+	_zoom(exp(walk.y * 1.1 * dt))
+	hover.visible = false
+
+## Con el auto entero a la vista, al acercarse se mira la parte que está adelante y no el centro:
+## desde la trompa se llega al motor en vez de meterse en el habitáculo.
+func _near_side() -> Vector3:
+	if stand.visible or shop.sel != "": return Vector3.ZERO
+	return Vector3(sin(orbit.x) * 0.75, 0, cos(orbit.x) * 1.7) * cos(orbit.y) * clampf((5.6 - dist_goal) / 4.0, 0.0, 1.0)
+
 func _process(dt: float) -> void:
+	_walk(dt)
 	var k := 1.0 - exp(-dt * 6.0)
-	focus = focus.lerp(focus_goal, k)
+	focus = focus.lerp(focus_goal + _near_side(), k)
 	dist = lerpf(dist, dist_goal, k)
 	cam.position = focus + Vector3(sin(orbit.x) * cos(orbit.y), sin(orbit.y), cos(orbit.x) * cos(orbit.y)) * dist
 	cam.position = cam.position.clamp(Vector3(-7.7, 0.12, -6.1), Vector3(6.6, 3.85, 6.2))

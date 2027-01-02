@@ -11,7 +11,8 @@ const PAGES := [
 		["b", "Picadas", "400 metros contra rivales cada vez más rápidos."],
 		["b", "Club", "copas, álbum de autos, logros, temporada del mes y el Muro para mostrar tus autos."],
 		["b", "En línea", "salas con amigos, o una sala de práctica con pilotos de la computadora."],
-		["b", "Prueba libre", "está en el menú principal: cualquier auto, plata de sobra y nada se guarda. Sirve para probar todo."]]],
+		["b", "Prueba libre", "está en el menú principal: cualquier auto, plata de sobra y nada se guarda. Sirve para probar todo."],
+		["k", "W y S", "en el taller, acercarte y alejarte"], ["k", "A y D", "dar la vuelta alrededor del auto o del motor. Con el mouse también se puede"]]],
 	["Cambiar una pieza", [
 		["h", "Sacar, comprar y poner"],
 		["n", "Tocá la pieza en el auto, en el motor o en la lista de la izquierda."],

@@ -1239,8 +1239,9 @@ func _process(dt: float) -> void:
 	focus = focus.lerp(focus_goal + _near_side(), k)
 	dist = lerpf(dist, dist_goal, k)
 	cam.position = focus + Vector3(sin(orbit.x) * cos(orbit.y), sin(orbit.y), cos(orbit.x) * cos(orbit.y)) * dist
-	cam.position = cam.position.clamp(Vector3(-7.7, 0.12, -6.1), Vector3(6.6, 3.85, 6.2))
+	cam.v_offset = -dist * (0.06 if ui.visible and bottom.visible else 0.0)
+	# v_offset baja la cámara después de ubicarla: sin contarlo, desde abajo del auto quedaba debajo del piso.
+	cam.position = cam.position.clamp(Vector3(-7.7, 0.12 - cam.v_offset, -6.1), Vector3(6.6, 3.85, 6.2))
 	cam.look_at(focus)
 	cam.h_offset = 0.0 if not ui.visible else dist * (0.07 if left_panel.visible else 0.14)
-	cam.v_offset = -dist * (0.06 if ui.visible and bottom.visible else 0.0)
 	if tab not in ["Motor", "Mecánica", "Chapa"]: hover.visible = false

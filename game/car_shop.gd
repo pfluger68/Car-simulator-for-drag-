@@ -28,7 +28,7 @@ func pay(n: int) -> bool:
 func changed(fx := "ratchet") -> void:
 	g.career.sync()
 	view().refresh_slots()
-	if sel != "": view().highlight(sel)
+	if sel != "": view().highlight(sel if sel != "oil" else "drain")
 	if fx != "": g.main.sound.fx(fx)
 	g.refresh()
 
@@ -65,6 +65,7 @@ func raise(h: float) -> void:
 
 func _aim() -> void:
 	var at := Workshop.BAY + Vector3(0, goal, 0)
+	if up() < 2 or sel == "": g.orbit.y = maxf(g.orbit.y, 0.2) # venía mirando desde abajo
 	if sel == "" or view() == null:
 		g.focus_goal = at + Vector3(0, 0.6, 0)
 		g.dist_goal = 5.6
@@ -152,6 +153,7 @@ func _note(text: String, col := UI.DIM) -> void: side().add_child(UI.label(text,
 
 func guide() -> String:
 	if sel == "": return "Elegí una pieza de la lista o tocala en el auto. Botón derecho la saca."
+	if sel == "oil" and cb().oil["plug"] < 0.0 and up() == 2 and g.b().has_slot("oil_filter") and g.b().items["oil_filter"]["wear"] < 0.1: return "Falta el tapón: tocá la marca amarilla del cárter, o Poner el tapón a la derecha."
 	if sel in FLUIDS: return "Seguí los pasos del panel de la derecha."
 	if not cb().parts.has(sel):
 		var m := cb().missing(sel)
@@ -171,10 +173,12 @@ func jobs_box() -> void:
 func missing_box() -> void:
 	var off := CarBuild.slot_names().filter(func(s): return not cb().parts.has(s) and s != sel)
 	var eng := g.career.missing_parts()
-	if off.is_empty() and (eng.is_empty() or sel == "oil"): return
+	var plug: bool = cb().oil["plug"] < 0.0 and sel != "oil"
+	if off.is_empty() and not plug and (eng.is_empty() or sel == "oil"): return
 	side().add_child(UI.label("Te falta poner", 24, Garage.MISSING, "Bold"))
 	for s in off.slice(0, 5): _btn(cb().label(s), func(): select(s)).alignment = HORIZONTAL_ALIGNMENT_LEFT
 	if off.size() > 5: _note("y %d más" % (off.size() - 5))
+	if plug: _btn("Tapón del cárter", func(): select("oil")).alignment = HORIZONTAL_ALIGNMENT_LEFT
 	if eng.size() == 1 and eng[0]["type"] == "oil_filter":
 		if sel != "oil": _btn("Filtro de aceite del motor", func(): select("oil")).alignment = HORIZONTAL_ALIGNMENT_LEFT
 	elif not eng.is_empty(): _btn("Motor: %s%s" % [Catalog.type_label(eng[0]["type"]).to_lower(), " y %d más" % (eng.size() - 1) if eng.size() > 1 else ""], func(): g.set_tab("Motor")).alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -429,16 +433,7 @@ func _fluid() -> void:
 					g.step_done("pieza")
 					changed("place"), oil["plug"] < 0.0 and e.items["oil_filter"]["wear"] >= 0.1, oil["plug"] >= 0.0 or g.career.money < n)
 			g._head("3. Tapón, a %d Nm" % int(CarBuild.DRAIN_NM))
-			_btn("Poner el tapón" if oil["plug"] < 0.0 else "Apretar el tapón", func():
-				if not _reach("oil"): return
-				if oil["plug"] < 0.0: 
-					oil["plug"] = 0.0
-					if g.career.assist: g._set_nm(CarBuild.DRAIN_NM)
-				else:
-					var nm := g.wrench_nm * randf_range(0.985, 1.015)
-					if nm > CarBuild.DRAIN_NM * 1.6: g.say("Te pasaste: casi barrés la rosca del cárter.", true)
-					oil["plug"] = nm
-				changed("click"), oil["plug"] >= 0.0 and oil["plug"] < 25.0)
+			_btn("Poner el tapón" if oil["plug"] < 0.0 else "Apretar el tapón", drain_plug, oil["plug"] < 25.0 and (oil["plug"] >= 0.0 or e.items["oil_filter"]["wear"] < 0.1))
 			g._head("4. Cargar, con el auto abajo")
 			if up() == 2 and oil["plug"] > 20.0: _btn("Bajar el auto", func():
 				raise(0.0)
@@ -477,6 +472,18 @@ func _fluid() -> void:
 				cb().align = 0.0
 				changed(), true, not ok or absf(cb().align) < 0.05)
 			if not ok: _note("Primero tiene que estar todo el tren puesto y apretado.", UI.YELLOW)
+
+## Pone el tapón si está afuera, y si ya está puesto lo aprieta. Con la guía, el torquímetro va solo a la medida.
+func drain_plug() -> void:
+	if not _reach("oil"): return
+	var oil := cb().oil
+	if g.career.assist: g._set_nm(CarBuild.DRAIN_NM)
+	if oil["plug"] < 0.0: oil["plug"] = 0.0
+	else:
+		var nm := g.wrench_nm * randf_range(0.985, 1.015)
+		if nm > CarBuild.DRAIN_NM * 1.6: g.say("Te pasaste: casi barrés la rosca del cárter.", true)
+		oil["plug"] = nm
+	changed("click")
 
 ## El motor quedó sin filtro (o sin algo antes): decir qué falta y resolverlo acá mismo.
 func _no_filter() -> void:
@@ -620,7 +627,10 @@ func click(h: Dictionary, right: bool) -> void:
 	if id == "":
 		if sel != "": select("")
 		return
-	if id == "drain": id = "oil"
+	if id == "drain":
+		if sel != "oil": select("oil")
+		if not right and cb().oil["plug"] < 25.0: drain_plug()
+		return
 	if right and not body_tab():
 		if cb().parts.has(id): take(id)
 	elif h.get("bolt", -1) >= 0: tighten(id, h["bolt"])
@@ -630,6 +640,8 @@ func hover(h: Dictionary) -> String:
 	var id: String = h.get("panel", "") if body_tab() else h.get("slot", "")
 	if id == "": return ""
 	if body_tab(): return "%s  %d %%" % [CarBuild.PANEL_LABEL[id], int(round(cb().quality(id) * 100))]
-	if id == "drain": return "Tapón del cárter"
+	if id == "drain":
+		var nm: float = cb().oil["plug"]
+		return "Falta el tapón del cárter. Clic para ponerlo" if nm < 0.0 else "Tapón del cárter: %d de %d Nm%s" % [int(nm), int(CarBuild.DRAIN_NM), ". Clic para apretarlo" if nm < 25.0 else ""]
 	if h.get("bolt", -1) >= 0: return "Tornillo: %d de %d Nm" % [int(cb().parts[id]["bolts"][h["bolt"]]), CarBuild.spec(id)[1]]
 	return cb().label(id)

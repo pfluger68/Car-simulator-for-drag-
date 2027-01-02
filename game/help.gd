@@ -25,7 +25,7 @@ const PAGES := [
 		["h", "Pestaña Mecánica, Aceite y filtro"],
 		["n", "El auto sube solo en el elevador. Sacá el tapón y dejá que se vacíe."],
 		["n", "Comprá el filtro nuevo en el mismo panel."],
-		["n", "Poné el tapón y apretalo a 30 Nm."],
+		["n", "Poné el tapón y apretalo a 30 Nm, con los botones o tocando la marca amarilla debajo del motor."],
 		["n", "Bajá el auto con el botón Al piso y cargá de a medio litro hasta 4,5 litros."]]],
 	["Armar un motor", [
 		["h", "De block vacío a primer arranque"],

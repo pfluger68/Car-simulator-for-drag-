@@ -34,6 +34,7 @@ var slots := {}    # pieza -> Node3D
 var bolts := {}    # pieza -> [Node3D]
 var _wheel_at: Array[Node3D] = []
 var _glow := {}
+var ghosts := [] # piezas sueltas que faltan y se ven como silueta
 var _nuts := []
 var _eng := AABB(Vector3(-0.2, -0.12, -0.3), Vector3(0.4, 0.57, 0.6)) # lugar que ocupa el motor
 
@@ -188,11 +189,28 @@ func refresh_slots() -> void:
 		var ax := put("puente", Transform3D(Basis.from_scale(Vector3(2.0 * (W - 0.20), 1, 1)), Vector3(0, R, rear_z)), 0.25)
 		add_child(ax)
 		slots["puente"] = ax
+	# En el taller, lo que falta se dibuja como silueta amarilla en su lugar, igual que en el motor.
+	ghosts = CarBuild.LOOSE.filter(func(s): return not state.parts.has(s)) if pickable else []
+	for id in ghosts: state.parts[id] = CarBuild.item(CarBuild.DEFAULTS[id])
 	_loose()
+	for id in ghosts:
+		state.parts.erase(id)
+		if slots.has(id): _as_ghost(slots[id])
 	if pickable:
 		for id in slots: if id != "puente": for mi: MeshInstance3D in ([slots[id]] if slots[id] is MeshInstance3D else slots[id].find_children("*", "MeshInstance3D", true, false)): _body(mi, "slot", id, 1)
 		_wide("drain", 0.035) # es muy chico para acertarle con el mouse
-		for id in slots: if CarBuild.BOLTS.has(CarBuild.type_of(id)): _bolts(id)
+		for id in slots: if CarBuild.BOLTS.has(CarBuild.type_of(id)) and not id in ghosts: _bolts(id)
+
+func _as_ghost(n: Node3D) -> void:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.95, 0.76, 0.2, 0.55)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.emission_enabled = true
+	m.emission = Color(0.9, 0.62, 0.1)
+	m.emission_energy_multiplier = 0.8
+	for mi: MeshInstance3D in ([n] if n is MeshInstance3D else n.find_children("*", "MeshInstance3D", true, false)):
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _add(id: String, parent: Node3D, list: Array) -> void:
 	var n := Node3D.new()
@@ -295,13 +313,7 @@ func _loose() -> void:
 		_add("drain", hull, [Geo.inst(Geo.cyl(0.013, 0.016, -1.0, 6), CarMat.worn("steel")), Geo.inst(Geo.cyl(0.018, 0.005), CarMat.worn("alu"), Geo.at(0, 0.01, 0))])
 		slots["drain"].position = Vector3(0.0, ey() - -_eng.position.y, ez + len_ * 0.35)
 		if state.oil["plug"] < 0.0: # afuera: queda la marca amarilla de dónde va
-			var m := StandardMaterial3D.new()
-			m.albedo_color = Color(0.95, 0.76, 0.2, 0.55)
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.emission_enabled = true
-			m.emission = Color(0.9, 0.62, 0.1)
-			m.emission_energy_multiplier = 0.8
-			for mi: MeshInstance3D in slots["drain"].get_children(): mi.material_override = m
+			_as_ghost(slots["drain"])
 
 func hood_y(z: float) -> float: return lerpf(body["belt"] + 0.01, body["tail"], clampf((L / 2 - body["deck"] * L - z) / 1.2, 0.0, 1.0)) if mid() else lerpf(body["belt"] + 0.02, body["nose"], clampf((z - (L / 2 - body["hood"] * L)) / (body["hood"] * L), 0.0, 1.0))
 

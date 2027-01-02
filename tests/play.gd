@@ -655,6 +655,9 @@ func reporte() -> void:
 
 ## Partida nueva desde el menú: poca plata, encargos primero y autos en venta aparte de los propios.
 func arranque() -> void:
+	for m: Vector2i in [Vector2i(1366, 768), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(3440, 1440)]:
+		var free := Rect2i(0, 0, m.x, m.y - 48) # sin la barra de tareas
+		ok(free.grow_individual(0, -30, 0, 0).encloses(Gfx.window_rect(free)), "la ventana entra con su título en %d x %d" % [m.x, m.y])
 	Profile.player = "Ana"
 	Profile.country = "uy"
 	Profile.save_file()

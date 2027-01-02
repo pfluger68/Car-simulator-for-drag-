@@ -11,6 +11,7 @@ var welcome := false  # al entrar al taller por primera vez se abre la ayuda
 var _fps: Label
 
 func _ready() -> void:
+	if OS.has_feature("template"): Gfx.window() # el juego exportado, no las pruebas ni el editor
 	update = Update.new()
 	update.main = self
 	add_child(update)

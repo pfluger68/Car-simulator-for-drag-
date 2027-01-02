@@ -368,8 +368,11 @@ func plug_xf(i: int) -> Transform3D:
 
 func _make(id: String, _is_ghost: bool) -> Node3D:
 	var s := build.slot(id)
-	var part: Dictionary = build.item_part(build.set_type(id))
-	var pid: String = part.get("id", "")
+	var type := build.set_type(id)
+	# La silueta de un lugar vacío no tiene pieza elegida todavía: se dibuja la común. Sin esto,
+	# al sacar el carburador o los pistones se pedía una malla sin nombre y el juego se cerraba.
+	var part: Dictionary = build.item_part(type) if build.items.has(type) else Catalog.parts()[type][0]
+	var pid: String = part["id"]
 	var n := Node3D.new()
 	var b: int = s["bank"]
 	_old = build.age(build.set_type(id))

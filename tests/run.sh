@@ -13,6 +13,7 @@ for s in 1 2; do timeout 100 "$G" --headless --fixed-fps 60 --path . -s tests/lo
 for p in taller mecanica nombres service chapa varios pista mundo paseo novedades club reporte arranque; do
   timeout 100 "$G" --headless --fixed-fps 60 --path . -s tests/play.gd -- "$T" $p >"$T/$p" 2>&1 & P="$P $!:$p"
 done
+for m in picaflor_l4 quebracho_v8 yacare_v6 carpincho_l4t; do timeout 100 "$G" --headless --fixed-fps 60 --path . -s tests/sacar_motor.gd -- $m >"$T/sacar_$m" 2>&1 & P="$P $!:sacar_$m"; done
 timeout 100 "$G" --headless --path . -s tests/practice.gd >"$T/practica" 2>&1 & P="$P $!:practica"
 for p in sola linea torneo; do timeout 170 "$G" --headless --path . -s tests/motor_parado.gd -- $p >"$T/motor_$p" 2>&1 & P="$P $!:motor_$p"; done
 check() { for q in $P; do wait "${q%%:*}" || S=1; grep -v -e '^Godot' -e '^$' "$T/${q#*:}"; grep -q "SCRIPT ERROR" "$T/${q#*:}" && S=1; done; P=""; }

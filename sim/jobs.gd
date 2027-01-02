@@ -153,8 +153,61 @@ static func done(t: Dictionary, car: Dictionary) -> bool:
 		"engine": return e.items.has(t["type"]) and e.items[t["type"]]["wear"] < 0.1 and e.complete()
 	return false
 
+## El pedido renglón por renglón, para tildar: [texto, hecho]. Las tareas de varias piezas
+## van separadas, salvo que el cliente sólo haya contado el síntoma y falte revisar.
+static func steps(j: Dictionary, car: Dictionary) -> Array:
+	var cb: CarBuild = car["state"]
+	var e: EngineBuild = car["engine"]
+	var out := []
+	for t in j["tasks"]:
+		var all := done(t, car)
+		var text := task_text(t, cb)
+		match t["k"]:
+			"slot":
+				if t["hint"] and not t["slots"].all(func(s): return cb.seen.has(s)):
+					out.append([text, all])
+					continue
+				for s in t["slots"]:
+					var loose: bool = cb.parts.has(s) and cb.wear(s) < 0.2 and not cb.is_tight(s)
+					out.append(["Cambiar %s%s." % [cb.label(s).to_lower(), " (falta apretar)" if loose else ""], done({"k": "slot", "slots": [s]}, car)])
+			"panel":
+				for p in t["panels"]: out.append(["Chapa y pintura: %s." % CarBuild.PANEL_LABEL[p].to_lower(), done({"k": "panel", "panels": [p]}, car)])
+			"fit":
+				var n := 0
+				if t["type"] in CarBuild.BY_CORNER or t["type"] in ["tires", "rims"]:
+					for c in CarBuild.CORNERS: if _fitted(t, cb, c): n += 1
+				out.append([text + (" Van %d de 4." % n if n > 0 and not all else ""), all])
+			"engine":
+				var fresh: bool = e.items.has(t["type"]) and e.items[t["type"]]["wear"] < 0.1
+				out.append([text + (" Falta terminar de armar el motor." if fresh and not all else ""), all])
+			_: out.append([text, all])
+	return out
+
+static func _fitted(t: Dictionary, cb: CarBuild, corner: String) -> bool:
+	var s: String = ("wheel_" if t["type"] in ["tires", "rims"] else t["type"] + "_") + corner
+	if not cb.parts.has(s) or not cb.is_tight(s): return false
+	return cb.rim(corner) == t["id"] if t["type"] == "rims" else cb.parts[s]["id"] == t["id"] and cb.wear(s) < 0.2
+
+## Lo que hay que gastar, más o menos, para hacerlo a mano.
+static func need(j: Dictionary) -> int:
+	var n := 0.0
+	for t in j["tasks"]: n += _cost(t, j) + {"oil": 36.0, "align": 40.0}.get(t["k"], 0.0)
+	return int(ceilf(n / 5.0)) * 5
+
+## Adelanto para quien no llega a comprar los repuestos: sólo en trabajos chicos y uno por
+## día. Se descuenta al cobrar y se devuelve si el auto se va sin terminar.
+const ADVANCE_MAX := 150
+static func advance(j: Dictionary, career: Career) -> int:
+	var n := need(j)
+	if n > ADVANCE_MAX or int(career.world.get("advance_day", -1)) == int(career.world["day"]): return 0
+	return maxi(0, n - career.money)
+
 static func take(j: Dictionary, career: Career) -> bool:
 	if career.world["jobs"].size() >= LIMIT or j["id"] in career.world["jobs_seen"]: return false
+	j["advance"] = advance(j, career)
+	if j["advance"] > 0:
+		career.money += j["advance"]
+		career.world["advance_day"] = int(career.world["day"])
 	career.world["jobs_seen"].append(j["id"])
 	career.world["jobs"].append(j)
 	var rng := RandomNumberGenerator.new()
@@ -209,13 +262,19 @@ static func penalty(j: Dictionary, career: Career) -> int:
 static func pending(j: Dictionary, career: Career) -> Array:
 	var c: Dictionary = career.cars[j["car"]]
 	var out: Array = j["tasks"].filter(func(t): return not done(t, c)).map(func(t): return task_text(t, c["state"]))
-	out.append_array(c["state"].problems())
+	out.append_array(extras(j, career))
+	return out
+
+## Lo que no pidió el cliente pero impide entregarlo: piezas afuera, sin aceite, motor roto.
+static func extras(j: Dictionary, career: Career) -> Array:
+	var c: Dictionary = career.cars[j["car"]]
+	var out: Array = c["state"].problems()
 	for d in c["engine"].diagnose(): if d["sev"] == 2: out.append(d["text"])
 	return out
 
 static func deliver(j: Dictionary, career: Career) -> int: ## lo cobrado, o -1
 	if not pending(j, career).is_empty(): return -1
-	var pay := maxi(0, int(j["pay"]) - penalty(j, career))
+	var pay := maxi(0, int(j["pay"]) - penalty(j, career)) - int(j.get("advance", 0))
 	career.money += pay
 	career.world["rep"] = int(career.world.get("rep", 0)) + 1
 	career.stats["jobs"] += 1
@@ -225,6 +284,7 @@ static func deliver(j: Dictionary, career: Career) -> int: ## lo cobrado, o -1
 
 static func drop(j: Dictionary, career: Career) -> void:
 	career.world["rep"] = maxi(0, int(career.world.get("rep", 0)) - 1)
+	career.money -= int(j.get("advance", 0))
 	_close(j, career)
 
 static func _close(j: Dictionary, career: Career) -> void:

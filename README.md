@@ -10,10 +10,10 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 
 ### Por dónde empezar
 
-- **Partida nueva**: elegís nombre y país. Arrancás con un Tero que anda pero pide mantenimiento, un Picaflor con el motor desarmado y $ 1.500.
-- **Prueba libre**: elegís cualquier auto y salís a la ciudad, a una picada o a la sala de práctica. No se guarda ni toca tu partida.
+- **Partida nueva**: elegís nombre y país. Arrancás con $ 150 y un Picaflor viejo con el motor desarmado. Se empieza haciendo encargos para juntar plata, y después se arregla ese auto o se compran otros.
+- **Prueba libre**: elegís cualquier auto y salís a la ciudad, a una picada o a la sala de práctica, con $ 60.000 para probar. No se guarda ni toca tu partida.
 - **Ayuda (F1)**: guía corta por temas, con recomendaciones y primeros pasos que dejan algo de plata.
-- **Mi perfil**: nombre, país, nivel, mejor tiempo, picadas, kilómetros y lugares conocidos. Los demás ven tu nombre y tu bandera.
+- **Mi perfil**: nombre, país, nivel, mejor tiempo, picadas, kilómetros y lugares conocidos. Los demás ven tu nombre y tu bandera. El nombre se elige una sola vez; el país se puede cambiar. Si en una sala dos se llaman igual, al segundo se le agrega un número.
 
 ### Orden recomendado para el primer motor
 
@@ -30,7 +30,7 @@ Para generar el `.exe`: Proyecto > Exportar > Windows (Godot ofrece bajar las pl
 - **Aceite**: subí el auto, sacá el tapón, cambiá el filtro, poné el tapón a 30 Nm, bajalo y cargá 4,5 litros.
 - **Líquidos y alineación**: después de tocar los frenos hay que purgar, y después de tocar el tren hay que alinear.
 - **Chapa**: cada panel tiene bollos, óxido y pintura propios. Se martilla, se suelda, se lija, se enmasilla, se da fondo y se pinta.
-- **Encargos**: la gente deja su auto para un arreglo, un service, chapa o una mejora. A veces sólo cuenta el síntoma y hay que revisar. Si el auto vuelve con piezas peores que las que traía, se descuenta.
+- **Encargos**: la gente deja su auto para un arreglo, un service, chapa o una mejora. Cada oferta dice cuánto se gasta en hacerla; si no alcanza, en los trabajos chicos el cliente adelanta la plata una vez por día. A veces sólo cuenta el síntoma y hay que revisar. El pedido se ve con casillas que se tildan solas al terminar cada cosa, en Encargos y mientras se trabaja en el auto. Si el auto vuelve con piezas peores que las que traía, se descuenta.
 - El ayudante hace cualquiera de estos trabajos pagando.
 - **Te falta poner**: cuando hay algo afuera, el panel de la derecha dice qué es, cuánto sale y te lleva a esa pieza. Al comprarla queda colocada.
 
@@ -47,6 +47,8 @@ En el menú principal y en la pausa del mapa se elige calidad Baja, Media, Alta 
 | Clic | Colocar pieza, apretar tornillo, seleccionar |
 | Clic derecho | Sacar la pieza |
 | Arrastrar / rueda | Girar la vista / acercar |
+| W / S | Acercarse / alejarse |
+| A / D | Dar la vuelta alrededor del auto o del motor |
 | R | Dar vuelta el motor |
 | E | Subir o bajar el elevador |
 
@@ -83,7 +85,8 @@ Hay 155 autos inventados (61 comunes, 40 clásicos, 30 de colección y 24 de alt
 Cada modelo tiene su propia trompa, cola, llanta de fábrica y silueta, y detalles como tomas de aire, compresor a la vista, escapes laterales o ruedas de atrás más grandes. Se eligen auto por auto en `tools/autos/rasgos.py`.
 
 **Salir a la ruta** está arriba a la derecha en el taller. Si tu auto no está en condiciones, salís en una camioneta prestada.
-Hay tres pueblos, rutas, caminos de ripio y 67 lugares: granjas, casas abandonadas, desarmaderos, corralones de grúas, estancias y una concesionaria de clásicos.
+Hay diez pueblos, 68 km de ruta, caminos de ripio, huellas de tierra y 144 lugares: granjas, casas abandonadas, desarmaderos, corralones de grúas, estancias, garages de pueblo y una concesionaria de clásicos.
+El mapa (M) marca de entrada el taller, la pista y el desarmadero más cercano. Los demás lugares, los siete pueblos nuevos y las huellas se anotan al encontrarlos. No todos los lugares tienen autos y algunas huellas no llevan a nada.
 Los autos cambian cada tres días de juego, y los modelos que te faltan en el álbum aparecen más seguido. Los de colección y alta gama aparecen sobre todo en las estancias, que están lejos del asfalto.
 Los pueblos tienen comercios, edificios con balcones, plazas y autos estacionados. Hay tránsito en las rutas y las calles, y gente en las veredas. Los vehículos frenan si te cruzás. De noche se prenden faroles, ventanas y faros, y circula menos gente.
 A pie se pueden revolver las pilas de los desarmaderos y los galpones abandonados, donde aparecen repuestos usados.

@@ -119,7 +119,7 @@ func setup(model: String, color: Color) -> void:
 		var age := float(hash(color.to_html()) % 100) / 100.0
 		for k in d["mats"].size():
 			var m: String = d["mats"][k]
-			mi.set_surface_override_material(k, head if m in ["headlight", "drl"] else brake if m == "tail" else CarMat.paint(color, {"dirt": 0.1 + age * 0.4, "fade": age * 0.4, "rust": maxf(0.0, age - 0.7) * 0.4}) if m in ["paint", "paintin"] else CarMat.glass(0.1 + age * 0.3) if m == "glass" else CarMat.fixed(m) if CarMat.fixed(m) != null else CarMat.worn(m, 0.1))
+			mi.set_surface_override_material(k, head if m in ["headlight", "drl"] else brake if m == "tail" else CarMat.paint(color, {"dirt": 0.1 + age * 0.4, "fade": age * 0.4, "rust": maxf(0.0, age - 0.7) * 0.4}) if m in ["paint", "paintin"] else CarMat.glass(0.1 + age * 0.3) if m == "glass" else CarMat.plate(d["body"], k, hash(model + color.to_html())) if m == "plate" else CarMat.fixed(m) if CarMat.fixed(m) != null else CarMat.worn(m, 0.1))
 		mi.visibility_range_end = 700.0
 	else:
 		mi.set_surface_override_material(d["paint"], CarView.paint(color))

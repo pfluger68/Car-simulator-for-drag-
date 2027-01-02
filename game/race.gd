@@ -45,7 +45,9 @@ func _ready() -> void:
 	career = main.career
 	_set_mode(clampi(int(career.stats.get("caja", 2 if career.stats.get("manual", false) else 0)), 0, 2))
 	_rng.randomize()
+	Loading.step("Preparando la pista", 0.1)
 	bulbs = Track.build(self, online["tour"]["seats"].size() if online.has("tour") else 2)["bulbs"]
+	Loading.step("Acomodando los autos", 0.4)
 	if not online.is_empty(): _setup_online()
 	if not watching: car = VehicleSim.new(career.vehicle_spec())
 	if not watching:
@@ -202,6 +204,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	# El que pisa el embrague antes de largar quiere la manual completa
 	if auto and not _go and race.phase < DragRace.RUN and e.physical_keycode == KEY_SPACE: _set_mode(2)
 	match e.physical_keycode:
+		KEY_W, KEY_UP: _restart() # alcanza con un toque
 		KEY_T: _next_mode()
 		KEY_E, KEY_SHIFT: _up()
 		KEY_Q, KEY_CTRL: if mode != 1 and (not auto or _go): if car.gear > 1 or car.v < 1.0: car.shift(-1)
@@ -217,6 +220,12 @@ func _leave() -> void:
 		return
 	if not over and race.phase != DragRace.STAGING: _store()
 	main.show_garage("Picadas")
+
+## Le da arranque al motor que se paró. Si está roto, no hay caso.
+func _restart() -> void:
+	if not car.stalled or car.broken or car.engine_w >= 34.0: return
+	car.stalled = false
+	car.engine_w = 105.0
 
 func _hold() -> void:
 	car.x = 0.0
@@ -240,6 +249,9 @@ func _controls() -> void:
 	# Con la guía encendida, el teclado dosifica el acelerador cuando patina
 	if career.assist and race.phase == DragRace.RUN and car.slip > 0.22: gas = minf(gas, clampf(1.0 - (car.slip - 0.22) * 2.0, 0.3, 1.0))
 	car.throttle = move_toward(car.throttle, gas, 0.09)
+	# Antes del semáforo el motor no pasa de las vueltas que aguanta, así no se
+	# rompe calentando cubiertas o esperando a los demás
+	if race.phase == DragRace.STAGING: car.throttle = minf(car.throttle, clampf((hud.shift_rpm * 0.95 - car.rpm()) / 300.0, 0.0, 1.0))
 	car.brake = maxf(k.call(KEY_S, KEY_DOWN), _axis(JOY_AXIS_TRIGGER_LEFT))
 	var stick := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
 	car.steer = move_toward(car.steer, clampf(k.call(KEY_A, KEY_LEFT) - k.call(KEY_D, KEY_RIGHT) - (stick if absf(stick) > 0.12 else 0.0), -1, 1), 0.06)
@@ -319,6 +331,9 @@ func _physics_online(dt: float) -> void:
 	if _send_t >= 0.04:
 		_send_t = 0.0
 		net.send_state(Ghost.pack(car, net.now()))
+	if car.broken and not sent and race.phase == DragRace.STAGING: # no va a poder largar: que nadie lo espere
+		sent = true
+		net.forfeit()
 	var l: Dictionary = race.lanes[0]
 	if not sent and race.phase >= DragRace.TREE and (l["done"] or l["out"] or (car.broken and car.v < 0.5) or race.since_green() > 45.0):
 		sent = true
@@ -356,10 +371,9 @@ func _process(dt: float) -> void:
 			if car.stalled: help.text = "Se paró el motor. Tocá W para arrancar."
 		DragRace.TREE: help.text = "" if watching else ("Con la luz verde, apretá W" if _fresh else "Soltá W y volvé a apretarla con la luz verde") if auto else "Mantené Espacio, subí las vueltas con W\ny soltá Espacio con la luz verde"
 		_ when auto and not _go and not watching: help.text = "¡Verde! Apretá W" if _fresh else "¡Verde! Soltá W y apretala de nuevo"
-		_: help.text = "Motor roto" if car.broken else "Se paró el motor. Tocá W para arrancar." if car.stalled and not race.lanes[0]["done"] else "Llegaste. Esperando a los demás..." if race.lanes[0]["done"] and online.has("tour") else ""
-	if car.stalled and not car.broken and car.throttle > 0.3 and car.engine_w < 34.0:
-		car.stalled = false
-		car.engine_w = 105.0
+		_: help.text = "Se paró el motor. Tocá W para arrancar." if car.stalled and not race.lanes[0]["done"] else "Llegaste. Esperando a los demás..." if race.lanes[0]["done"] and online.has("tour") else ""
+	if car.broken and not watching: help.text = "Se rompió el motor: con W no arranca.\nDespués de la carrera se arregla en el taller." + ("\nEsperando a los demás..." if not online.is_empty() else "")
+	elif not watching and car.throttle > 0.3: _restart()
 	help.visible = help.text != "" and not over
 
 func _lights() -> void:

@@ -48,6 +48,7 @@ var _hull := Vector3.ZERO
 func _ready() -> void:
 	career = main.career
 	own = career.out_block() == "" and career.world.get("ride", "own") == "own"
+	if not map.first_yard() in career.world["known"]: career.world["known"].append(map.first_yard())
 	_sky()
 	cam = Camera3D.new()
 	cam.near = 0.15
@@ -62,11 +63,13 @@ func _ready() -> void:
 		at = Vector2(career.world["x"], career.world["z"])
 		yaw = career.world["yaw"]
 	world.setup(at)
+	Loading.step("Sacando los autos a la calle", 0.82)
 	traffic = Traffic.new(map)
 	CarBake.warm()
 	if main.net.bots: main.net.bots.join_traffic(traffic, at)
 	crowd = Crowd.new()
 	add_child(crowd)
+	Loading.step("Preparando tu auto", 0.9)
 	_spawn_car(at, yaw)
 	_ui()
 	main.net.roam_state.connect(_on_roam)
@@ -120,7 +123,9 @@ func _sky() -> void:
 	env.fog_enabled = true
 	env.fog_density = 0.00042
 	env.fog_sky_affect = 0.25
-	env.ssao_enabled = false
+	env.adjustment_enabled = true # un poco más de contraste y color que en el taller
+	env.adjustment_contrast = 1.07
+	env.adjustment_saturation = 1.04
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
@@ -213,7 +218,7 @@ func close_panel() -> void:
 	if big_map: big_map.queue_free()
 	big_map = null
 
-func busy() -> bool: return panel != null or big_map != null or Help.is_open(ui)
+func busy() -> bool: return panel != null or big_map != null or Help.is_open(ui) or Loading.on()
 
 func _card(w: float) -> VBoxContainer:
 	close_panel()
@@ -752,10 +757,12 @@ func _night_lights() -> void:
 func _scan() -> void:
 	var me := here()
 	car.trees = world.trees_near(me)
+	_explore(me)
 	for q in map.pois:
 		var d: float = me.distance_to(q["pos"])
 		if d < q["r"] + 45.0 and not q["id"] in career.world["known"]:
 			career.world["known"].append(q["id"])
+			hud.stale()
 			var won := career.done_step("lugar")
 			say("Lugar nuevo: %s, %s.%s" % [WorldMap.KINDS[q["kind"]]["label"].to_lower(), q["name"], " Primer paso hecho: ganaste %s." % UI.money(won) if won > 0 else ""], 4.5 if won == 0 else 6.0)
 		if d < 480.0 and not finds.has(q["id"]):
@@ -796,6 +803,18 @@ func _scan() -> void:
 		prompt.text = "F  Ver el %s" % Catalog.car(target["f"]["model"])["name"] if target.has("f") else "F  Entrar al taller" if target["kind"] == "taller" else "F  Ir a las picadas"
 	elif not target.is_empty(): target = {}
 	prompt.reset_size()
+
+## Anota en el mapa los pueblos y las huellas por donde se pasa.
+func _explore(me: Vector2) -> void:
+	var t := map.in_town(me, 40.0)
+	if t >= 0 and not map.town_known(t, career.world):
+		career.world["towns"].append(WorldMap.TOWNS[t]["id"])
+		say("Pueblo nuevo: %s." % WorldMap.TOWNS[t]["name"])
+		hud.stale()
+	var n: int = map.nearest_road(me, 10.0)["road"]
+	if n < 0 or not map.roads[n].has("id") or map.roads[n]["id"] in career.world["trails"]: return
+	career.world["trails"].append(map.roads[n]["id"])
+	hud.stale()
 
 func _mount_find(t: Array) -> void:
 	if not finds.has(t[0]): return

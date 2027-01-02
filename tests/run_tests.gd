@@ -380,7 +380,24 @@ func test_world() -> void:
 			for i in pts.size() - 1: worst = maxf(worst, absf(m.height(pts[i + 1]) - m.height(pts[i])) / pts[i].distance_to(pts[i + 1]))
 			ok(worst < 0.08, "pendiente de ruta razonable: %.3f" % worst)
 	print("%.1f km de ruta" % km)
-	near(km, 10, 30, "kilómetros de ruta")
+	near(km, 50, 90, "kilómetros de ruta")
+	# Partidas de la 0.10: los lugares que ya estaban siguen en el mismo sitio
+	var old := []
+	for q in m.pois.slice(0, 67): old.append("%s %d %d" % [q["id"], roundi(q["pos"].x), roundi(q["pos"].y)])
+	ok("|".join(old).md5_text() == "140554824205158f89ff08c710e1f97e", "los lugares viejos no se movieron: " + "|".join(old).md5_text())
+	# Qué se ve en el mapa al empezar
+	var start: Dictionary = Career.fresh().world
+	var yard := m.first_yard()
+	ok(m.poi(yard)["pos"].distance_to(m.poi("taller")["pos"]) < 2500.0, "el desarmadero marcado queda cerca")
+	var shown := m.roads.filter(func(r): return m.on_map(r, start)).size()
+	ok(m.roads.all(func(r): return m.on_map(r, start) or r.has("id") or r.has("town")) and shown < m.roads.size() / 2, "los caminos a los lugares no se ven: %d de %d" % [shown, m.roads.size()])
+	var spur: Dictionary = m.roads.filter(func(r): return r.get("poi", "") == yard)[0]
+	start["known"].append(yard)
+	ok(m.on_map(spur, start), "al conocer un lugar se ve su camino")
+	var ids_seen := {}
+	for r in m.roads: if r.has("id"): ids_seen[r["id"]] = true
+	ok(ids_seen.size() == m.roads.filter(func(r): return r.has("id")).size(), "cada huella tiene su identificador")
+	for i in WorldMap.TOWNS.size(): ok(m.pois.any(func(q): return q["kind"] == "cochera" and m.in_town(q["pos"], 60.0) == i), "hay autos para buscar en " + WorldMap.TOWNS[i]["name"])
 	for q in m.pois:
 		var flat := absf(m.height(q["pos"]) - m.height(q["pos"] + Vector2(q["r"] * 0.7, 0)))
 		ok(flat < 2.5, q["name"] + " está en terreno parejo: %.2f" % flat)
@@ -422,6 +439,9 @@ func test_world() -> void:
 					var b: EngineBuild = c.cars[c.cars.keys()[-1]]["engine"]
 					ok(b.can_start() == (f["engine"] == "andando"), "%s motor %s: %s" % [f["model"], f["engine"], b.diagnose().map(func(d): return d["text"])])
 	print(count)
+	var per := 0.0
+	for k in count: per += count[k] / 30.0
+	near(per, 80, 150, "autos en venta por tanda")
 	ok(count["comun"] > count["clasico"] and count["clasico"] > count["coleccion"] * 0.8 and count["coleccion"] > count["alta"], "los mejores son más raros")
 	var saved: Variant = JSON.parse_string(JSON.stringify(c.world))
 	ok(saved["bought"].size() == bought, "lo comprado se guarda")
@@ -644,8 +664,11 @@ func test_jobs() -> void:
 			ok(Jobs.take(j, c), "toma")
 			ok(not Jobs.pending(j, c).is_empty() and Jobs.deliver(j, c) == -1, "sin arreglar no se entrega: " + Jobs.text(j))
 			ok(Jobs.penalty(j, c) == 0, "recién llegado no hay descuento")
+			var st := Jobs.steps(j, c.cars[j["car"]])
+			ok(st.size() >= j["tasks"].size() and st.any(func(s): return not s[1]), "recién llegado quedan casillas vacías: %s" % [st])
 			var m0 := c.money
 			solve(j, c)
+			ok(Jobs.steps(j, c.cars[j["car"]]).all(func(s): return s[1]), "arreglado queda todo tildado")
 			var left := Jobs.pending(j, c)
 			ok(left.is_empty(), "queda listo: %s" % [left])
 			ok(Jobs.penalty(j, c) == 0, "sin descuento por arreglarlo bien")
@@ -655,6 +678,22 @@ func test_jobs() -> void:
 	print("100 encargos: ganancia media %d, la peor %d" % [gain_all / 100, int(worst)])
 	near(gain_all / 100.0, 40, 700, "ganancia media por encargo")
 	ok(worst > -30.0, "ningún encargo da pérdida haciéndolo a mano: %d" % int(worst))
+	# Se tilda pieza por pieza, y se destilda si se afloja
+	var p := Jobs.make(55, 0)
+	c.world["day"] = 55.0
+	p["tasks"] = [{"k": "slot", "slots": ["pads_fl", "pads_fr"], "hint": false}, {"k": "panel", "panels": ["hood", "door_l"]}, {"k": "fit", "type": "shock", "id": "sh_sport"}]
+	Jobs.take(p, c)
+	var ticks := func() -> Array: return Jobs.steps(p, c.cars[p["car"]]).map(func(s): return s[1])
+	ok(ticks.call() == [false, false, false, false, false], "cinco casillas vacías")
+	var pb := c.state(p["car"])
+	CarShop.swap(pb, "pads_fl", CarBuild.item(CarBuild.DEFAULTS["pads"]))
+	pb.finish("door_l")
+	CarShop.swap(pb, "shock_fl", CarBuild.item("sh_sport"))
+	ok(ticks.call() == [true, false, false, true, false], "sólo lo hecho queda tildado: %s" % [ticks.call()])
+	ok(Jobs.steps(p, c.cars[p["car"]])[4][0].ends_with("Van 1 de 4."), "cuenta las ruedas hechas")
+	pb.parts.erase("pads_fl")
+	ok(not ticks.call()[0], "si se saca la pieza se destilda")
+	Jobs.drop(p, c)
 	# Robarle piezas al cliente se paga
 	var k := Jobs.make(60, 0)
 	c.world["day"] = 60.0
@@ -810,6 +849,49 @@ func test_shop() -> void:
 	var o := Career.load_saved()
 	ok(o != null and o.state().parts.size() == CarBuild.slot_names().size() and o.world["jobs"].is_empty(), "abre partidas de la versión anterior")
 
+## La partida nueva: poca plata, un auto que no anda, y se puede salir adelante sólo con encargos.
+func _scratch() -> void:
+	var c := Career.from_scratch()
+	ok(c.money == 150 and c.own_cars().size() == 1 and not c.build().can_start(), "arranca con poco y un auto que no anda")
+	var junk := 0
+	for it in c.inventory: junk += c.resale(it)
+	ok(junk < 80, "los repuestos viejos no son plata fácil: %d" % junk)
+	ok(Jobs.offers(c).any(func(j): return Jobs.need(j) <= c.money), "el primer día hay un encargo que se puede pagar")
+	# Cuatro días haciendo sólo lo que alcanza
+	for day in 4:
+		c.world["day"] = day + 0.3
+		for j in Jobs.offers(c):
+			if Jobs.need(j) + 20 > c.money: continue
+			Jobs.take(j, c)
+			solve(j, c)
+			ok(c.money >= 0, "lo que dice que se gasta alcanza: " + Jobs.text(j))
+			Jobs.deliver(j, c)
+	print("cuatro días de encargos desde 150: %d" % c.money)
+	ok(c.money > 1000, "con encargos se junta para un auto: %d" % c.money)
+	# Sin un peso: un adelanto chico por día, que se descuenta o se devuelve
+	c = Career.from_scratch()
+	c.money = 0
+	var small := Jobs.offers(c).filter(func(j): return Jobs.need(j) <= Jobs.ADVANCE_MAX)
+	ok(small.size() >= 2 and Jobs.offers(c).all(func(j): return j in small or Jobs.advance(j, c) == 0), "sólo se adelanta en trabajos chicos")
+	var j: Dictionary = small[0]
+	Jobs.take(j, c)
+	var adv := c.money
+	ok(adv == Jobs.need(j) and Jobs.advance(small[1], c) == 0, "un adelanto por día")
+	c.save()
+	c = Career.load_saved()
+	j = c.world["jobs"][0]
+	ok(c.inventory.all(func(i): return i.get("junk", false)), "los repuestos viejos se guardan como viejos")
+	solve(j, c)
+	var m0 := c.money
+	ok(m0 >= 0 and Jobs.deliver(j, c) == j["pay"] - adv and c.money == m0 + j["pay"] - adv, "el adelanto se descuenta al cobrar")
+	c.world["day"] = 1.3
+	c.money = 0
+	j = Jobs.offers(c).filter(func(q): return Jobs.need(q) <= Jobs.ADVANCE_MAX)[0]
+	Jobs.take(j, c)
+	ok(c.money > 0, "al otro día adelantan de nuevo")
+	Jobs.drop(j, c)
+	ok(c.money == 0, "si no lo terminás, lo devolvés")
+
 ## Partida nueva, "te falta", prueba libre, perfil y ciudad.
 func test_start() -> void:
 	print("== inicio ==")
@@ -818,6 +900,7 @@ func test_start() -> void:
 	ok(c.build().can_start(), "el primer auto anda")
 	ok(EngineModel.summary(c.build())["hp"] > 40.0, "y tiene fuerza: %.0f cv" % EngineModel.summary(c.build())["hp"])
 	ok(c.missing_parts().is_empty(), "no le falta nada al motor")
+	_scratch()
 	c = Career.fresh_running()
 	c.car_id = "picaflor"
 	var list := c.missing_parts()
@@ -863,6 +946,11 @@ func test_start() -> void:
 	Profile.load_file()
 	ok(Profile.country == "uy" and Profile.player.begins_with("Ana") and not Profile.player.contains("\n"), "el perfil se guarda: " + Profile.player)
 	ok(Net.clean_profile({"country": "zz"})["country"] == "" and Net.clean_profile({"country": 7})["country"] == "" and Net.clean_profile({"country": "uy"})["country"] == "uy", "país ajeno se revisa")
+	var net := Net.new()
+	net.players = {1: {"name": "Ana"}, 2: {"name": "ANA 2"}, 3: {"name": "Un nombre muy largo"}}
+	ok(net._free_name(4, "ana") == "ana 3" and net._free_name(1, "Ana") == "Ana" and net._free_name(4, "Beto") == "Beto", "dos con el mismo nombre se distinguen en la sala")
+	ok(net._free_name(4, "Un nombre muy largo").length() <= Net.NAME_LEN, "y el nombre no se pasa de largo")
+	net.free()
 	for x in Flag.NAMES: ok(x == "" or Flag.DRAW.has(x), "bandera de " + Flag.NAMES[x])
 	# Ciudad: lo que se agregó en la calle no tapa esquinas ni se encima
 	var m := WorldMap.get_map()

@@ -6,12 +6,13 @@ const PAGES := [
 	["Qué se puede hacer", [
 		["h", "Este es tu taller"],
 		["p", "Armás motores, arreglás autos propios y de clientes, los pintás, los mejorás y salís a correr. Todo se hace a mano o pagándole al ayudante."],
-		["b", "Encargos", "arreglás autos de clientes y cobrás. Es la mejor forma de juntar plata al principio."],
+		["b", "Encargos", "arreglás autos de clientes y cobrás. Al principio casi no tenés plata: se empieza por acá y después se compran autos."],
 		["b", "Salir a la ruta", "recorrés pueblos, granjas y desarmaderos para encontrar autos y comprarlos. Si el tuyo no anda, te prestan una camioneta."],
 		["b", "Picadas", "400 metros contra rivales cada vez más rápidos."],
 		["b", "Club", "copas, álbum de autos, logros, temporada del mes y el Muro para mostrar tus autos."],
 		["b", "En línea", "salas con amigos, o una sala de práctica con pilotos de la computadora."],
-		["b", "Prueba libre", "está en el menú principal: cualquier auto, plata de sobra y nada se guarda. Sirve para probar todo."]]],
+		["b", "Prueba libre", "está en el menú principal: cualquier auto, plata de sobra y nada se guarda. Sirve para probar todo."],
+		["k", "W y S", "en el taller, acercarte y alejarte"], ["k", "A y D", "dar la vuelta alrededor del auto o del motor. Con el mouse también se puede"]]],
 	["Cambiar una pieza", [
 		["h", "Sacar, comprar y poner"],
 		["n", "Tocá la pieza en el auto, en el motor o en la lista de la izquierda."],
@@ -24,8 +25,8 @@ const PAGES := [
 		["h", "Pestaña Mecánica, Aceite y filtro"],
 		["n", "El auto sube solo en el elevador. Sacá el tapón y dejá que se vacíe."],
 		["n", "Comprá el filtro nuevo en el mismo panel."],
-		["n", "Poné el tapón y apretalo a 30 Nm."],
-		["n", "Bajá el auto con el botón Al piso y cargá de a medio litro hasta 4,5 litros."]]],
+		["n", "Poné el tapón y apretalo a 30 Nm, con los botones o tocando la marca amarilla debajo del motor."],
+		["n", "Tocá Cargar aceite: el auto baja solo y queda en 4,5 litros. También podés cargar de a medio litro."]]],
 	["Armar un motor", [
 		["h", "De block vacío a primer arranque"],
 		["n", "Rectificadora: cilindros, cigüeñal y tapa vienen gastados. Hacelo antes de comprar pistones y cojinetes."],
@@ -35,9 +36,9 @@ const PAGES := [
 		["p", "Que lo haga el ayudante cuesta poco y arma el paso que sigue. Sirve para avanzar o para aprender mirando."]]],
 	["Manejar en la calle", [
 		["k", "W y S", "acelerar, frenar y marcha atrás"], ["k", "A y D", "doblar"], ["k", "Espacio", "freno de mano"],
-		["k", "F", "entrar, ver un auto en venta, revolver"], ["k", "G", "bajar del auto y caminar"], ["k", "M", "mapa. Tocá un lugar para marcar el destino"],
+		["k", "F", "entrar, ver un auto en venta, revolver"], ["k", "G", "bajar del auto y caminar"], ["k", "M", "mapa. Tocá un lugar para marcar el destino, y acercá con la rueda"],
 		["k", "C", "cambiar la cámara"], ["k", "Clic derecho", "arrastrar para mirar alrededor"], ["k", "L", "luces"], ["k", "Esc", "pausa, volver al taller o al camino"],
-		["p", "Los autos en venta están en granjas, casas abandonadas, desarmaderos y corralones. Regateá siempre: es gratis."]]],
+		["p", "El mapa marca un desarmadero cerca de tu taller. Lo demás hay que encontrarlo: pueblos, granjas, casas abandonadas y corralones aparecen en el mapa cuando llegás. No todos tienen autos, y cambian cada tres días. Regateá siempre: es gratis."]]],
 	["Correr una picada", [
 		["n", "Calentá las cubiertas: mantené B y W unos segundos, hasta que diga A punto."],
 		["n", "Apretá Enter para que arranque el semáforo."],
@@ -60,7 +61,8 @@ const PAGES := [
 		["p", "Si no hay nadie conectado, Sala de práctica trae tres pilotos de la computadora que aceptan desafíos, te desafían y andan por el mapa. Sirve para conocer el modo antes de invitar gente."],
 		["p", "Todos necesitan la misma versión del juego."]]],
 	["Recomendaciones", [
-		["b", "Primero un encargo", "elegí uno de frenos o de service. Se cobra bien y enseña a trabajar."],
+		["b", "Primero un encargo", "elegí uno de frenos, de service o de chapa. Cada oferta dice cuánto vas a gastar."],
+		["b", "Si no llegás a los repuestos", "en los trabajos chicos el cliente te adelanta la plata, una vez por día, y la descuenta al pagar."],
 		["b", "Revisión completa", "cuesta poco y muestra qué está gastado de verdad. No cambies lo que está sano."],
 		["b", "No gastes todo en el motor", "frenos y cubiertas buenas hacen más diferencia en la calle."],
 		["b", "Cubiertas antes que caballos", "en la picada, si patina no sirve tener más potencia."],
@@ -70,7 +72,7 @@ const PAGES := [
 		["b", "Si algo falla", "apretá F8 en cualquier momento. El reporte junta solo los datos técnicos y vos contás qué pasó."]]]]
 
 ## Primeros pasos: [clave, texto]. Se marcan solos y dejan un poco de plata.
-const STEPS := [["revision", "Hacé una revisión completa del auto en Mecánica"], ["pieza", "Cambiá una pieza gastada"], ["ruta", "Salí a la ruta y manejá 1 km"], ["lugar", "Encontrá un lugar nuevo en el mapa"], ["picada", "Terminá una pasada en Picadas"], ["encargo", "Entregá un encargo"]]
+const STEPS := [["encargo", "Entregá un encargo"], ["revision", "Hacé una revisión completa del auto en Mecánica"], ["pieza", "Cambiá una pieza gastada"], ["ruta", "Salí a la ruta y manejá 1 km"], ["lugar", "Encontrá un lugar nuevo en el mapa"], ["picada", "Terminá una pasada en Picadas"]]
 const REWARD := 60
 
 var career: Career

@@ -42,16 +42,22 @@ func setup(focus: Vector2) -> void:
 	_bark = _flat(Color("5a4a3a"))
 	_trunk = Geo.cyl(0.16, 1.0, 0.1, 6)
 	_blob = crown(16, 1.0) # de lejos, menos tarjetas y más grandes
+	Loading.step("Abriendo los caminos", 0.05)
 	_roads()
+	Loading.step("Levantando los pueblos", 0.15)
 	_buildings()
 	_sidewalks()
+	Loading.step("Poniendo los carteles", 0.35)
 	_signs()
 	_plazas()
+	Loading.step("Estacionando los autos", 0.4)
 	_park(focus, 999)
 	# Lo cercano se arma antes de mostrar nada
 	_want(focus)
+	var near := PI * pow(NEAR / SIZE, 2.0)
 	while _jobs.values().any(func(j): return j[1] == 0):
 		_collect(99)
+		Loading.step("Armando el terreno", 0.5 + 0.3 * minf(1.0, chunks.size() / near))
 		OS.delay_msec(2)
 		_want(focus)
 
@@ -184,7 +190,7 @@ func _grass_compute(key: Vector2i) -> Array:
 	var xf := []
 	var co := []
 	var near_poi := map.pois.filter(func(q): return ((Vector2(key) + Vector2(0.5, 0.5)) * PATCH).distance_to(q["pos"]) < q["r"] + 60.0)
-	for i in 700:
+	for i in [500, 700, 1100, 1300][clampi(Gfx.level, 0, 3)]:
 		var p := (Vector2(key) + Vector2(rng.randf(), rng.randf())) * PATCH
 		var s := rng.randf_range(0.6, 1.5)
 		if map.in_town(p, 6.0) >= 0: continue
@@ -213,7 +219,7 @@ func color_at(p: Vector2, near_poi: Array) -> Color:
 		var town: Dictionary = WorldMap.TOWNS[t]
 		var o: Vector2 = town["pos"] - Vector2(town["nx"], town["nz"]) * WorldMap.BLOCK / 2.0
 		var cell := ((p - o) / WorldMap.BLOCK).floor()
-		return Color("66703a") if cell == Vector2(int(town["nx"]) / 2, int(town["nz"]) / 2) else Color("8d877b")
+		return Color("66703a") if cell == Vector2(int(town["nx"]) / 2, int(town["nz"]) / 2) else Color("7f7a6f")
 	var col := map.ground_color(p)
 	for q in near_poi: col = col.lerp(Color("8a7355"), 0.8 * (1.0 - smoothstep(q["r"] * 0.8, q["r"] + 22.0, p.distance_to(q["pos"]))))
 	return col
@@ -309,6 +315,7 @@ func _roads() -> void:
 		var pts: PackedVector2Array = r["pts"]
 		var chunk := 60
 		for from in range(0, pts.size() - 1, chunk):
+			Loading.beat()
 			var v := PackedVector3Array()
 			var uv := PackedVector2Array()
 			var nr := PackedVector3Array()
@@ -320,7 +327,7 @@ func _roads() -> void:
 				var side: Vector2 = Vector2(-dir.y, dir.x) * r["w"] / 2.0
 				for s in [-1.0, 0.0, 1.0]:
 					var p: Vector2 = pts[i] + side * s
-					v.append(Vector3(p.x, map.height(p) + lift[r["kind"]], p.y))
+					v.append(Vector3(p.x, map.road_height(p) + lift[r["kind"]], p.y))
 					uv.append(Vector2(0.5 + s * 0.5, dist / 9.0))
 					nr.append(Vector3.UP)
 				if i > from:
@@ -406,7 +413,9 @@ func _buildings() -> void:
 	var style := {"casa": 0.0, "edificio": 0.0, "casco": 0.0, "casilla": 0.0, "salon": 2.0, "tapera": 3.0, "galpon": 1.0, "granero": 1.0, "chapa": 1.0}
 	var roofs := {"casa": Color("8a4a34"), "casco": Color("8c4b36"), "tapera": Color("6d5a4a"), "granero": Color("77706a"), "galpon": Color("868b8c"), "casilla": Color("7c8284")}
 	var rusty := [Color("7a4b33"), Color("5d6b74"), Color("8b7a5e"), Color("4d5a48"), Color("6d3529"), Color("9a958a")]
+	var pole := {} # el poste anterior, para tender los cables
 	for s in map.solids:
+		Loading.beat()
 		var c: Vector2 = s["c"]
 		var g := Vector2i((c / 500.0).floor())
 		if not groups.has(g): groups[g] = {"box": [[], []], "roof": [[], []], "wreck": [[], []], "silo": [[], []], "cone": [[], []], "plain": [[], []], "leaf": [[], []]}
@@ -469,6 +478,9 @@ func _buildings() -> void:
 				for k in int(tall / 0.22): add.call("silo", Vector3(0.68, 0.2, 0.68), Vector3(sin(k * 2.3) * 0.06, 0.12 + k * 0.22, cos(k * 1.7) * 0.06), Color("1d1d1e"))
 			"tambor": add.call("silo", Vector3(0.6, tall, 0.6), Vector3(0, tall / 2, 0), [Color("3f5f7a"), Color("8c3a25"), Color("6d6a45")][int(s["tint"] * 2.99)])
 			"arbol":
+				if map.in_town(c) >= 0: # cantero con cordón
+					trim.call(Vector3(1.06, 0.10, 1.06), Vector3(0, 0.09, 0), Color("9b968b"))
+					trim.call(Vector3(0.88, 0.10, 0.88), Vector3(0, 0.105, 0), Color("4a3a2a"))
 				add.call("silo", Vector3(0.24, tall * 0.6, 0.24), Vector3(0, tall * 0.3, 0), Color("5a4a3a"))
 				for k in 3: add.call("leaf", Vector3(tall * 0.24, tall * 0.2, tall * 0.24), Vector3(cos(k * 2.1 + s["tint"] * 6) * tall * 0.12, tall * (0.62 + k * 0.11), sin(k * 2.1 + s["tint"] * 6) * tall * 0.12), Color("56682f").lerp(Color("7f7d38"), fposmod(s["tint"] * 7 + k * 0.2, 1.0) * 0.6))
 			"molino":
@@ -484,6 +496,18 @@ func _buildings() -> void:
 			"poste":
 				add.call("plain", Vector3(0.2, tall, 0.2), Vector3(0, tall / 2, 0), Color("6b5a47"))
 				add.call("plain", Vector3(1.9, 0.12, 0.12), Vector3(0, tall - 0.5, 0), Color("6b5a47"))
+				var tip := Transform3D(b, Vector3(c.x, y + tall - 0.36, c.y))
+				for x in [-0.85, 0.0, 0.85]:
+					trim.call(Vector3(0.07, 0.14, 0.07), Vector3(x, tall - 0.37, 0), Color("7d8a86")) # aisladores
+					if pole.is_empty() or pole["c"].distance_to(c) > 80.0: continue
+					var from: Vector3 = pole["tip"] * Vector3(x, 0, 0)
+					var to: Vector3 = tip * Vector3(x, 0, 0)
+					for k in 6: # cable con comba
+						var p0 := from.lerp(to, k / 6.0) - Vector3(0, 0.9 * sin(PI * k / 6.0), 0)
+						var p1 := from.lerp(to, (k + 1) / 6.0) - Vector3(0, 0.9 * sin(PI * (k + 1) / 6.0), 0)
+						fine[g2][0].append(Transform3D(Basis.looking_at(p1 - p0) * Basis.from_scale(Vector3(0.022, 0.022, p0.distance_to(p1))), (p0 + p1) / 2.0))
+						fine[g2][1].append(Color("1c1e20"))
+				pole = {"c": c, "tip": tip}
 	_multi(self, Geo.bx(0.24, 0.1, 0.55), _bulb, bulbs)
 	for g in fine: _multi(self, box, tint, fine[g][0], fine[g][1]).visibility_range_end = 420.0
 	var card := QuadMesh.new()
@@ -500,6 +524,7 @@ func _buildings() -> void:
 		add_child(o)
 		_pool.append(o)
 	for g in groups:
+		Loading.beat()
 		var G: Dictionary = groups[g]
 		for k in {"roof": gable, "wreck": null, "silo": silo, "cone": cone, "plain": box, "leaf": _crown}:
 			if G[k][0].is_empty(): continue
@@ -542,8 +567,15 @@ func _dress(s: Dictionary, trim: Callable, sign: Callable) -> float:
 	var shop: bool = floors > 1 or pick.call(9.0) < 0.72
 	if not shop: return 0.0
 	var wide := h.x * 2
-	var broad := minf(wide * 0.62, 5.6 if floors == 1 else 3.3) # con piso arriba, que entre debajo del balcón
-	sign.call(Vector2(broad, broad * 0.15), Vector3(0, 3.06 if floors == 1 else 2.86, h.y + (0.05 if floors == 1 else 0.09)), int(pick.call(13.0) * 29.99), 1.0)
+	var broad := minf(wide * 0.74, 6.4 if floors == 1 else 3.3) # con piso arriba, que entre debajo del balcón
+	var up := 3.22 if floors == 1 else 2.87
+	var shop_name := int(pick.call(13.0) * 29.99)
+	trim.call(Vector3(broad + 0.10, broad * 0.15 + 0.10, 0.12), Vector3(0, up, h.y + 0.06), Color("2b2d2f")) # cajón del cartel
+	sign.call(Vector2(broad, broad * 0.15), Vector3(0, up, h.y + 0.128), shop_name, 1.0)
+	if pick.call(37.0) < 0.5: # cartel saliente, se lee caminando o manejando
+		var out := Vector3(wide * 0.5 - 0.7, 3.45 if floors > 1 else 2.95, h.y + 1.02)
+		trim.call(Vector3(0.07, 0.34, 1.96), out, Color("2b2d2f"))
+		for q in [-1.0, 1.0]: sign.call(Vector2(1.9, 0.285), out + Vector3(q * 0.042, 0, 0), shop_name, 1.0, q * PI / 2)
 	if pick.call(17.0) < 0.6:
 		var col := Color(CLOTH[int(pick.call(19.0) * 5.99)])
 		trim.call(Vector3(wide * 0.94, 0.04, 1.35), Vector3(0, 2.52, h.y + 0.62), col, 0.36)
@@ -616,7 +648,7 @@ func _park(focus: Vector2, most: int) -> void:
 			add_child(n)
 			n.setup(s["model"], Color(Traffic.COLORS[int(s["tint"] * 9.99)]))
 			n.beam.queue_free()
-			(n.get_child(0) as MeshInstance3D).lod_bias = 0.6
+			(n.get_child(0) as MeshInstance3D).lod_bias = [0.6, 0.8, 1.2, 1.5][clampi(Gfx.level, 0, 3)]
 			n.head.emission_energy_multiplier = 0.05
 			n.brake.emission_energy_multiplier = 0.05
 			n.position = Vector3(s["c"].x, map.height(s["c"]) + 0.06, s["c"].y)
@@ -633,13 +665,15 @@ func _board(p: Vector2, yaw: float, lines: String, col: Color, size := 0.0052, u
 	for r in rows: longest = maxi(longest, r.length())
 	var w := maxf(1.6, longest * 48 * size + 0.4)
 	var h := rows.size() * 118 * size + 0.25
-	n.add_child(Geo.inst(Geo.box(w, h, 0.06, 0.01), _flat(col, 0.6), Geo.at(0, up, 0)))
+	n.add_child(Geo.inst(Geo.rbox(w + 0.10, h + 0.10, 0.05, 0.10, 0.006), _flat(Color("e9e6da"), 0.45), Geo.at(0, up, 0))) # borde claro
+	n.add_child(Geo.inst(Geo.rbox(w, h, 0.05, 0.07, 0.004), _flat(col, 0.45), Geo.at(0, up, 0.012)))
 	for s in [-1.0, 1.0]: n.add_child(Geo.inst(Geo.bx(0.09, up, 0.09), _bark, Geo.at(s * w * 0.36, up / 2, -0.06)))
 	var l := Label3D.new()
 	l.text = lines
 	l.font = UI.font("Bold")
-	l.font_size = 100
-	l.pixel_size = size
+	l.font_size = 200
+	l.pixel_size = size / 2.0
+	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	l.outline_size = 0
 	l.modulate = Color("f4efe0")
 	l.position = Vector3(0, up, 0.045)
@@ -664,7 +698,11 @@ func _signs() -> void:
 			for s in [-1.0, 1.0]: _board(pts[0] + d * 8.0 + side * s * 7.0, atan2(side.x * s, side.y * s), q["name"], Color("2f5a43"), 0.0045, 2.1)
 		elif r["kind"] == "ruta":
 			for e in [[0, 14, 1.0], [pts.size() - 1, pts.size() - 15, -1.0]]:
-				var town: Dictionary = WorldMap.TOWNS[0]
-				for t in WorldMap.TOWNS: if pts[e[0]].distance_to(t["pos"]) < pts[e[0]].distance_to(town["pos"]): town = t
+				var near := map.in_town(pts[e[0]], 12.0)
 				var d2: Vector2 = (pts[e[1]] - pts[e[0]]).normalized()
+				if near < 0: # cruce en el campo: dice a qué pueblo lleva
+					var to := map.in_town(pts[-1] if e[0] == 0 else pts[0], 12.0)
+					if to >= 0: _board(pts[e[1]] + Vector2(-d2.y, d2.x) * 8.0, atan2(-d2.x, -d2.y), "%s\n%d km" % [WorldMap.TOWNS[to]["name"], maxi(1, roundi(pts.size() * 0.012))], Color("23507a"), 0.007, 3.0)
+					continue
+				var town: Dictionary = WorldMap.TOWNS[near]
 				_board(pts[e[1]] + Vector2(d2.y, -d2.x) * 8.0, atan2(d2.x, d2.y), town["name"], Color("23507a"), 0.007, 3.0)

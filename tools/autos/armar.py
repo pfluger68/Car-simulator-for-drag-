@@ -163,9 +163,10 @@ def build(id):
     tailbox = region(s2, S).difference(arch); low = tailbox.intersection(box(0, -1, 99, yb))
     lid = tailbox.intersection(PG([(sr(xl), 9), (sr(xl), yb + .10), (sr(xl - .06), yb + GAP), (S + 1, yb + GAP), (S + 1, 9)]))
     quarter = region(sd2, S).difference(arch).difference(low.buffer(GAP)).difference(lid.buffer(GAP)).difference(alld.buffer(GAP)).intersection(unary_union([box(sd2 + GAP / 2, sill_y, 99, 9), box((sar0 + sar1) / 2, -1, 99, 9)]))
-    band('bumper_r', low.difference(tls)); band('trunk', lid.difference(tls)); band('quarter_l', quarter.difference(tls))
+    band('bumper_r', low.difference(tls)); tapa = 'bumper_r' if c.get('mid') else 'trunk'  # con motor atrás se abre sólo la tapa de arriba: patente y luces quedan en el auto
+    band(tapa, lid.difference(tls)); band('quarter_l', quarter.difference(tls))
     if mod: band('bumper_r', region(sr(xw * .72), S, None, .345).buffer(-.0) , 'trim', 0, depth=-.0015)
-    brim('quarter_l', sd2 + GAP / 2, sr(xl) - GAP / 2); brim('trunk', sr(xl) + GAP / 2, S)
+    brim('quarter_l', sd2 + GAP / 2, sr(xl) - GAP / 2); brim(tapa, sr(xl) + GAP / 2, S)
     # Zócalo
     sill = region(saf1, sar0, None, sill_y - GAP).difference(arch); band('sill', sill, 'paint'); 
     if mod: band('sill', region(saf1 + .02, sar0 - .02, None, .225).difference(arch), 'trim', 0, depth=-.003)
@@ -178,7 +179,7 @@ def build(id):
         zsw = lambda x: zt0 + s.sweep[1] * (x / xw) ** 2 * .6
         lidc = deck.intersection(PG([(0, zsw(0)), *[(x, zsw(x)) for x in np.linspace(0, xl, 10)], (xl, -9), (0, -9)]))
         lp = polys(lidc.buffer(-GAP / 2)) or []
-        for q in lp: q = PG([(0 if x < GAP * 1.5 else x, z) for x, z in q.exterior.coords]).buffer(0); patch(M('trunk'), 'paint', s.C, q, .05, .014, lambda p: p[0] < .002)
+        for q in lp: q = PG([(0 if x < GAP * 1.5 else x, z) for x, z in q.exterior.coords]).buffer(0); patch(M('trunk'), 'paint', s.C, q, .05, .014, lambda p: p[0] < .002); c.get('mid') and patch(M('trunk'), 'inner', s.C, shrink(q, .004), .09, 0, depth=.013, flip=True)  # cara de abajo, se ve al abrirla
         patch(M('quarter_l'), 'paint', s.C, deck.difference(lidc.buffer(GAP / 2)), .05, .012, lambda p: True)
     # --- Contrachapa oscura detrás de las juntas ---
     allp = region(0, S).difference(arch).difference(hls.buffer(-.004)).difference(unary_union(opens)).difference(tls.buffer(-.004))
@@ -354,13 +355,14 @@ def build(id):
         ym = st.get('mold', .44)
         for y_ in (ym if isinstance(ym, list) else [ym] if ym else []):
             for a, z, n_ in tramos: u = np.linspace(a, z, max(6, int((z - a) / .05))); pt = np.c_[u, np.full(len(u), y_)]; sweep(M(n_), 'chrome', s.B(pt) + normals(s.B, pt) * .003, rrect(.010, .016, .004, 3))
+    ala = 'bumper_r' if c.get('mid') else 'trunk'  # el alerón es más ancho que la tapa del motor: queda fijo al auto
     if st.get('aleron'):
         big = st['aleron'] == 2; z = -s.L/2 + .13; yy = b['tail'] + (.075 if id == 'carancho' else .215 if big and mod else .15 if big else .06); x = np.linspace(-xw * .80, xw * .80, 30); prof = [(-.075, 0), (-.05, .010), (0, .014), (.06, .009), (.085, .0), (.06, -.004), (0, -.004), (-.05, -.006)]
-        sweep(M('trunk'), 'carbon' if id in ('puma', 'aguara') else 'paint' if big else 'trimgloss', np.c_[x, yy - .030 * (np.abs(x) / xw) ** 3, np.full(30, z)], prof); 
-        for sx in (-1, 1): rbox(M('trunk'), 'trimgloss', (sx * xw * .55, (yy + b['tail']) / 2 - .008, z), (.02, yy - b['tail'] + .03, .09), .006, 2) if not big else rbox(M('trunk'), 'paint', (sx * xw * .66, (yy + b['tail']) / 2 - .012, z), (.028, yy - b['tail'] + .02, .12), .008, 2)
+        sweep(M(ala), 'carbon' if id in ('puma', 'aguara') else 'paint' if big else 'trimgloss', np.c_[x, yy - .030 * (np.abs(x) / xw) ** 3, np.full(30, z)], prof); 
+        for sx in (-1, 1): rbox(M(ala), 'trimgloss', (sx * xw * .55, (yy + b['tail']) / 2 - .008, z), (.02, yy - b['tail'] + .03, .09), .006, 2) if not big else rbox(M(ala), 'paint', (sx * xw * .66, (yy + b['tail']) / 2 - .012, z), (.028, yy - b['tail'] + .02, .12), .008, 2)
     if st.get('techo'):  # visera sobre la luneta
         zt = float(s.roof_loop[-1, 1]); x = np.linspace(-s.wr * .82, s.wr * .82, 24); prof = [(-.085, -.010), (-.05, .004), (.03, .012), (.09, .004), (.06, -.012), (-.04, -.018)]
-        sweep(M('trunk'), 'paint' if mod else 'trim', np.c_[x, s.Yr(np.abs(x), np.full(24, zt + .07)) + .014, np.full(24, zt - .02) + .05 * (np.abs(x) / s.wr) ** 2], prof)
+        sweep(M('roof' if c.get('mid') else 'trunk'), 'paint' if mod else 'trim', np.c_[x, s.Yr(np.abs(x), np.full(24, zt + .07)) + .014, np.full(24, zt - .02) + .05 * (np.abs(x) / s.wr) ** 2], prof)
     if st.get('toma'):  # toma de aire delante de la rueda trasera
         k = st['toma']; a, z = sar0 - .045 - .20 * k, sar0 - .045; g = PG([(a, .60), (z, .70), (z - .02, .44 + .1 * (1 - k)), (a + .04, .50)]).buffer(-.012).buffer(.012, 5)
         patch(M('frame'), 'liner', s.B, g, .03, 0, depth=-.007); patch(M('frame'), 'trimgloss', s.B, g.difference(g.buffer(-.008)), .03, .006, depth=-.011)

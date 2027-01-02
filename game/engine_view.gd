@@ -51,7 +51,9 @@ func rebuild() -> void:
 	ghost_slot = ""
 	_block = _make_block()
 	add_child(_block)
+	if pickable: _name(_block, "Block")
 	for s in build.slots():
+		Loading.beat()
 		if build.has_slot(s["id"]): _show(s["id"])
 	set_crank(theta)
 
@@ -168,6 +170,57 @@ func _pickable(n: Node3D, id: String) -> void:
 		else: cs.shape = mi.mesh.create_trimesh_shape()
 		body.add_child(cs)
 		mi.add_child(body)
+
+## Nombres al pasar el mouse. Van en una capa aparte: no se pueden tocar ni tapan lo que sí se toca.
+const NAMES := 4
+const SAY := {"oil_filter": "Filtro de aceite", "header": "Múltiple de escape", "distributor": "Distribuidor", "damper": "Polea del cigüeñal"}
+
+static func name_body(text: String, shape: Shape3D, motor := false) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = NAMES
+	body.collision_mask = 0
+	body.set_meta("name", text)
+	body.set_meta("motor", motor)
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	body.add_child(cs)
+	return body
+
+func _name(n: Node3D, text: String) -> void:
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		if mi.has_meta("bolt"): continue
+		if not mi.mesh.has_meta("tri"): mi.mesh.set_meta("tri", _rough(mi.mesh))
+		mi.add_child(name_body(mi.get_meta("say", text), mi.mesh.get_meta("tri"), true))
+
+## Forma para el mouse, con la versión de lejos de cada malla (error de hasta 1 cm): con la entera
+## la entrada al taller tardaba medio segundo más.
+static func _rough(mesh: Mesh) -> Shape3D:
+	var out := PackedVector3Array()
+	for s in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var ix := PackedInt32Array()
+		if mesh is ArrayMesh:
+			var d := PackedByteArray()
+			for l in RenderingServer.mesh_get_surface(mesh.get_rid(), s).get("lods", []):
+				if l["edge_length"] <= 0.01: d = l["index_data"]
+			if v.size() > 65536: ix = d.to_int32_array()
+			else:
+				ix.resize(d.size() / 2)
+				for i in ix.size(): ix[i] = d.decode_u16(i * 2)
+		if ix.is_empty() and a[Mesh.ARRAY_INDEX] != null: ix = a[Mesh.ARRAY_INDEX]
+		if ix.is_empty(): out.append_array(v)
+		else: for i in ix: out.append(v[i])
+	var sh := ConcavePolygonShape3D.new()
+	sh.set_faces(out)
+	return sh
+
+## Para el motor puesto en el auto, donde las piezas no se sacan.
+func name_parts() -> void:
+	_name(_block, "Block")
+	for id in nodes:
+		var s := build.slot(id)
+		_name(nodes[id], SAY.get(s["type"], s["label"]))
 
 func _bolt(id: String, i: int) -> MeshInstance3D:
 	var s := build.slot(id)
@@ -363,7 +416,7 @@ func _make(id: String, _is_ghost: bool) -> Node3D:
 		"valve_cover":
 			var sw := {"tapa": ["cromo", {}]} if pid == "vc_chrome" else {"tapa": ["tapa", {"col": Color("8f1d17"), "grain": 0.75, "rough": 0.5}]} if dohc() else {"tapa": ["tapa", {"col": Color(part.get("color", "#1d1f22"))}]}
 			_own(n, "cover", head_xf(b), sw)
-			if b == banks.size() - 1: _own(n, "oilcap", head_xf(b))
+			if b == banks.size() - 1: _own(n, "oilcap", head_xf(b)).set_meta("say", "Tapa para cargar el aceite")
 		"intake": _own(n, "intake_s" if pid == "in_single" else "intake")
 		"carb": _com(n, pid, Transform3D(Basis.IDENTITY, carb_pos()))
 		"header": _own(n, ("header_t_%d" if pid == "ex_tubular" else "header_%d") % b)
@@ -376,7 +429,7 @@ func _make(id: String, _is_ghost: bool) -> Node3D:
 			var h := Node3D.new()
 			n.add_child(h)
 			_own(h, "damper")
-			_own(n, "belt")
+			_own(n, "belt").set_meta("say", "Correa")
 		"flywheel":
 			n.set_meta("spin", 1.0)
 			_com(n, "flywheel_l" if pid == "fw_light" else "flywheel", Geo.at(0, 0, back - 0.034), {"volante": ["acero", {"rough": 0.34}]} if pid == "fw_light" else {})
@@ -408,8 +461,8 @@ func _make_distributor(n: Node3D, pid: String) -> void:
 		var o := out_side(bk)
 		var p := plug_xf(i)
 		var top := 0.064 if not dohc() else 0.090
-		_com(n, "boot_d" if dohc() else "boot", p)
-		_com(n, "boot", Transform3D(xf.basis * Basis(Vector3.RIGHT, PI), xf * Vector3(cos(a) * r, 0.158, sin(a) * r)) * Geo.at(0, 0, 0))
+		_com(n, "boot_d" if dohc() else "boot", p).set_meta("say", "Cables de bujías")
+		_com(n, "boot", Transform3D(xf.basis * Basis(Vector3.RIGHT, PI), xf * Vector3(cos(a) * r, 0.158, sin(a) * r)) * Geo.at(0, 0, 0)).set_meta("say", "Cables de bujías")
 		var e := p * Vector3(0, top, 0)
 		var up := xf.basis.y
 		var s0 := xf * Vector3(cos(a) * r, 0.146, sin(a) * r)
@@ -426,6 +479,7 @@ func _make_distributor(n: Node3D, pid: String) -> void:
 			var rail := Vector3(-0.030 + lane * 0.9, deck + 0.0025 + 0.153, 0)
 			pts = [s0, s0 + up * 0.030, Vector3(rail.x - 0.05, rail.y - 0.01, lerpf(s0.z, e.z, 0.35)), Vector3(rail.x, rail.y, lerpf(s0.z, e.z, 0.6)), Vector3(bore / 2 + 0.012, rail.y - 0.012, lerpf(s0.z, e.z, 0.95)), p * Vector3(0, top + 0.022, 0), e]
 		_g(n, Geo.tube(pts, 0.0036, 10, 8), wire)
+		n.get_child(-1).set_meta("say", "Cables de bujías")
 
 func _shell(ro: float, ri: float, w: float) -> ArrayMesh:
 	var p := PackedVector2Array()

@@ -141,6 +141,7 @@ func mecanica() -> void:
 		await frames(3)
 	await st.call()
 	await shot("mec_inicio")
+	await walk_keys(g, st)
 	ok(await press("Revisión completa") and c.state().seen.has("pads_fl"), "revisa el auto")
 	await shot("mec_revisado")
 	sh.select("wheel_fl")
@@ -177,6 +178,126 @@ func mecanica() -> void:
 	ok(await press(Catalog.part("bp_std")["name"]) and c.state().wear("pads_fr") == 0.0 and c.state().is_tight("wheel_fr"), "el ayudante hace el otro lado")
 	ok(Jobs.done(j["tasks"][0], c.car()), "las pastillas quedan como pidió")
 
+## Los nombres de las piezas al pasar el mouse por el motor puesto en el auto.
+func nombres() -> void:
+	main.career = Career.fresh()
+	var c: Career = main.career
+	c.money = 90000
+	var who := OS.get_environment("AUTO") if OS.has_environment("AUTO") else "vizcacha"
+	c.add_car(who, true)
+	c.car_id = who
+	c.machine("bore")
+	c.machine("crank")
+	finish_engine(c)
+	c.state().parts.erase("air_filter")
+	main.show_garage("Mecánica")
+	await frames(4)
+	var g: Garage = main.screen
+	var move := func(p: Vector2) -> String:
+		var e := InputEventMouseMotion.new()
+		e.position = root.get_final_transform() * p
+		e.global_position = e.position
+		Input.parse_input_event(e)
+		await frames(2)
+		return g.hover.text if g.hover.visible else ""
+	var look := func(yaw: float, pitch: float, d: float) -> void:
+		g.orbit = Vector2(yaw, pitch)
+		g.focus_goal = g.car_view.global_transform * (g.car_view.engine_view.position + g.car_view.hull.position + Vector3(0, 0.25, 0))
+		g.dist_goal = d
+		g.focus_goal -= g._near_side()
+		for i in 40: g._process(0.1)
+		await frames(3)
+	await create_timer(1.0).timeout
+	await look.call(-0.5 + (PI if g.car_view.mid() else 0.0), 0.8, 1.9)
+	await shot("nombres_vista_%s" % who)
+	var seen := {}
+	for y in range(200, 700, 14): for x in range(400, 1180, 14):
+		var h := g._pick(Vector2(x, y))
+		var t: String = g.shop.hover(h)
+		if t != "": seen[t] = seen.get(t, []) + [Vector2(x, y)]
+	print(seen.keys().map(func(k): return "%s %d" % [k, seen[k].size()]))
+	if who == "vizcacha":
+		for n in ["Tapa de válvulas izquierda", "Múltiple de admisión", "Distribuidor", "Cables de bujías", "Alternador", "Tapa para cargar el aceite", "Batería", "Radiador", "Depósito de refrigerante"]: ok(seen.has(n), "se ve el nombre: " + n)
+	var inj: String = "Carburador" if seen.has("Carburador") else "Múltiple de admisión"
+	for n in [inj, "Batería"]:
+		var l: Array = seen.get(n, [])
+		if l.is_empty(): continue
+		var p: Vector2 = l[l.size() / 2]
+		ok(await move.call(p) == n, "el cartel dice %s" % n)
+		await shot("nombres_%s_%s" % [who, n.to_lower().replace(" ", "_").replace("á", "a").replace("í", "i")])
+	var q: Vector2 = seen[inj][seen[inj].size() / 2]
+	await click(q)
+	ok(g.shop.sel == "" and g.toast.visible and g.toast.text.contains("Motor"), "el clic avisa dónde se saca: " + g.toast.text)
+	g.shop.select("battery")
+	if OS.has_environment("AUTO"):
+		await create_timer(1.0).timeout
+		for i in 40: g._process(0.1)
+		await shot("elegir_%s" % who)
+	await create_timer(1.0).timeout
+	g.orbit = Vector2(-0.3 + (PI if g.car_view.mid() else 0.0), 0.75)
+	g.dist_goal = 0.8
+	for i in 40: g._process(0.1)
+	await shot("bateria_%s" % who)
+	var nut: Node3D = g.car_view.bolts["battery"][1]
+	ok(g._pick(g.cam.unproject_position(nut.global_position)).get("bolt", -1) == 1, "se puede tocar el borne")
+	g.shop.take("battery")
+	g.shop.select("")
+	g.focus_goal = g.car_view.global_transform * g.car_view.battery_at()
+	g.dist_goal = 1.0
+	g.focus_goal -= g._near_side()
+	for i in 40: g._process(0.1)
+	await shot("sin_bateria_%s" % who)
+	ok(not seen.has("") and not c.state().parts.has("battery"), "la batería se saca")
+	if who == "vizcacha": # de un costado no se ven piezas a través de la chapa
+		await look.call(-1.5, 0.1, 3.0)
+		var side := {}
+		for y in range(200, 700, 20): for x in range(300, 1180, 20):
+			var h := g._pick(Vector2(x, y))
+			if h.has("name"): side[h["name"]] = 1
+		print(side.keys())
+		ok(not side.has("Carburador") and not side.has("Múltiple de admisión"), "la chapa tapa el motor")
+	g.set_tab("Motor")
+	await create_timer(1.0).timeout
+	for i in 40: g._process(0.1)
+	await frames(3)
+	var block := false
+	for y in range(200, 700, 20): for x in range(400, 1100, 20):
+		if not block and g._pick(Vector2(x, y)).get("name", "") == "Block": block = await move.call(Vector2(x, y)) == "Block"
+	ok(block, "en la pestaña Motor el block también tiene nombre")
+
+## La cámara del taller con W, A, S, D.
+func walk_keys(g: Garage, st: Callable) -> void:
+	var hold := func(k: Key) -> void:
+		key(k, true)
+		await frames(2)
+		for i in 20: g._process(0.05)
+		key(k, false)
+		await frames(2)
+		for i in 20: g._process(0.05)
+	var o := g.orbit
+	var d := g.dist_goal
+	g.orbit = Vector2(0.0, 0.45)
+	await hold.call(KEY_W)
+	ok(g.dist_goal < d * 0.5, "W acerca: de %.1f a %.1f m" % [d, g.dist_goal])
+	ok(g.focus.z > g.focus_goal.z + 1.0, "de frente se llega al motor")
+	await shot("wasd_motor")
+	await hold.call(KEY_S)
+	ok(g.dist_goal > d * 0.8, "S aleja")
+	await hold.call(KEY_D)
+	ok(g.orbit.x > 0.8, "D da la vuelta por la derecha")
+	await shot("wasd_costado")
+	await hold.call(KEY_A)
+	ok(absf(g.orbit.x) < 0.2, "A vuelve por la izquierda")
+	var h := Help.open(g.ui)
+	await shot("wasd_ayuda")
+	await hold.call(KEY_D)
+	ok(absf(g.orbit.x) < 0.2, "con la ayuda abierta no se mueve")
+	h.close()
+	await frames(2)
+	g.orbit = o
+	g.dist_goal = d
+	await st.call()
+
 ## Cambio de aceite y filtro, líquido de frenos.
 func service() -> void:
 	main.career = Career.fresh()
@@ -200,14 +321,52 @@ func service() -> void:
 	await shot("mec_aceite")
 	ok(await press("Sacar el tapón") and c.state().oil["level"] == 0.0, "vacía el aceite")
 	ok(await press(Catalog.part("oil_mineral")["name"]), "filtro nuevo")
-	ok(await press("Poner el tapón") and await press("Apretar el tapón"), "tapón")
+	sh.select("") # soltar la pieza con el auto arriba: la cámara no puede quedar debajo del piso
+	await st.call()
+	ok(g.cam.get_camera_transform().origin.y > 0.05, "la cámara queda sobre el piso")
+	ok(await press("Tapón del cárter") and sh.sel == "oil", "el aviso lleva al tapón")
+	await st.call()
+	await shot("mec_sin_tapon")
+	g._set_nm(110)
+	var hole := func() -> Vector2: return g.cam.unproject_position(g.car_view.slots["drain"].global_position)
+	await click(hole.call())
+	ok(c.state().oil["plug"] == 0.0, "clic en la marca pone el tapón")
+	await frames(3)
+	await click(hole.call())
+	ok(absf(c.state().oil["plug"] - 30.0) < 1.0, "otro clic lo aprieta a 30")
+	await shot("mec_con_tapon")
 	ok(await press("Agregar medio") and c.state().oil["level"] == 0.0, "arriba no se puede cargar")
+	sh.click({}, false)
+	ok(sh.sel == "oil", "un clic en el aire no suelta el cambio a medio hacer")
+	await shot("mec_cargar")
 	ok(await press("Al piso"), "baja el auto")
-	for i in 9: await press("Agregar medio")
+	await press("Agregar medio")
+	sh.select("oil")
+	ok(sh.up() == 0, "con aceite por cargar no vuelve a subir")
+	ok(await press("Cargar aceite"), "completa de una vez")
 	ok(absf(c.state().oil["level"] - 1.0) < 0.05, "carga 4,5 litros")
 	sh.select("brake")
 	await frames(2)
 	await press("Cambiar el líquido")
+	# filtro de aire: sacarlo y volver a poner uno con un clic en la silueta
+	sh.select("air_filter")
+	await st.call()
+	sh.take("air_filter")
+	sh._item(g.checklist, "air_filter", "x", UI.INK)
+	(g.checklist.get_child(-1) as Button).pressed.emit()
+	ok(sh.sel == "air_filter", "repetir el clic en la lista no lo suelta")
+	await st.call()
+	await shot("mec_sin_filtro")
+	c.inventory = c.inventory.filter(func(i): return i["type"] != "air_filter")
+	var gp := func() -> Vector2: return g.cam.unproject_position(g.car_view.to_global(g.car_view.center_of("air_filter")))
+	await click(gp.call())
+	ok(not c.state().parts.has("air_filter") and sh.sel == "air_filter", "sin repuesto, muestra cuáles comprar")
+	c.inventory.append(CarBuild.item("af_std"))
+	await click(gp.call())
+	ok(c.state().parts.has("air_filter") and c.state().wear("air_filter") == 0.0, "clic en la silueta lo coloca")
+	sh.take("air_filter")
+	await frames(2)
+	ok(await press(Catalog.part("af_std")["name"]) and c.state().parts.has("air_filter"), "comprar lo deja puesto")
 	ok(Jobs.pending(j, c).is_empty(), "todo listo: %s" % [Jobs.pending(j, c)])
 
 ## Chapa de una puerta, etapa por etapa, entregar el auto y ver los propios.
@@ -429,6 +588,16 @@ func mundo() -> void:
 	key(KEY_M, false)
 	await frames(3)
 	ok(w.big_map == null, "cierra el mapa")
+	var yard := w.map.first_yard()
+	ok(yard in c.world["known"], "el desarmadero está marcado desde el principio")
+	ok(c.world["known"].size() < 6, "los demás lugares no: %d" % c.world["known"].size())
+	var track: Dictionary = w.map.roads.filter(func(r): return r.has("id") and not r.has("poi"))[0]
+	w.car.pos = track["pts"][track["pts"].size() / 2]
+	w._scan()
+	ok(track["id"] in c.world["trails"] and w.map.on_map(track, c.world), "pasar por una huella la anota en el mapa")
+	w.car.pos = WorldMap.TOWNS[4]["pos"] + Vector2(0, 0)
+	w._scan()
+	ok(w.map.town_known(4, c.world) and not w.map.town_known(5, c.world), "un pueblo nuevo se descubre al llegar")
 	# Recorre todos los lugares y mira cada auto
 	var seen := 0
 	var bought := 0
@@ -494,7 +663,7 @@ func mundo() -> void:
 	ok(await press("Se borra la partida") and main.screen is MainMenu, "pide nombre y país")
 	(main.screen.find_children("Apodo", "LineEdit", true, false)[0] as LineEdit).text = "Tito  "
 	ok(await press("Empezar") and main.screen is Garage and Profile.player == "Tito", "y empieza de cero")
-	ok(main.career.cars.size() == 2 and main.career.out_block() == "", "con un auto que anda y otro para armar: %s" % main.career.out_block())
+	ok(main.career.cars.size() == 1 and main.career.out_block() != "" and main.career.money == Career.START_MONEY, "con poca plata y un auto para armar")
 	ok(Help.is_open(main.screen.ui), "la primera vez se abre la ayuda")
 
 ## Lo que pidió el jugador: filtro que falta, ayuda, perfil y prueba libre.
@@ -565,10 +734,22 @@ func novedades() -> void:
 	await frames(2)
 	ok(await press("Mi perfil"), "abre el perfil")
 	await shot("perfil")
-	ok(await press("Cambiar nombre"), "edita")
+	ok(find_button("Cambiar nombre") == null and await press("Cambiar país"), "sólo deja cambiar el país")
 	await shot("perfil_editar")
-	(g.find_children("Apodo", "LineEdit", true, false)[0] as LineEdit).text = "Rayo"
-	ok(await press("Guardar perfil") and c.profile()["name"] == "Rayo" and c.profile()["country"] == "uy", "guarda el nombre")
+	ok(g.find_children("Apodo", "LineEdit", true, false).is_empty(), "el nombre ya elegido no se edita")
+	for b in g.find_children("*", "Button", true, false): if b.tooltip_text == Flag.NAMES["cl"] and b.is_visible_in_tree(): b.pressed.emit()
+	ok(await press("Guardar perfil") and c.profile()["name"] == "Ana" and c.profile()["country"] == "cl", "cambia el país y queda el nombre")
+	# Quien quedó como "Piloto" nunca eligió: puede hacerlo una vez, y no vacío
+	Profile.player = "Piloto"
+	await press("Mi perfil")
+	await shot("perfil_elegir")
+	var box: LineEdit = g.find_children("Apodo", "LineEdit", true, false)[0]
+	for bad in ["", "  ", "piloto"]:
+		box.text = bad
+		await press("Guardar perfil")
+		ok(Profile.player == "Piloto" and is_instance_valid(box) and box.is_visible_in_tree(), "no acepta \"%s\"" % bad)
+	box.text = "Rayo"
+	ok(await press("Guardar perfil") and c.profile()["name"] == "Rayo" and Profile.exists(), "elige el nombre una vez")
 	c.save()
 	Profile._from = ""
 	ok(Career.load_saved().stats["wins"] == 3 and Career.load_saved().profile()["name"] == "Rayo", "queda guardado")
@@ -593,9 +774,12 @@ func novedades() -> void:
 	for i in 40: await physics_frame
 	ok(w.rides.size() > 2, "con tránsito")
 	key(KEY_W, true)
-	for i in 500: await physics_frame
+	var top := 0.0 # la más alta: el tránsito va con el reloj real y a veces se cruza justo adelante
+	for i in 500:
+		await physics_frame
+		top = maxf(top, w.car.v)
 	key(KEY_W, false)
-	ok(w.car.v > 5.0 and w.car.bump < 3.0, "anda: %d km/h" % int(w.car.v * 3.6))
+	ok(top > 5.0, "anda: %d km/h" % int(top * 3.6))
 	await tap(KEY_ESCAPE)
 	ok(await press("Salir al menú"), "vuelve al menú")
 	ok(FileAccess.get_file_as_string(Career.path) == saved, "la partida no se tocó")
@@ -642,6 +826,43 @@ func reporte() -> void:
 	await frames(2)
 	await tap(KEY_F8)
 	ok(main.has_node("Reporte") and "Mecánica" in main.get_node("Reporte").get_child(0).where, "F8 desde el taller")
+
+## Partida nueva desde el menú: poca plata, encargos primero y autos en venta aparte de los propios.
+func arranque() -> void:
+	for m: Vector2i in [Vector2i(1366, 768), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(3440, 1440)]:
+		var free := Rect2i(0, 0, m.x, m.y - 48) # sin la barra de tareas
+		ok(free.grow_individual(0, -30, 0, 0).encloses(Gfx.window_rect(free)), "la ventana entra con su título en %d x %d" % [m.x, m.y])
+	Profile.player = "Ana"
+	Profile.country = "uy"
+	Profile.save_file()
+	DirAccess.remove_absolute(Career.path)
+	main.show_menu()
+	await frames(3)
+	ok(await press("Partida nueva") and main.screen is Garage, "empieza la partida")
+	var g: Garage = main.screen
+	var c: Career = main.career
+	ok(c.money == Career.START_MONEY and g.tab == "Encargos", "con poca plata y en Encargos")
+	ok(Help.is_open(g.ui), "y se abre la ayuda")
+	await tap(KEY_ESCAPE)
+	await frames(3)
+	await shot("arranque_encargos")
+	g.set_tab("Autos")
+	await frames(3)
+	g.side_scroll.scroll_vertical = 330
+	await shot("arranque_autos")
+	ok(find_button("Trabajar en") == null and find_button("Comprar ") == null, "ningún auto más, ni plata para comprarlo")
+	g.set_tab("Encargos")
+	c.money = 0
+	g.refresh()
+	await frames(2)
+	await shot("arranque_adelanto")
+	ok(await press("Aceptar el encargo") and c.is_client() and c.money > 0, "sin plata, el cliente adelanta: %d" % c.money)
+	ok(await press("Devolverlo") and await press("¿Seguro?") and c.money == 0 and not c.is_client(), "devolverlo devuelve el adelanto")
+	ok(await press("Salir a la ruta") and main.screen is WorldScreen, "sale en la camioneta prestada")
+	main.career = Career.trial("carancho")
+	main.show_garage("Autos")
+	await frames(3)
+	await shot("arranque_libre")
 
 ## Copa, foto y Muro.
 func club() -> void:

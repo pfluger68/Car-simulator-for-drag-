@@ -99,17 +99,36 @@ func _init(m: WorldMap) -> void:
 	ring.append_array(back)
 	ring.append(Vector2(r[1]["pts"][0].x, r[0]["pts"][0].y))
 	_add(ring, 2.15, limit, 26, rng, false)
-	for t in WorldMap.TOWNS:
+	for i in WorldMap.TOWNS.size():
+		var t: Dictionary = WorldMap.TOWNS[i]
 		var nx: int = t["nx"]
 		var nz: int = t["nz"]
 		var o: Vector2 = t["pos"] - Vector2(nx, nz) * WorldMap.BLOCK / 2.0
 		var rects := [[0, 0, nx, nz], [1, 1, nx - 1, nz - 1], [0, 1, nx / 2 + 1, nz], [nx / 2, 0, nx, nz - 1]]
+		if i >= WorldMap.OLD_TOWNS: rects = rects.slice(0, 1) # en los pueblos chicos circula poca gente
 		for q in rects:
 			if q[2] - q[0] < 1 or q[3] - q[1] < 1: continue
 			var c := PackedVector2Array()
 			for e in [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]]: c.append(o + Vector2(e[0], e[1]) * WorldMap.BLOCK)
 			var n := maxi(1, int((q[2] - q[0] + q[3] - q[1]) / 5.0))
 			_add(c, 2.5, limit, n, rng, true)
+
+	for q in r.slice(3): # ida y vuelta entre pueblos, dando la vuelta a una manzana en cada punta
+		var go: PackedVector2Array = q["pts"]
+		if map.in_town(go[0], 2.0) < 0 or map.in_town(go[-1], 2.0) < 0: continue
+		var c := go.duplicate()
+		c.append_array(_turn(go[-1], go[-1] - go[-2]))
+		var home := go.duplicate()
+		home.reverse()
+		c.append_array(home)
+		c.append_array(_turn(go[0], go[0] - go[1]))
+		_add(c, 2.15, limit, 3, rng, false)
+
+func _turn(p: Vector2, dir: Vector2) -> PackedVector2Array: ## la manzana de la entrada, llegando con rumbo dir
+	var n := Vector2(signf(dir.x), 0) if absf(dir.x) > absf(dir.y) else Vector2(0, signf(dir.y))
+	var side := n.orthogonal().abs() * WorldMap.BLOCK
+	n *= WorldMap.BLOCK
+	return PackedVector2Array([p + n, p + n + side, p + side])
 
 func _add(center: PackedVector2Array, offset: float, limit: Callable, count: int, rng: RandomNumberGenerator, town: bool) -> void:
 	var models := ["tero", "nandu", "benteveo", "churrinche", "tero", "picaflor", "hornero", "calandria", "aguilucho", "chimango", "cardenal", "martineta", "cascarudo", "huron", "coipo"]

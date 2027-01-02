@@ -4,6 +4,7 @@ class_name CarMat
 static var _sh := {}
 static var _shared := {}
 static var _tex := {}
+static var _plates := {}
 
 static func tex(n: String) -> Texture2D:
 	if not _tex.has(n): _tex[n] = load("res://assets/texturas/%s.webp" % n)
@@ -27,7 +28,8 @@ const BASE := {
 	"trim": ["17181a", 0.0, 0.62, 0.0, 0.25, 9.0], "trimgloss": ["08090a", 0.0, 0.12, 0.0, 0.0, 1.0], "carbon": ["0d0e10", 0.35, 0.22, 0.0, 0.0, 1.0], "jamb": ["0c0c0d", 0.0, 0.85, 0.0, 0.0, 1.0], "inner": ["1c1d1f", 0.0, 0.8, 1.0, 0.0, 1.0],
 	"liner": ["070707", 0.0, 0.95, 0.0, 0.0, 1.0], "chrome": ["e6e9ec", 1.0, 0.05, 1.0, 0.0, 1.0], "alu": ["b9bcbf", 0.95, 0.34, 0.4, 0.1, 8.0], "headliner": ["8f8a80", 0.0, 0.95, 0.0, 0.3, 12.0], "carpet": ["1a1a1b", 0.0, 1.0, 0.0, 0.6, 14.0],
 	"seat": ["241f1c", 0.0, 0.55, 0.0, 0.25, 10.0], "seatside": ["2b2521", 0.0, 0.5, 0.0, 0.25, 10.0], "dash": ["1b1b1c", 0.0, 0.6, 0.0, 0.3, 14.0], "gauge": ["e9e4d3", 0.0, 0.4, 0.0, 0.0, 1.0], "leather": ["15120f", 0.0, 0.45, 0.0, 0.3, 14.0], "doorcard": ["282321", 0.0, 0.7, 0.0, 0.25, 10.0],
-	"under": ["1d1e1f", 0.2, 0.8, 1.0, 0.3, 5.0], "chassis": ["202123", 0.4, 0.55, 1.0, 0.2, 8.0], "battery": ["16181b", 0.0, 0.5, 0.0, 0.1, 8.0], "tank": ["2c2e30", 0.5, 0.5, 1.0, 0.1, 8.0], "exhaust": ["8c857c", 0.95, 0.42, 1.0, 0.1, 8.0], "steel": ["b4b7ba", 1.0, 0.3, 1.0, 0.05, 9.0],
+	"under": ["1d1e1f", 0.2, 0.8, 1.0, 0.3, 5.0], "chassis": ["202123", 0.4, 0.55, 1.0, 0.2, 8.0], "battery": ["16181b", 0.0, 0.5, 0.0, 0.1, 8.0], "batlid": ["24272b", 0.0, 0.42, 0.0, 0.08, 8.0], "batlabel": ["e2b21f", 0.0, 0.38, 0.0, 0.0, 1.0], "batok": ["2fae4a", 0.0, 0.15, 0.0, 0.0, 1.0], "sulfato": ["a9cfc4", 0.0, 0.95, 0.0, 0.6, 30.0],
+	"tank": ["2c2e30", 0.5, 0.5, 1.0, 0.1, 8.0], "exhaust": ["8c857c", 0.95, 0.42, 1.0, 0.1, 8.0], "steel": ["b4b7ba", 1.0, 0.3, 1.0, 0.05, 9.0],
 	"rimgold": ["b08a3a", 0.95, 0.28, 0.2, 0.04, 9.0], "rimwhite": ["e4e3dd", 0.1, 0.3, 0.6, 0.04, 9.0], "rimbronze": ["6a4a2c", 0.9, 0.34, 0.3, 0.04, 9.0], "rimred": ["9c1c16", 0.2, 0.3, 0.6, 0.04, 9.0], "whitewall": ["dedbd0", 0.0, 0.75, 0.0, 0.1, 9.0], "redline": ["b3201a", 0.0, 0.7, 0.0, 0.0, 1.0],
 	"vinilo": ["141415", 0.0, 0.55, 0.0, 0.6, 16.0], "lona": ["b9a987", 0.0, 0.95, 0.0, 0.7, 18.0], "wood": ["6b4526", 0.0, 0.5, 0.0, 0.5, 6.0], "bolso": ["6e4a2b", 0.0, 0.7, 0.0, 0.5, 10.0],
 	"tire": ["161617", 0.0, 0.88, 0.0, 0.55, 9.0], "tirelogo": ["202021", 0.0, 0.7, 0.0, 0.0, 1.0], "rimsteel": ["9ea2a5", 0.7, 0.42, 1.0, 0.08, 9.0], "rimalu": ["c9ccd0", 1.0, 0.22, 0.35, 0.04, 9.0], "rimdark": ["26282b", 0.85, 0.32, 0.35, 0.04, 9.0],
@@ -86,6 +88,22 @@ static func clear(col: Color, rough := 0.03) -> StandardMaterial3D:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.roughness = rough
 	m.metallic_specular = 0.7
+	return m
+
+## Patente con número propio. La altura de cada una sale de la malla.
+static func plate(mesh: Mesh, surface: int, sd: int) -> ShaderMaterial:
+	var key := "%d:%d" % [mesh.get_instance_id(), surface]
+	if not _plates.has(key):
+		var at := [Vector2.ZERO, Vector2.ZERO] # adelante y atrás: suma de alturas y cantidad
+		for v: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			if absf(v.x) > 0.17 and absf(v.x) < 0.21: at[0 if v.z > 0.0 else 1] += Vector2(v.y, 1)
+		_plates[key] = at.map(func(q): return q.x / maxf(q.y, 1.0))
+	var m := ShaderMaterial.new()
+	m.shader = shader("patente")
+	m.set_shader_parameter("sheet", tex("patentes"))
+	m.set_shader_parameter("front", _plates[key][0])
+	m.set_shader_parameter("back", _plates[key][1])
+	m.set_shader_parameter("num", absi(sd) % 32)
 	return m
 
 static func fixed(n: String) -> Material: ## los que no cambian con el estado

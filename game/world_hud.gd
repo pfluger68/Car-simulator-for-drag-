@@ -9,6 +9,8 @@ var goal := Vector2.INF
 var _segs: Array = []
 var _at := Vector2.INF
 
+func stale() -> void: _at = Vector2.INF ## hay algo nuevo para dibujar
+
 func _process(_dt: float) -> void:
 	if goal != Vector2.INF and screen.here().distance_to(goal) < 45.0:
 		goal = Vector2.INF
@@ -17,9 +19,11 @@ func _process(_dt: float) -> void:
 	if _at == Vector2.INF or _at.distance_to(screen.here()) > 120.0:
 		_at = screen.here()
 		_segs = []
+		var reach := R / ZOOM + 180.0
 		for r in screen.map.roads:
+			if not r["box"].grow(reach).has_point(_at) or not screen.map.on_map(r, screen.career.world): continue
 			var pts: PackedVector2Array = r["pts"]
-			for i in pts.size() - 1: if pts[i].distance_to(_at) < R / ZOOM + 180.0: _segs.append([pts[i], pts[i + 1], r["kind"]])
+			for i in pts.size() - 1: if pts[i].distance_to(_at) < reach: _segs.append([pts[i], pts[i + 1], r["kind"]])
 	queue_redraw()
 
 func _text(p: Vector2, t: String, s: int, col := UI.INK, w := "Bold", right := false) -> void:
@@ -70,7 +74,7 @@ func _draw() -> void:
 	for q in screen.map.pois:
 		if not q["id"] in screen.career.world["known"]: continue
 		var p: Vector2 = px.call(q["pos"])
-		if p.distance_to(c) < R - 5: draw_circle(p, 5, UI.YELLOW if q["kind"] in ["taller", "pista"] else UI.INK)
+		if p.distance_to(c) < R - 5: draw_circle(p, 5, UI.YELLOW if q["kind"] in ["taller", "pista"] or q["id"] == screen.map.first_yard() else UI.INK)
 	for id in screen.others:
 		if not screen.others[id].has("pos"): continue
 		draw_circle(c + (px.call(screen.others[id]["pos"]) - c).limit_length(R - 6), 6, Color("6fb7e8"))

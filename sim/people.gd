@@ -4,7 +4,7 @@ class_name People
 
 const WALK := 38.3 # media manzana hasta el centro de la vereda
 const SHIRTS := ["#a83a2c", "#e4dcc8", "#2f5f8c", "#d8a13a", "#3c4347", "#4c7a55", "#8a5a7a", "#b8b2a4", "#6b88a0", "#7a4a2c"]
-const KEEPER := {"desarmadero": Vector2(-27, 27.5), "corralon": Vector2(-24, 26.5), "granja": Vector2(-24, -14.5), "casa": Vector2(-3, -5.5), "estancia": Vector2(4, -24.5), "clasicos": Vector2(0, -10.5), "pista": Vector2(-20, -13)}
+const KEEPER := {"desarmadero": Vector2(-27, 27.5), "corralon": Vector2(-24, 26.5), "granja": Vector2(-24, -14.5), "casa": Vector2(-3, -5.5), "cochera": Vector2(-1, -4.8), "estancia": Vector2(4, -24.5), "clasicos": Vector2(0, -10.5), "pista": Vector2(-20, -13)}
 
 static var _cache := {}
 

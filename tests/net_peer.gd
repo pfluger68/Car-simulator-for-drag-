@@ -12,7 +12,7 @@ func run() -> void:
 	await frames(3)
 	main.career = Career.fresh()
 	var c: Career = main.career
-	c.player_name = {"host": "Ana", "b": "Beto\n<b>", "c": "Caro"}[role]
+	c.player_name = {"host": "Ana", "b": "Beto\n<b>", "c": "beto<b>"}[role]
 	c.money = 90000
 	c.machine("bore")
 	c.machine("crank")
@@ -24,13 +24,24 @@ func run() -> void:
 	main.show_garage("En línea")
 	await frames(2)
 	var net: Net = main.net
+	var mark := a[0] + "/b_adentro"
+	if role == "c": ok(await wait(func(): return FileAccess.file_exists(mark), 30), "espera a que entre el segundo") # si no, el orden depende de la carga de la PC
 	if role == "host": ok(net.host(c.profile(), port) == "", "crea la sala")
 	else: ok(net.join("127.0.0.1:%d" % port, c.profile()) == "", "se conecta")
-	ok(await wait(func(): return net.players.size() == 3, 15), "ven a los tres jugadores")
+	if role == "b":
+		ok(await wait(func(): return net.players.size() >= 2, 15), "entra segundo")
+		FileAccess.open(mark, FileAccess.WRITE).close()
+	ok(await wait(func(): return net.players.size() == 3, 30), "ven a los tres jugadores")
 	var ids := {}
 	for id in net.players: ids[net.players[id]["name"]] = id
 	ok(ids.has("Beto<b>"), "el nombre llega limpio")
+	ok(ids.has("beto<b> 2"), "al segundo con el mismo nombre se le agrega un número")
+	if role == "c":
+		var other := c.profile()
+		other["name"] = "Ana"
+		net._where.rpc_id(1, other)
 	await create_timer(1.2).timeout
+	ok(net.players.has(ids["beto<b> 2"]) and net.name_of(ids["beto<b> 2"]) == "beto<b> 2", "adentro de la sala no se cambia de nombre")
 	# Muro: cada uno publica y los otros lo ven
 	var im := Image.create(1280, 720, false, Image.FORMAT_RGB8)
 	im.fill(Color("355c7d"))
@@ -93,7 +104,7 @@ func run() -> void:
 	print("GANADOR %s %s" % [role, net.name_of(r.verdict.get("winner", 0))])
 	print("PLATA %s %d" % [role, c.money])
 	ok(c.money == {"host": 5200, "b": 4800, "c": 5000}[role], "la apuesta se liquida")
-	ok(net.chat_log.any(func(m): return m == "Caro: hola a todos"), "llega la charla")
+	ok(net.chat_log.any(func(m): return m == "beto<b> 2: hola a todos"), "llega la charla")
 	await create_timer(0.5).timeout
 	main.show_garage("En línea")
 	await create_timer(1.0).timeout

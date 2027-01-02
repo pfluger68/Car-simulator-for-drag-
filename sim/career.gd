@@ -12,7 +12,7 @@ var player_name := "Piloto"
 var demo := false     # prueba libre: no se guarda
 var stats := {"races": 0, "wins": 0, "net_races": 0, "net_wins": 0, "km": 0.0, "top": 0.0, "did": [],
 	"jobs": 0, "posts": 0, "album": {}, "goals": [], "cups": {}, "season": {}, "season_log": [], "friends": {}}
-var world := {"day": 0.3, "known": ["taller", "pista"], "bought": [], "haggled": [], "searched": [], "jobs": [], "jobs_seen": [], "rep": 0}
+var world := {"day": 0.3, "known": ["taller", "pista"], "trails": [], "towns": [], "bought": [], "haggled": [], "searched": [], "jobs": [], "jobs_seen": [], "rep": 0}
 var inventory: Array = []
 var beaten := 0
 var best_et := 0.0
@@ -63,7 +63,19 @@ static func fresh() -> Career:
 	c.add_car("tero", true)
 	return c
 
-## Con un Tero que anda pero pide mantenimiento, y un segundo auto para armarle el motor.
+## Partida nueva: poca plata y un Picaflor viejo que no anda. Se empieza con encargos;
+## los repuestos que vienen con él no valen casi nada, para que no sean plata fácil.
+const START_MONEY := 150
+static func from_scratch() -> Career:
+	var c := Career.new()
+	c.money = START_MONEY
+	c.car_id = c.add_car("picaflor", true)
+	c.car()["state"] = CarBuild.generate("picaflor", 21, 0.6, 0.45)
+	c.sync()
+	for it in c.inventory: it["junk"] = true
+	return c
+
+## Con un Tero que anda y un segundo auto para armarle el motor. La usan las pruebas.
 static func fresh_running() -> Career:
 	var c := Career.new()
 	c.money = 1500
@@ -85,7 +97,6 @@ static func trial(model_id: String) -> Career:
 	rng.seed = 7
 	c.cars[model_id] = {"model": model_id, "color": Catalog.car(model_id)["color"], "body": 1.0, "parts": {"gearbox": "gb_4c", "diff": "df_373", "tires": "ti_street", "suspension": "su_std"}, "engine": used_engine(Catalog.car(model_id)["engine"], 0.03, false, rng), "state": CarBuild.generate(model_id, 7, 1.0, 0.0, "", "ri_estrella")}
 	c.beaten = Catalog.rivals().size() - 1
-	c.world["known"] = WorldMap.get_map().pois.map(func(q): return q["id"])
 	c.sync(model_id)
 	return c
 
@@ -139,7 +150,7 @@ func buy(part_id: String, engine_id: String, size := 0.0) -> Dictionary:
 
 func resale(item: Dictionary) -> int:
 	if item["used"]: return 0
-	return int(Catalog.price(item["id"], item["engine"]) * 0.45 * (1.0 - clampf(item["wear"], 0.0, 0.8)))
+	return int(Catalog.price(item["id"], item["engine"]) * (0.04 if item.get("junk", false) else 0.45) * (1.0 - clampf(item["wear"], 0.0, 0.8)))
 
 func sell(item: Dictionary) -> void:
 	money += resale(item)

@@ -111,6 +111,29 @@ static func row(parent: Control, a: String, b: String, col := INK) -> void:
 	h.add_child(label(b, 20, col, "SemiBold"))
 	parent.add_child(h)
 
+## Renglón con casilla: tildada en verde si ya está hecho.
+static func tick(parent: Control, text: String, done: bool) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 9)
+	var box := Panel.new()
+	box.custom_minimum_size = Vector2(22, 22)
+	box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var s := sb(Color(GREEN, 0.22) if done else Color(0, 0, 0, 0.25), GREEN if done else DIM, 0)
+	s.set_border_width_all(2)
+	box.add_theme_stylebox_override("panel", s)
+	if done:
+		var v := Line2D.new()
+		v.points = PackedVector2Array([Vector2(5, 11), Vector2(9.5, 16), Vector2(17, 6)])
+		v.width = 3.0
+		v.default_color = GREEN
+		v.antialiased = true
+		box.add_child(v)
+	h.add_child(box)
+	var l := label(text, 20, GREEN if done else INK, "Medium", true)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	parent.add_child(h)
+
 static func money(n: int) -> String:
 	var s := str(absi(n))
 	var out := ""

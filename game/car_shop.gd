@@ -164,10 +164,8 @@ func guide() -> String:
 func jobs_box() -> void:
 	var j := Jobs.of_car(g.career.car_id, g.career)
 	if j.is_empty(): return
-	g._head("Pedido de %s" % j["client"])
-	for t in j["tasks"]:
-		var ok := Jobs.done(t, g.career.car())
-		side().add_child(UI.label(("✓  " if ok else "·  ") + Jobs.task_text(t, cb()), 20, UI.GREEN if ok else UI.INK, "Medium", true))
+	g._head(("Pedido de %s" % j["client"]).replace(" de el ", " del "))
+	g.job_steps(j)
 
 ## Lo que está afuera del auto o del motor. Tocar un renglón lleva a esa pieza.
 func missing_box() -> void:

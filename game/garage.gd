@@ -353,6 +353,7 @@ func refresh() -> void:
 		"Picadas": _panel_races()
 		"Encargos": _panel_jobs()
 		"En línea": _panel_online()
+	if tab in ["Motor", "Rectificadora"] or tab in ["Mecánica", "Chapa"] and shop.sel != "": shop.jobs_box() # el pedido queda a la vista mientras se trabaja
 	if tab in ["Mecánica", "Chapa"]: redo_list()
 	elif left_panel.visible: _fill_checklist()
 
@@ -914,7 +915,7 @@ func _panel_jobs() -> void:
 	_head("En el taller")
 	if career.world["jobs"].is_empty(): side.add_child(UI.label("Ningún auto de cliente.", 20, UI.DIM))
 	for j in career.world["jobs"]:
-		_job_text(j, today, career.state(j["car"]))
+		_job_text(j, today)
 		var left := Jobs.pending(j, career)
 		if career.car_id != j["car"]: side.add_child(UI.button("Trabajar en este auto", func():
 			_use_car(j["car"])
@@ -930,7 +931,8 @@ func _panel_jobs() -> void:
 			_use_car(career.car_id), left.is_empty())
 		bt.disabled = not left.is_empty()
 		side.add_child(bt)
-		if not left.is_empty(): side.add_child(UI.label("Falta: %s" % left[0] + (" Y %d cosas más." % (left.size() - 1) if left.size() > 1 else ""), 18, UI.DIM, "Medium", true))
+		var more := Jobs.extras(j, career)
+		if not more.is_empty(): side.add_child(UI.label("Además, antes de entregarlo: %s" % more[0] + (" Y %d cosas más." % (more.size() - 1) if more.size() > 1 else ""), 18, UI.YELLOW, "Medium", true))
 		side.add_child(UI.confirm("Devolverlo sin terminar", "¿Seguro? " + ("Devolvés el adelanto" if int(j.get("advance", 0)) > 0 else "No cobrás nada"), func():
 			Jobs.drop(j, career)
 			_use_car(career.car_id)))
@@ -957,11 +959,19 @@ func _panel_jobs() -> void:
 		say("Empieza otro día.")
 		refresh()))
 
-func _job_text(j: Dictionary, today: int, cb: CarBuild = null) -> void:
+## El pedido con casillas: tildado lo hecho, vacío lo pendiente.
+func job_steps(j: Dictionary) -> void:
+	var st := Jobs.steps(j, career.cars[j["car"]])
+	var n := st.filter(func(s): return s[1]).size()
+	side.add_child(UI.label("Todo lo que pidió está hecho" if n == st.size() else "Hecho: %d de %d" % [n, st.size()], 18, UI.GREEN if n == st.size() else UI.DIM))
+	for s in st: UI.tick(side, s[0], s[1])
+
+func _job_text(j: Dictionary, today: int) -> void:
 	var left := int(j["until"]) - today
 	UI.row(side, j["client"].left(1).to_upper() + j["client"].substr(1), UI.money(int(j["pay"])), UI.GREEN)
 	side.add_child(UI.label("%s %s" % [Catalog.car(j["model"])["name"], Jobs.COLOR_NAME[j["color"]]], 20, UI.INK, "SemiBold"))
-	side.add_child(UI.label(Jobs.text(j, cb), 20, UI.INK, "Medium", true))
+	if j.has("car"): job_steps(j)
+	else: side.add_child(UI.label(Jobs.text(j), 20, UI.INK, "Medium", true))
 	if int(j.get("advance", 0)) > 0: side.add_child(UI.label("Ya te adelantó %s." % UI.money(int(j["advance"])), 18, UI.DIM))
 	side.add_child(UI.label("Vence hoy" if left <= 0 else "Vence mañana" if left == 1 else "Quedan %d días" % left, 18, UI.RED if left <= 0 else UI.DIM))
 

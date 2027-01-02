@@ -664,8 +664,11 @@ func test_jobs() -> void:
 			ok(Jobs.take(j, c), "toma")
 			ok(not Jobs.pending(j, c).is_empty() and Jobs.deliver(j, c) == -1, "sin arreglar no se entrega: " + Jobs.text(j))
 			ok(Jobs.penalty(j, c) == 0, "recién llegado no hay descuento")
+			var st := Jobs.steps(j, c.cars[j["car"]])
+			ok(st.size() >= j["tasks"].size() and st.any(func(s): return not s[1]), "recién llegado quedan casillas vacías: %s" % [st])
 			var m0 := c.money
 			solve(j, c)
+			ok(Jobs.steps(j, c.cars[j["car"]]).all(func(s): return s[1]), "arreglado queda todo tildado")
 			var left := Jobs.pending(j, c)
 			ok(left.is_empty(), "queda listo: %s" % [left])
 			ok(Jobs.penalty(j, c) == 0, "sin descuento por arreglarlo bien")
@@ -675,6 +678,22 @@ func test_jobs() -> void:
 	print("100 encargos: ganancia media %d, la peor %d" % [gain_all / 100, int(worst)])
 	near(gain_all / 100.0, 40, 700, "ganancia media por encargo")
 	ok(worst > -30.0, "ningún encargo da pérdida haciéndolo a mano: %d" % int(worst))
+	# Se tilda pieza por pieza, y se destilda si se afloja
+	var p := Jobs.make(55, 0)
+	c.world["day"] = 55.0
+	p["tasks"] = [{"k": "slot", "slots": ["pads_fl", "pads_fr"], "hint": false}, {"k": "panel", "panels": ["hood", "door_l"]}, {"k": "fit", "type": "shock", "id": "sh_sport"}]
+	Jobs.take(p, c)
+	var ticks := func() -> Array: return Jobs.steps(p, c.cars[p["car"]]).map(func(s): return s[1])
+	ok(ticks.call() == [false, false, false, false, false], "cinco casillas vacías")
+	var pb := c.state(p["car"])
+	CarShop.swap(pb, "pads_fl", CarBuild.item(CarBuild.DEFAULTS["pads"]))
+	pb.finish("door_l")
+	CarShop.swap(pb, "shock_fl", CarBuild.item("sh_sport"))
+	ok(ticks.call() == [true, false, false, true, false], "sólo lo hecho queda tildado: %s" % [ticks.call()])
+	ok(Jobs.steps(p, c.cars[p["car"]])[4][0].ends_with("Van 1 de 4."), "cuenta las ruedas hechas")
+	pb.parts.erase("pads_fl")
+	ok(not ticks.call()[0], "si se saca la pieza se destilda")
+	Jobs.drop(p, c)
 	# Robarle piezas al cliente se paga
 	var k := Jobs.make(60, 0)
 	c.world["day"] = 60.0

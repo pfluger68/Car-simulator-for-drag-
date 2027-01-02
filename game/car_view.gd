@@ -113,6 +113,7 @@ func _shell() -> void:
 		if n in ["interior", "under", "frame"]: mi.visibility_range_end = 60.0 if n != "frame" else 0.0
 		if n in ["interior", "under"]: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if n == "interior" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if n == "muffler": mi.visible = false
+		if n == "under": _read_under(mi)
 		if pickable and CarBuild.PANEL_LABEL.has(n): _body(mi, "panel", n, 2)
 	s.free()
 
@@ -138,6 +139,31 @@ func _wide(id: String, radius: float) -> void:
 	b.add_child(sh)
 	slots[id].add_child(b)
 
+## De los bajos salen el lugar de la batería y el radiador, el depósito, el tanque y el escape, que son una sola malla.
+var _under := {} # material -> AABB
+func _read_under(mi: MeshInstance3D) -> void:
+	var by := {} # nombre -> caras
+	for s in mi.mesh.get_surface_count():
+		var n: String = mi.mesh.surface_get_material(s).resource_name
+		if not n in (["battery", "tank", "alu", "trim", "exhaust"] if pickable else ["battery"]): continue
+		var a := mi.mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		if n == "battery":
+			var b := AABB(v[0], Vector3.ZERO)
+			for q in v: b = b.expand(q)
+			_under[n] = b
+			continue
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		for i in range(0, ix.size(), 3):
+			var q := v[ix[i]]
+			var t := "Caño de escape" if n == "exhaust" else "Tanque de nafta" if q.z < 0.0 else "Depósito de refrigerante" if n == "tank" or q.z < L / 2 - 0.35 else "Radiador"
+			if not by.has(t): by[t] = PackedVector3Array()
+			for k in 3: by[t].append(v[ix[i + k]])
+	for t in by:
+		var sh := ConcavePolygonShape3D.new()
+		sh.set_faces(by[t])
+		mi.add_child(EngineView.name_body(t, sh))
+
 func refresh_panel(p: String) -> void:
 	var mi: MeshInstance3D = panels[p]
 	var d: Dictionary = state.panels.get(p, {})
@@ -148,7 +174,8 @@ func refresh_panel(p: String) -> void:
 	for s in mi.mesh.get_surface_count():
 		var n: String = mi.mesh.surface_get_material(s).resource_name
 		var m: Material
-		match n:
+		match n if p != "under" or not n in ["battery", "chrome"] else "off":
+			"off": m = Battery.hidden()
 			"paint", "paintin":
 				if pm == null or n == "paintin":
 					pm = CarMat.paint(Color(d.get("color", state.color)), {"rust": bad if d.has("rust") else low * 0.5, "dent": d.get("dent", 0.0), "fade": d.get("fade", low * 0.8), "stage": int(d.get("stage", 0)), "dirt": state.dirt * 0.8, "seed": sd}, state.look() if n == "paint" else {}, Vector4(L, body["height"], body["belt"], (front_z + rear_z) / 2.0))
@@ -197,7 +224,9 @@ func refresh_slots() -> void:
 		state.parts.erase(id)
 		if slots.has(id): _as_ghost(slots[id])
 	if pickable:
-		for id in slots: if id != "puente": for mi: MeshInstance3D in ([slots[id]] if slots[id] is MeshInstance3D else slots[id].find_children("*", "MeshInstance3D", true, false)): _body(mi, "slot", id, 1)
+		for id: String in slots: for mi: MeshInstance3D in ([slots[id]] if slots[id] is MeshInstance3D else slots[id].find_children("*", "MeshInstance3D", true, false)):
+			if id.begins_with("puente"): mi.add_child(EngineView.name_body("Puente trasero" if id == "puente" else "Punta de eje", mi.mesh.create_trimesh_shape())) # no se sacan
+			else: _body(mi, "slot", id, 1)
 		_wide("drain", 0.035) # es muy chico para acertarle con el mouse
 		for id in slots: if CarBuild.BOLTS.has(CarBuild.type_of(id)) and not id in ghosts: _bolts(id)
 
@@ -295,13 +324,13 @@ func _loose() -> void:
 	if state.parts.has("fuel_filter"):
 		_add("fuel_filter", hull, [Geo.inst(Geo.cyl(0.024, 0.075), CarMat.worn("alu", state.wear("fuel_filter"))), Geo.inst(Geo.cyl(0.006, 0.14), CarMat.worn("steel"))])
 		slots["fuel_filter"].transform = Geo.at(W - 0.58, 0.56, zf + 0.42 if not mid() else rear_z - R - 0.18, Vector3(90, 0, 0))
+	var tray := Battery.tray()
+	tray.position = battery_at()
+	hull.add_child(tray)
+	_nuts.append(tray)
 	if state.parts.has("battery"):
-		var w := state.wear("battery")
-		var n := [Geo.inst(Geo.rbox(0.17, 0.17, 0.23, 0.012, 0.006), CarMat.worn("battery", w * 0.6))]
-		for z in [-0.07, 0.07]: n.append(Geo.inst(Geo.cyl(0.011, 0.02), CarMat.worn("steel", w), Geo.at(0, 0.094, z)))
-		n.append(Geo.inst(Geo.box(0.10, 0.002, 0.12, 0.001), CarMat.fixed("plate"), Geo.at(0, 0.0865, 0)))
-		_add("battery", hull, n)
-		slots["battery"].position = Vector3(-(W - 0.60), 0.60, zf + 0.29 if not mid() else rear_z - R - 0.20)
+		_add("battery", hull, [Battery.make(state.wear("battery"))])
+		slots["battery"].position = battery_at()
 	if state.parts.has("belt"):
 		var z := ez + len_ + 0.012
 		var pts := []
@@ -314,6 +343,36 @@ func _loose() -> void:
 		slots["drain"].position = Vector3(0.0, ey() - -_eng.position.y, ez + len_ * 0.35)
 		if state.oil["plug"] < 0.0: # afuera: queda la marca amarilla de dónde va
 			_as_ghost(slots["drain"])
+
+## Contra el torpedo, como la dibuja el modelo, si el motor deja lugar al costado. Si no, adelante del motor.
+## Con motor central va atrás, al lado de la caja.
+func battery_at() -> Vector3:
+	if mid(): return Vector3(-(W - 0.60), 0.575, rear_z - R - 0.20)
+	var at := _beside()
+	if _room: return at
+	var ahead := engine_z() + (engine_view.length if engine_view else 0.6) + 0.18
+	var most := L / 2 - 0.345 # el radiador
+	if ahead > most + 0.09: return at # en los muy chicos no entra
+	at.z = minf(ahead, most)
+	at.y = minf(at.y, hood_y(at.z + 0.11) - 0.19)
+	return at
+
+var _room := true # entra al costado del motor
+func _beside() -> Vector3:
+	var at: Vector3 = _under["battery"].get_center() if _under.has("battery") else Vector3(0, 0.60, L / 2 - body["hood"] * L + 0.19)
+	at.x = -(W - 0.58) # pegada al guardabarros
+	return at
+
+func _check_room() -> void:
+	var box := AABB(_beside() - Vector3(0.085, 0.09, 0.125), Vector3(0.20, 0.205, 0.25))
+	_room = true
+	for mi: MeshInstance3D in engine_view.find_children("*", "MeshInstance3D", true, false):
+		var xf := hull.global_transform.affine_inverse() * mi.global_transform if is_inside_tree() else engine_view.transform * mi.transform
+		if not (xf * mi.get_aabb()).intersects(box): continue
+		for q in mi.mesh.get_faces():
+			if box.has_point(xf * q):
+				_room = false
+				return
 
 func hood_y(z: float) -> float: return lerpf(body["belt"] + 0.01, body["tail"], clampf((L / 2 - body["deck"] * L - z) / 1.2, 0.0, 1.0)) if mid() else lerpf(body["belt"] + 0.02, body["nose"], clampf((z - (L / 2 - body["hood"] * L)) / (body["hood"] * L), 0.0, 1.0))
 
@@ -353,7 +412,7 @@ func _bolts(id: String) -> void:
 		"shock": for k in 3: pos.append(Vector3(s * (-0.17 + cos(TAU * k / 3) * 0.028), 0.305, sin(TAU * k / 3) * 0.028))
 		"arm": for z in [-0.13, 0.13]: pos.append(Vector3(s * -0.37, -0.125, z * 1.28))
 		"muffler": for z in [-0.27, 0.27]: pos.append(center_of(id) + Vector3(0.05, 0, z))
-		"battery": for z in [-0.07, 0.07]: pos.append(slots[id].position + Vector3(0, 0.108, z))
+		"battery": for z in [-Battery.POST_Z, Battery.POST_Z]: pos.append(slots[id].position + Vector3(Battery.POST_X, 0.108, z))
 	var list := []
 	for k in pos.size():
 		var n := MeshInstance3D.new()
@@ -471,10 +530,16 @@ func mount_engine(b: EngineBuild) -> void:
 		_eng = q if first else _eng.merge(q)
 		first = false
 	engine_view.position = Vector3(0, ey(), engine_z() + engine_view.length / 2)
+	_check_room()
+	if pickable: engine_view.name_parts()
 	var bx := put("caja", Transform3D(Basis.IDENTITY, Vector3(0, 0, -engine_view.length / 2)), 0.2)
 	engine_view.add_child(bx)
+	if pickable: bx.add_child(EngineView.name_body("Caja de cambios", bx.mesh.create_trimesh_shape()))
 	var z0 := engine_z() - 0.68
-	if not mid(): engine_view.add_child(Geo.inst(Geo.tube([Vector3(0, 0, z0) - engine_view.position + Vector3(0, ey(), 0), Vector3(0, R, rear_z + 0.18) - engine_view.position], 0.032), CarMat.worn("chassis", 0.2)))
+	if not mid():
+		var shaft := Geo.inst(Geo.tube([Vector3(0, 0, z0) - engine_view.position + Vector3(0, ey(), 0), Vector3(0, R, rear_z + 0.18) - engine_view.position], 0.032), CarMat.worn("chassis", 0.2))
+		engine_view.add_child(shaft)
+		if pickable: shaft.add_child(EngineView.name_body("Cardán", shaft.mesh.create_trimesh_shape()))
 	refresh_slots()
 
 func open_hood(on: bool, animate := true) -> void:

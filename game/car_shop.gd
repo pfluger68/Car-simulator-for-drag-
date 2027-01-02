@@ -677,7 +677,9 @@ func click(h: Dictionary, right: bool) -> void:
 	var id: String = h.get("panel", "") if body_tab() else h.get("slot", "")
 	if id == "":
 		if _pending(): g.say("Terminá a la derecha lo que empezaste. Para soltarlo, tocá Escape.")
-		elif sel != "": select("")
+		else:
+			if sel != "": select("")
+			if h.get("motor", false): g.say("%s: se pone y se saca en la pestaña Motor." % h["name"])
 		return
 	if id == "drain":
 		if sel != "oil": select("oil")
@@ -691,7 +693,7 @@ func click(h: Dictionary, right: bool) -> void:
 
 func hover(h: Dictionary) -> String:
 	var id: String = h.get("panel", "") if body_tab() else h.get("slot", "")
-	if id == "": return ""
+	if id == "": return h.get("name", "")
 	if body_tab(): return "%s  %d %%" % [CarBuild.PANEL_LABEL[id], int(round(cb().quality(id) * 100))]
 	if id == "drain":
 		var nm: float = cb().oil["plug"]

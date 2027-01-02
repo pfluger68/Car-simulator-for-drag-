@@ -47,6 +47,8 @@ En el menú principal y en la pausa del mapa se elige calidad Baja, Media, Alta 
 | Clic | Colocar pieza, apretar tornillo, seleccionar |
 | Clic derecho | Sacar la pieza |
 | Arrastrar / rueda | Girar la vista / acercar |
+| W / S | Acercarse / alejarse |
+| A / D | Dar la vuelta alrededor del auto o del motor |
 | R | Dar vuelta el motor |
 | E | Subir o bajar el elevador |
 

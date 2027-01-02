@@ -141,6 +141,7 @@ func mecanica() -> void:
 		await frames(3)
 	await st.call()
 	await shot("mec_inicio")
+	await walk_keys(g, st)
 	ok(await press("Revisión completa") and c.state().seen.has("pads_fl"), "revisa el auto")
 	await shot("mec_revisado")
 	sh.select("wheel_fl")
@@ -176,6 +177,39 @@ func mecanica() -> void:
 	await frames(2)
 	ok(await press(Catalog.part("bp_std")["name"]) and c.state().wear("pads_fr") == 0.0 and c.state().is_tight("wheel_fr"), "el ayudante hace el otro lado")
 	ok(Jobs.done(j["tasks"][0], c.car()), "las pastillas quedan como pidió")
+
+## La cámara del taller con W, A, S, D.
+func walk_keys(g: Garage, st: Callable) -> void:
+	var hold := func(k: Key) -> void:
+		key(k, true)
+		await frames(2)
+		for i in 20: g._process(0.05)
+		key(k, false)
+		await frames(2)
+		for i in 20: g._process(0.05)
+	var o := g.orbit
+	var d := g.dist_goal
+	g.orbit = Vector2(0.0, 0.45)
+	await hold.call(KEY_W)
+	ok(g.dist_goal < d * 0.5, "W acerca: de %.1f a %.1f m" % [d, g.dist_goal])
+	ok(g.focus.z > g.focus_goal.z + 1.0, "de frente se llega al motor")
+	await shot("wasd_motor")
+	await hold.call(KEY_S)
+	ok(g.dist_goal > d * 0.8, "S aleja")
+	await hold.call(KEY_D)
+	ok(g.orbit.x > 0.8, "D da la vuelta por la derecha")
+	await shot("wasd_costado")
+	await hold.call(KEY_A)
+	ok(absf(g.orbit.x) < 0.2, "A vuelve por la izquierda")
+	var h := Help.open(g.ui)
+	await shot("wasd_ayuda")
+	await hold.call(KEY_D)
+	ok(absf(g.orbit.x) < 0.2, "con la ayuda abierta no se mueve")
+	h.close()
+	await frames(2)
+	g.orbit = o
+	g.dist_goal = d
+	await st.call()
 
 ## Cambio de aceite y filtro, líquido de frenos.
 func service() -> void:

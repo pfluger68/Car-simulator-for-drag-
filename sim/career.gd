@@ -210,8 +210,7 @@ func add_found(f: Dictionary) -> String:
 	return key
 
 static func state_of_found(f: Dictionary) -> CarBuild:
-	var fine: bool = f["class"] in ["coleccion", "alta"]
-	return CarBuild.generate(f["model"], int(f["seed"]), f["body"], clampf(1.05 - f["body"], 0.05, 0.9), f["color"], "ri_plato" if f["class"] == "clasico" else "ri_rayos" if fine and int(f["seed"]) % 2 == 0 else "ri_doble" if fine else "ri_chapa")
+	return CarBuild.generate(f["model"], int(f["seed"]), f["body"], clampf(1.05 - f["body"], 0.05, 0.9), f["color"])
 
 static func value_of(model_id: String, body: float, wear: float, engine_ok: bool, tuned := false) -> int:
 	var c := Catalog.car(model_id)

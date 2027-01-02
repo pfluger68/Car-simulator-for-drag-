@@ -1,6 +1,7 @@
 """Arma cada auto en paneles y lo guarda en assets/autos/<id>.glb.  python armar.py [id...]"""
 import json, sys, os
 from carroceria import *
+import detalles
 from shapely.affinity import scale as sscale, rotate as srot, translate as stra
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
@@ -16,11 +17,12 @@ def build(id):
     zdf = s.zc - .06 - (.10 if mod else .02); zcab = s.Z(b['roof_b'])
     door_len = (min(1.02, s.fz - s.rz) if d4 else 1.18)
     if pick: door_len = s.zc - s.Z(b['deck']) - .02
-    zdf = min(zdf, s.fz - s.Ra - .10); zd1 = zdf - door_len
+    zdf = min(zdf, s.fz - s.Raf - .10); zd1 = zdf - door_len
     if not d4 and not pick: zd1 = max(zd1, s.rz + s.Ra * .55)
     zd2 = max(zd1 - .82, s.rz - .02) if d4 else zd1
-    sdf, sd1, sd2 = Zs(zdf), Zs(zd1), Zs(zd2); saf0, saf1 = Zs(s.fz + s.Ra), Zs(s.fz - s.Ra); sar0, sar1 = Zs(s.rz + s.Ra), Zs(s.rz - s.Ra)
-    arch = unary_union([Point(Zs(z), s.R).buffer(s.Ra, 48) for z in (s.fz, s.rz)] + [box(Zs(z + s.Ra), -1, Zs(z - s.Ra), s.R) for z in (s.fz, s.rz)])
+    sdf, sd1, sd2 = Zs(zdf), Zs(zd1), Zs(zd2); saf0, saf1 = Zs(s.fz + s.Raf), Zs(s.fz - s.Raf); sar0, sar1 = Zs(s.rz + s.Ra), Zs(s.rz - s.Ra)
+    ejes = ((s.fz, s.Rf, s.Raf), (s.rz, s.R, s.Ra))
+    arch = unary_union([Point(Zs(z), r).buffer(ra, 48) for z, r, ra in ejes] + [box(Zs(z + ra), -1, Zs(z - ra), r) for z, r, ra in ejes])
     def region(a, z, lo=None, hi=None, top=True):
         u = np.r_[a, sg[(sg > a + 1e-3) & (sg < z - 1e-3)], z]
         up = [(q, T(q)) for q in u] if hi is None else [(a, hi), (z, hi)] if np.isscalar(hi) else hi
@@ -38,7 +40,7 @@ def build(id):
         m = P[n]; m.join(m.mirror())
     # --- Trompa ---
     sc = Zs(s.L/2 - .30) if False else None
-    zc_front = s.L/2 - (.13 if mod else .05) - st['rc'] * .9; s1 = Zs(min(zc_front, s.fz + s.Ra + .06)); s1 = min(s1, saf0 - .03) if saf0 - .03 > .5 else s1
+    zc_front = s.L/2 - (.13 if mod else .05) - st['rc'] * .9; s1 = Zs(min(zc_front, s.fz + s.Raf + .06)); s1 = min(s1, saf0 - .03) if saf0 - .03 > .5 else s1
     top0 = T(.2); ny = b['nose']; xw = s.W
     H = []; opens = []; fr = st['front']
     sn = lambda x: float(np.interp(x, s.cx(np.linspace(0, 1.2 * xw, 400)) , np.linspace(0, 1.2 * xw, 400))) if x < xw * .85 else x
@@ -56,19 +58,41 @@ def build(id):
         elif fr == 'led': gr = PG([(-gw + .04, yh - .075), (gw - .04, yh - .075), (gw + .03, yh - .17), (gw - .09, .33), (-gw + .09, .33), (-gw - .03, yh - .17)]); inn = PG([(-gw + .05, .318), (gw - .05, .318), (gw - .10, .255), (-gw + .10, .255)])
         elif fr == 'fino': gr = None; inn = PG([(-gw - .06, .43), (gw + .06, .43), (gw - .02, .27), (-gw + .02, .27)])
         else: gr = PG([(-gw + .06, yh - .025), (gw - .06, yh - .025), (gw - .12, yh - .100), (-gw + .12, yh - .100)]); inn = PG([(-gw - .02, .40), (gw + .02, .40), (gw + .06, .28), (-gw - .06, .28)])
+        pr = st.get('parrilla')
+        if pr == 'sin': gr = None
+        elif pr == 'partida': gr = PG([(.030, yh - .025), (gw - .05, yh - .020), (gw - .08, yh - .125), (.045, yh - .135)])
+        elif pr == 'grande': gr = PG([(-gw + .02, yh - .015), (gw - .02, yh - .015), (gw + .02, yh - .13), (gw - .12, .36), (-gw + .12, .36), (-gw - .02, yh - .13)]); inn = PG([(-gw + .04, .325), (gw - .04, .325), (gw - .08, .265), (-gw + .08, .265)])
+        elif pr == 'escudo': gr = PG([(-.15, yh - .015), (.15, yh - .015), (.17, yh - .10), (.09, .37), (-.09, .37), (-.17, yh - .10)]); inn = PG([(-gw + .02, .335), (gw - .02, .335), (gw - .04, .27), (-gw + .04, .27)])
+        elif pr == 'boca': gr = None; inn = PG([(-gw + .06, .50), (gw - .06, .50), (gw + .06, .40), (gw, .27), (-gw, .27), (-gw - .06, .40)])
+        elif pr == 'ranura': gr = PG([(-gw - .02, yh - .028), (gw + .02, yh - .028), (gw, yh - .060), (-gw, yh - .060)])
         side_in = PG([(xw * .74, .43), (xw * 1.02, .40), (xw * 1.0, .28), (xw * .84, .28)]) if fr != 'compacto' else PG([(xw * .80, .39), (xw * 1.0, .39), (xw * .98, .31), (xw * .82, .31)])
         rnd = lambda p, r: p.buffer(-r).buffer(2 * r, 6).buffer(-r)
         opens = [rnd(q, .018) for q in (gr, inn) if q is not None] + [rnd(side_in, .02)]
         if s.up: opens = [stra(q, 0, s.up * (.35 if i == 0 and gr is not None else .8)) if not (i == 0 and gr is not None) else q for i, q in enumerate(opens)]
     else:
-        yh = max(.50, (ny + .43) / 2 + .035); r = .092 if fr == 'redondo' else .078; xh = xw * .76 if fr == 'redondo' else xw * .79
+        yh = max(.50, (ny + .43) / 2 + .035); r = (.092 if fr == 'redondo' else .078) * st.get('faro_r', 1); xh = xw * .76 if fr == 'redondo' else xw * .79
         H = [('circ', Point(xh, yh).buffer(r, 24), xh, yh, r)]
+        if fr == 'apilados':  # dos faros, uno arriba del otro
+            r = min(.072, (ny - .56) / 4.6); yh = .545 + 2.05 * r; H = [('circ', Point(xh, yh + e * r * 1.12).buffer(r, 24), xh, yh + e * r * 1.12, r) for e in (1, -1)]
         if fr == 'doble': H.append(('circ', Point(xh - 2.35 * r, yh).buffer(r, 24), xh - 2.35 * r, yh, r))
         gx = xh - (2.35 * r if fr == 'doble' else 0) - r - .035; hh = min(.085, ny - .035 - yh); 
-        if fr in ('rect', 'escamoteable'):
-            pop = fr == 'escamoteable'; w_, h_ = (.25, .036) if pop else (.27, .118); yh = ny - .135 if pop else yh + .012; xh = xw * .72
+        if fr in ('rect', 'escamoteable', 'rect_chico', 'rect_doble'):
+            pop = fr == 'escamoteable'; w_, h_ = (.25, .036) if pop else (.17, .105) if fr == 'rect_chico' else (.27, .118); yh = ny - .135 if pop else yh + .012; xh = xw * .72
             H = [('rect', stra(PG(rrect(w_, h_, .008)), xh, yh))]; gx = xh - w_ / 2 - .03; hh = h_ / 2
-        opens = [PG(rrect(2 * gx, 2 * hh, .02 if fr not in ('rect', 'escamoteable') else .006)).buffer(0)]; opens = [stra(opens[0], 0, yh)]
+            if fr == 'rect_doble': xh = xw * .74; H = [('rect', stra(PG(rrect(.145, .098, .010)), xh + e, yh)) for e in (.080, -.080)]; gx = xh - .185; hh = .052
+        pr = st.get('parrilla'); top_, bot_ = ny - .040, .535
+        if fr == 'apilados': hh = min(.10, 2 * r)
+        opens = [PG(rrect(2 * gx, 2 * hh, .02 if fr not in ('rect', 'escamoteable') else .006)).buffer(0)]
+        if pr == 'partida': opens = [PG(rrect(gx - .045, 2 * hh, .02)).buffer(0)]; opens = [stra(opens[0], .045 + (gx - .045) / 2, 0)]
+        elif pr == 'ovalada': opens = [sscale(Point(0, 0).buffer(1, 32), gx * .80, max(hh, .06) * 1.12)]
+        elif pr == 'angosta': opens = [PG(rrect(2 * gx, .050, .012)).buffer(0)]
+        elif pr == 'chica': opens = [PG(rrect(gx * 1.05, 2 * hh, .025)).buffer(0)]
+        elif pr == 'trapecio': opens = [PG([(-gx * .95, hh), (gx * .95, hh), (gx * .62, -hh * 1.1), (-gx * .62, -hh * 1.1)]).buffer(-.012).buffer(.012, 5)]
+        elif pr == 'escudo': opens = [PG([(-.13, top_ - yh), (.13, top_ - yh), (.15, 0), (.06, bot_ - yh), (-.06, bot_ - yh), (-.15, 0)]).buffer(-.012).buffer(.012, 5)]
+        elif pr == 'escudo_alas': opens = [PG([(-.12, top_ - yh), (.12, top_ - yh), (.13, 0), (.05, bot_ - yh), (-.05, bot_ - yh), (-.13, 0)]).buffer(-.012).buffer(.012, 5), stra(PG(rrect(max(.08, gx - .17), .055, .015)).buffer(0), .16 + max(.08, gx - .17) / 2, -.01)]
+        elif pr == 'baja': opens = [stra(PG(rrect(gx * 1.3, .070, .02)).buffer(0), 0, .355 + s.up - yh)]
+        elif pr == 'sin': opens = []
+        opens = [stra(q, 0, yh) for q in opens]
     opens = [q for q in opens if not q.is_empty]
     hls = unary_union([q[1] for q in H])
     front = region(0, s1).difference(arch)
@@ -123,19 +147,26 @@ def build(id):
     elif cola == 'envolvente': tl = [PG([(sr(xw * .52), yt - .005), (sr(xw * 1.0), yt + .02), (sr(xw * 1.24), yt + .012), (sr(xw * 1.02), yt - .095), (sr(xw * .56), yt - .105)])]
     elif cola == 'banda': tl = [stra(PG(rrect(.30, .115, .010)), sr(xw * .70), ty + .015)]
     elif cola == 'triple': tl = [stra(PG(rrect(.115, .095, .014)), sr(xw * .80 - .135 * k), ty) for k in range(3)]
+    elif cola == 'corrida': tl = [box(S - xw * .92, ty - .025, S + 1, ty + .060)]
+    elif cola == 'vertical': tl = [stra(PG(rrect(.085, .235, .018)), sr(xw * .90), ty - .010)]
+    elif cola == 'finita': tl = [stra(PG(rrect(.34, .060, .010)), sr(xw * .66), ty + .040)]
+    elif cola == 'ojo': tl = [Point(sr(xw * .74), ty - .01).buffer(.085, 24)]
+    elif cola == 'cohete': tl = [Point(sr(xw * .84), ty).buffer(.062, 20)]
+    elif cola == 'cuatro': tl = [stra(PG(rrect(.125, .085, .012)), sr(xw * .82 - .150 * k), ty) for k in range(2)] + [stra(PG(rrect(.125, .085, .012)), sr(xw * .82 - .300), ty)]
     elif cola == 'round': tl = [Point(sr(xw * .78 - k * .145), ty).buffer(.060, 20) for k in range(2)]
     else: tl = [stra(PG(rrect(.15, .19, .018)), sr(xw * .80), ty - .02)]
     if mod: tl = [q.buffer(-.006).buffer(.012, 5).buffer(-.006) for q in tl]
     tl = [q.intersection(box(0, 0, S, 9)) for q in tl]; tls = unary_union(tl)
     yb = ((.50 if mod else .545) if not pick else .56) + s.up * .7
-    xl = xw * (.50 if cola in ('barras', 'envolvente') else .70 if cola in ('alta', 'tira') else .42 if cola == 'triple' else .52) if not pick else xw * .74
+    xl = xw * (.50 if cola in ('barras', 'envolvente') else .70 if cola in ('alta', 'tira') else .42 if cola == 'triple' else .60 if cola in ('vertical', 'cohete') else .52) if not pick else xw * .74
     if hatch and not mod: xl = xw * .66
     tailbox = region(s2, S).difference(arch); low = tailbox.intersection(box(0, -1, 99, yb))
     lid = tailbox.intersection(PG([(sr(xl), 9), (sr(xl), yb + .10), (sr(xl - .06), yb + GAP), (S + 1, yb + GAP), (S + 1, 9)]))
     quarter = region(sd2, S).difference(arch).difference(low.buffer(GAP)).difference(lid.buffer(GAP)).difference(alld.buffer(GAP)).intersection(unary_union([box(sd2 + GAP / 2, sill_y, 99, 9), box((sar0 + sar1) / 2, -1, 99, 9)]))
-    band('bumper_r', low.difference(tls)); band('trunk', lid.difference(tls)); band('quarter_l', quarter.difference(tls))
+    band('bumper_r', low.difference(tls)); tapa = 'bumper_r' if c.get('mid') else 'trunk'  # con motor atrás se abre sólo la tapa de arriba: patente y luces quedan en el auto
+    band(tapa, lid.difference(tls)); band('quarter_l', quarter.difference(tls))
     if mod: band('bumper_r', region(sr(xw * .72), S, None, .345).buffer(-.0) , 'trim', 0, depth=-.0015)
-    brim('quarter_l', sd2 + GAP / 2, sr(xl) - GAP / 2); brim('trunk', sr(xl) + GAP / 2, S)
+    brim('quarter_l', sd2 + GAP / 2, sr(xl) - GAP / 2); brim(tapa, sr(xl) + GAP / 2, S)
     # Zócalo
     sill = region(saf1, sar0, None, sill_y - GAP).difference(arch); band('sill', sill, 'paint'); 
     if mod: band('sill', region(saf1 + .02, sar0 - .02, None, .225).difference(arch), 'trim', 0, depth=-.003)
@@ -148,7 +179,7 @@ def build(id):
         zsw = lambda x: zt0 + s.sweep[1] * (x / xw) ** 2 * .6
         lidc = deck.intersection(PG([(0, zsw(0)), *[(x, zsw(x)) for x in np.linspace(0, xl, 10)], (xl, -9), (0, -9)]))
         lp = polys(lidc.buffer(-GAP / 2)) or []
-        for q in lp: q = PG([(0 if x < GAP * 1.5 else x, z) for x, z in q.exterior.coords]).buffer(0); patch(M('trunk'), 'paint', s.C, q, .05, .014, lambda p: p[0] < .002)
+        for q in lp: q = PG([(0 if x < GAP * 1.5 else x, z) for x, z in q.exterior.coords]).buffer(0); patch(M('trunk'), 'paint', s.C, q, .05, .014, lambda p: p[0] < .002); c.get('mid') and patch(M('trunk'), 'inner', s.C, shrink(q, .004), .09, 0, depth=.013, flip=True)  # cara de abajo, se ve al abrirla
         patch(M('quarter_l'), 'paint', s.C, deck.difference(lidc.buffer(GAP / 2)), .05, .012, lambda p: True)
     # --- Contrachapa oscura detrás de las juntas ---
     allp = region(0, S).difference(arch).difference(hls.buffer(-.004)).difference(unary_union(opens)).difference(tls.buffer(-.004))
@@ -160,17 +191,17 @@ def build(id):
     # Reverso de la chapa, para que no se vea transparente desde adentro
     patch(M('frame'), 'inner', s.B, shell, .09, 0, depth=.030, flip=True)
     # --- Pasarruedas ---
-    for zc_ in (s.fz, s.rz):
-        ang = np.linspace(-.12, np.pi + .12, 26); xo = [float(s.B(np.array([[Zs(zc_ + np.cos(a) * s.Ra), s.R + np.sin(a) * s.Ra]]))[0, 0]) - .012 for a in ang]
+    for zc_, sR, sRa in ejes:
+        ang = np.linspace(-.12, np.pi + .12, 26); xo = [float(s.B(np.array([[Zs(zc_ + np.cos(a) * sRa), sR + np.sin(a) * sRa]]))[0, 0]) - .012 for a in ang]
         V, N, F = [], [], []
         for i, a in enumerate(ang):
-            rr = s.Ra + .004
-            for x in (xo[i], xo[i] - .10, s.W - .46): V.append((x, s.R + np.sin(a) * (rr + (.02 if x < xo[i] - .01 else 0)), zc_ + np.cos(a) * (rr + (.02 if x < xo[i] - .01 else 0)))); N.append((0, -np.sin(a), -np.cos(a)))
+            rr = sRa + .004
+            for x in (xo[i], xo[i] - .10, s.W - .46): V.append((x, sR + np.sin(a) * (rr + (.02 if x < xo[i] - .01 else 0)), zc_ + np.cos(a) * (rr + (.02 if x < xo[i] - .01 else 0)))); N.append((0, -np.sin(a), -np.cos(a)))
         for i in range(len(ang) - 1):
             for j in range(2): q = i * 3 + j; F += [(q, q + 1, q + 4), (q, q + 4, q + 3)]
         V, N, F = np.array(V), np.array(N), np.array(F); g = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); w = (g * N[F[:, 0]]).sum(1) < 0; F[w] = F[w][:, ::-1]; M('frame').add('liner', V, N, F); M('frame').add('liner', V, -N, F[:, ::-1])
         # tapa interior del pasarruedas
-        k = len(ang); xi = s.W - .46; V = np.array([(xi, s.R + np.sin(a) * (s.Ra + .024), zc_ + np.cos(a) * (s.Ra + .024)) for a in ang] + [(xi, .28, zc_)]); F = np.array([(i, i + 1, k) for i in range(k - 1)])
+        k = len(ang); xi = s.W - .46; V = np.array([(xi, sR + np.sin(a) * (sRa + .024), zc_ + np.cos(a) * (sRa + .024)) for a in ang] + [(xi, .28, zc_)]); F = np.array([(i, i + 1, k) for i in range(k - 1)])
         M('frame').add('liner', V, np.tile([1., 0, 0], (k + 1, 1)), F); M('frame').add('liner', V, np.tile([-1., 0, 0], (k + 1, 1)), F[:, ::-1])
     # --- Cabina ---
     ph, tb = s.ph, s.tb; full = PG([(a, 0) for a in s.pg] + [(a, tb) for a in s.pg[::-1]])
@@ -230,8 +261,8 @@ def build(id):
         for q in lowe: patch(head, 'drl', s.B, q.intersection(PG([(x0 - .1, -1), (x1_ + .1, -1), (x1_ + .1, cen.y + .02), (x0 - .1, cen.y - .02)])), .03, .004, depth=.012)
     else:
         if H[0][0] == 'rect':
-            g = H[0][1]; patch(head, 'lensrib', s.B, g.buffer(-.002), .035, 0, depth=.002); patch(head, 'trim', s.B, g.difference(g.buffer(-.007)), .04, .012, depth=-.002); patch(head, 'reflector', s.B, g, .035, 0, depth=.045)
-            for k in (-.055, .055): p, n = loc(g.centroid.x + k, g.centroid.y); place(head, 'headlight', [(1e-4, -.020), (.015, -.022), (.017, -.040), (1e-4, -.043)], p, n, 16)
+            for g in [q[1] for q in H]: patch(head, 'lensrib', s.B, g.buffer(-.002), .035, 0, depth=.002); patch(head, 'trim', s.B, g.difference(g.buffer(-.007)), .04, .012, depth=-.002); patch(head, 'reflector', s.B, g, .035, 0, depth=.045)
+            for g, k in [(q[1], e) for q in H for e in ((-.055, .055) if len(H) == 1 and fr != 'rect_chico' else (0,))]: p, n = loc(g.centroid.x + k, g.centroid.y); place(head, 'headlight', [(1e-4, -.020), (.015, -.022), (.017, -.040), (1e-4, -.043)], p, n, 16)
             if fr == 'escamoteable':  # tapas de los faros que suben
                 zl = s.L/2 - .16; lid_ = stra(PG(rrect(.27, .20, .02)), xw * .66, zl - .04); lid_ = lid_.intersection(hoodp.buffer(-.02)); patch(M('hood'), 'jamb', s.C, lid_.difference(lid_.buffer(-.0045)), .03, 0, depth=-.0012)
         for q in H if H[0][0] == 'circ' else []:
@@ -246,7 +277,20 @@ def build(id):
     for g in opens:
         cx_ = g.bounds[0] > .02; g2 = g if cx_ else g.intersection(box(0, 0, 9, 9)); sk = (lambda p: p[0] < .002) if not cx_ else None
         patch(grm, 'liner', s.B, g2.buffer(.01).intersection(box(0, 0, 9, 9)), .06, 0, depth=.075); x0, y0, x1_, y1_ = g2.bounds
-        if mod:
+        rj = st.get('rejas')
+        if rj in ('v', 'h', 'd', 'c'):
+            mt = st.get('reja_col', 'trimgloss' if mod else 'chrome'); an, al = x1_ - x0, y1_ - y0
+            if rj in ('v', 'c'):
+                n = max(3, int(an / (.034 if rj == 'v' else .045)))
+                for i in range(n): x = x0 + an * (i + .5) / n; patch(grm, mt, s.B, box(x - .004, y0, x + .004, y1_).intersection(g2.buffer(-.002)), .06, .018, depth=.012)
+            if rj in ('h', 'c'):
+                n = max(2, int(al / (.030 if rj == 'h' else .038)))
+                for i in range(n): y = y0 + al * (i + .5) / n; patch(grm, mt, s.B, box(x0, y - .005, x1_, y + .005).intersection(g2.buffer(-.002)), .06, .018, sk, depth=.010)
+            if rj == 'd':  # dientes gruesos
+                n = max(3, int(an / .075))
+                for i in range(n): x = x0 + an * (i + .5) / n; patch(grm, mt, s.B, PG([(x - .016, y0), (x + .016, y0), (x + .011, y1_), (x - .011, y1_)]).intersection(g2.buffer(-.002)), .04, .026, depth=-.006)
+            fr_ = g2.difference(g2.buffer(-.010)) if cx_ else g2.difference(g.buffer(-.010)); patch(grm, st.get('reja_marco', mt), s.B, fr_, .05, .014, sk, depth=-.005)
+        elif mod:
             pit = .026; hexs = []; r = pit * .5
             for j in range(int((y1_ - y0) / (pit * .87)) + 3):
                 for i in range(int((x1_ - x0) / pit) + 3): hexs.append(Point(x0 + (i + (j % 2) * .5) * pit, y0 + j * pit * .87).buffer(r * .97, 2 if False else 16))
@@ -262,14 +306,20 @@ def build(id):
     # Luces de atrás
     for g in tl:
         ctr = g.bounds[2] > S - .002; sk = (lambda p: p[0] > S - .002) if ctr else None
+        if cola in ('ojo', 'cohete'):
+            p, n = loc(g.centroid.x, g.centroid.y); r = .080 if cola == 'ojo' else .058; j = .012 if cola == 'ojo' else .095
+            place(tail_, 'chrome', [(r + .010, -.03), (r + .012, .010), (r + .004, .018), (r - .002, .006)], p, n, 44); place(tail_, 'tail', [(r, .004), (r * .92, .010 + j * .30), (r * .62, .010 + j * .72), (r * .25, .010 + j), (1e-4, .012 + j)], p, n, 36)
+            if cola == 'ojo': place(tail_, 'chrome', [(r * .46, .016), (r * .46, .026), (r * .36, .026), (r * .36, .020)], p, n, 32); place(tail_, 'reverse', [(r * .36, .022), (1e-4, .026)], p, n, 24)
+            continue
         if cola == 'round':
             p, n = loc(g.centroid.x, g.centroid.y); place(tail_, 'chrome', [(.068, -.02), (.069, .008), (.060, .014), (.056, .006)], p, n, 40); place(tail_, 'tail', [(.057, .004), (.05, .014), (.03, .021), (1e-4, .023)], p, n, 36); place(tail_, 'reverse', [(.020, .0205), (.018, .025), (1e-4, .027)], p, n, 24)
             continue
-        inner = g.buffer(-.008) if not ctr else g.intersection(g.buffer(-.008).union(box(S - .2, yt - .046, S, yt - .028)))
+        inner = g.buffer(-.008) if not ctr else g.intersection(g.buffer(-.008).union(box(S - .2, yt - .046, S, yt - .028) if cola == 'tira' else box(S - .2, g.bounds[1] + .008, S, g.bounds[3] - .008)))
         patch(tail_, 'tail', s.B, inner, .03, .006, sk, depth=.012); patch(tail_, 'tailglass', s.B, g.buffer(-.001) if not ctr else g, .035, .010, sk, depth=-.003 if mod else -.012); patch(tail_, 'trimgloss', s.B, g, .04, 0, depth=.022)
     if ctr if tl else False: pass
     # Tercera luz, patente, manijas, espejos, escapes, limpiaparabrisas
-    pp, n = loc(S - .001, .62 if not mod else .60) if not (cola == 'tira') else loc(S - .001, .50); 
+    pp, n = loc(S - .001, .62 if not mod else .60) if cola not in ('tira',) else loc(S - .001, .50); 
+    if cola == 'corrida': pp, n = loc(S - .001, .600)
     if mod and cola != 'tira': pp, n = loc(S - .001, .575)
     if pick: pp, n = loc(S - .001, .66)
     plate = Mesh(); rbox(plate, 'plate', (0, 0, 0), (.40, .13, .012), .004, 2); P['plate_r'] = plate.moved(np.eye(3), pp + np.array([0, 0, -.022]))
@@ -288,26 +338,31 @@ def build(id):
             a = np.interp(np.abs(x), s.cb(np.linspace(0, ph[0] + .1, 60))[:, 0], np.linspace(0, ph[0] + .1, 60)); p = s.Q(np.c_[a, np.full(len(a), t)]); p[:, 0] *= np.sign(x + 1e-9); return p
         v = onws(x * .96, .030) + [0, .010, .012]; sweep(M('frame'), 'trim', v, rrect(.012, .012, .003, 2))
     nex = 2 if (mod and fr != 'compacto') or st.get('flare', 0) > 1 else 1
-    for sx in ((-1, 1) if nex == 2 else (-1,)):
+    for sx in () if st.get('escape') else ((-1, 1) if nex == 2 else (-1,)):
         q = Mesh(); r = .040 if mod else .026; lathe(q, 'chrome', [(r - .004, -.10), (r - .004, .10), (r, .104), (r + .003, .10), (r + .003, -.12)], 32); lathe(q, 'liner', [(1e-4, .02), (r - .004, .02)], 24); z = -s.L/2 + (.03 if mod else .05); M('frame').join(q.moved(aim([0, 0, -1]), (sx * xw * .56, (.285 if mod else .235) + s.up, z)))
     # Paragolpes cromados
+    tramos = [(saf1 + .03, sdf - .01, 'fender_l'), (sdf + .012, sd1 - .012, 'door_l')] + ([(sd1 + .012, min(sd2 - .012, sar0 - .05), 'door2_l')] if d4 else []) + ([(sd2 + .012, sar0 - .04, 'quarter_l')] if sar0 - .04 > sd2 + .06 else []); tramos = [q for q in tramos if q[1] - q[0] > .05]
     if not mod:
-        for n_, a, z, y, o in (('bumper_f', 0, s1 + .10, .455, .062), ('bumper_r', s2 - .10, S, .47, .055)):
+        par = st.get('par', 'cromo'); mpar = {'color': 'paint', 'negro': 'trim', 'fino_negro': 'trim'}.get(par, 'chrome')
+        for n_, a, z, y, o in () if par == 'sin' else (('bumper_f', 0, s1 + .10, .455, .062), ('bumper_r', s2 - .10, S, .47, .055)):
             u = np.linspace(a, z, 46); x, zz, nx, nz = s.plan(u); d = np.array([float(s.D(np.array([q]), np.array([y]))[0]) for q in u]); edge = np.minimum((z - u) if a == 0 else (u - a), .10) / .10; oo = d + o * (.25 + .75 * np.sin(edge * np.pi / 2))
-            h_ = .062 if s.L > 4.3 else .052; prof = np.array([(-.018, -h_), (.004, -h_), (.020, -h_ * .72), (.026, -.012), (.026, .012), (.020, h_ * .72), (.004, h_), (-.018, h_)]) * [-1, 1] if False else np.array([(-.018, -h_), (.004, -h_), (.017, -h_ * .8), (.025, -h_ * .4), (.027, 0), (.025, h_ * .4), (.017, h_ * .8), (.004, h_), (-.018, h_)])
+            h_ = (.062 if s.L > 4.3 else .052) * {'fino': .52, 'fino_negro': .55, 'doble': .50, 'grueso': 1.45, 'color': 1.25, 'negro': 1.25}.get(par, 1); prof = np.array([(-.018, -h_), (.004, -h_), (.020, -h_ * .72), (.026, -.012), (.026, .012), (.020, h_ * .72), (.004, h_), (-.018, h_)]) * [-1, 1] if False else np.array([(-.018, -h_), (.004, -h_), (.017, -h_ * .8), (.025, -h_ * .4), (.027, 0), (.025, h_ * .4), (.017, h_ * .8), (.004, h_), (-.018, h_)])
             path = np.c_[x + nx * oo, np.full(46, y), zz + nz * oo]; q = Mesh(); 
-            t = np.gradient(path, axis=0); sd = np.cross([0, 1, 0], t); prof = prof * [np.sign((sd * np.c_[nx, 0 * nx, nz]).sum()), 1]; sweep(q, 'chrome', path, prof); M(n_).join(q)
-            sweep(M(n_), 'trim', path + np.c_[nx, 0 * nx, nz] * .026, rrect(.010, .016, .004, 2))
+            t = np.gradient(path, axis=0); sd = np.cross([0, 1, 0], t); prof = prof * [np.sign((sd * np.c_[nx, 0 * nx, nz]).sum()), 1]; sweep(q, mpar, path, prof); M(n_).join(q)
+            if par == 'doble': M(n_).join(q.moved(np.eye(3), (0, -.115, 0)))
+            if par == 'cromo': sweep(M(n_), 'trim', path + np.c_[nx, 0 * nx, nz] * .026, rrect(.010, .016, .004, 2))
         # moldura lateral
-        for a, z, n_ in ((saf1 + .03, sdf - .01, 'fender_l'), (sdf + .012, sd1 - .012, 'door_l')) + (((sd1 + .012, min(sd2 - .012, sar0 - .05), 'door2_l'),) if d4 else ()) + (((sd2 + .012, sar0 - .04, 'quarter_l'),) if sar0 - .04 > sd2 + .06 else ()):
-            if z - a > .05: u = np.linspace(a, z, max(6, int((z - a) / .05))); pt = np.c_[u, np.full(len(u), .44)]; sweep(M(n_), 'chrome', s.B(pt) + normals(s.B, pt) * .003, rrect(.010, .016, .004, 3))
+        ym = st.get('mold', .44)
+        for y_ in (ym if isinstance(ym, list) else [ym] if ym else []):
+            for a, z, n_ in tramos: u = np.linspace(a, z, max(6, int((z - a) / .05))); pt = np.c_[u, np.full(len(u), y_)]; sweep(M(n_), 'chrome', s.B(pt) + normals(s.B, pt) * .003, rrect(.010, .016, .004, 3))
+    ala = 'bumper_r' if c.get('mid') else 'trunk'  # el alerón es más ancho que la tapa del motor: queda fijo al auto
     if st.get('aleron'):
         big = st['aleron'] == 2; z = -s.L/2 + .13; yy = b['tail'] + (.075 if id == 'carancho' else .215 if big and mod else .15 if big else .06); x = np.linspace(-xw * .80, xw * .80, 30); prof = [(-.075, 0), (-.05, .010), (0, .014), (.06, .009), (.085, .0), (.06, -.004), (0, -.004), (-.05, -.006)]
-        sweep(M('trunk'), 'carbon' if id in ('puma', 'aguara') else 'paint' if big else 'trimgloss', np.c_[x, yy - .030 * (np.abs(x) / xw) ** 3, np.full(30, z)], prof); 
-        for sx in (-1, 1): rbox(M('trunk'), 'trimgloss', (sx * xw * .55, (yy + b['tail']) / 2 - .008, z), (.02, yy - b['tail'] + .03, .09), .006, 2) if not big else rbox(M('trunk'), 'paint', (sx * xw * .66, (yy + b['tail']) / 2 - .012, z), (.028, yy - b['tail'] + .02, .12), .008, 2)
+        sweep(M(ala), 'carbon' if id in ('puma', 'aguara') else 'paint' if big else 'trimgloss', np.c_[x, yy - .030 * (np.abs(x) / xw) ** 3, np.full(30, z)], prof); 
+        for sx in (-1, 1): rbox(M(ala), 'trimgloss', (sx * xw * .55, (yy + b['tail']) / 2 - .008, z), (.02, yy - b['tail'] + .03, .09), .006, 2) if not big else rbox(M(ala), 'paint', (sx * xw * .66, (yy + b['tail']) / 2 - .012, z), (.028, yy - b['tail'] + .02, .12), .008, 2)
     if st.get('techo'):  # visera sobre la luneta
         zt = float(s.roof_loop[-1, 1]); x = np.linspace(-s.wr * .82, s.wr * .82, 24); prof = [(-.085, -.010), (-.05, .004), (.03, .012), (.09, .004), (.06, -.012), (-.04, -.018)]
-        sweep(M('trunk'), 'paint' if mod else 'trim', np.c_[x, s.Yr(np.abs(x), np.full(24, zt + .07)) + .014, np.full(24, zt - .02) + .05 * (np.abs(x) / s.wr) ** 2], prof)
+        sweep(M('roof' if c.get('mid') else 'trunk'), 'paint' if mod else 'trim', np.c_[x, s.Yr(np.abs(x), np.full(24, zt + .07)) + .014, np.full(24, zt - .02) + .05 * (np.abs(x) / s.wr) ** 2], prof)
     if st.get('toma'):  # toma de aire delante de la rueda trasera
         k = st['toma']; a, z = sar0 - .045 - .20 * k, sar0 - .045; g = PG([(a, .60), (z, .70), (z - .02, .44 + .1 * (1 - k)), (a + .04, .50)]).buffer(-.012).buffer(.012, 5)
         patch(M('frame'), 'liner', s.B, g, .03, 0, depth=-.007); patch(M('frame'), 'trimgloss', s.B, g.difference(g.buffer(-.008)), .03, .006, depth=-.011)
@@ -317,7 +372,7 @@ def build(id):
         for i in range(7):
             zz = za + (zb_ - za) * i / 6; patch(M('trunk'), 'trim', s.C, box(0, zz - .030, xw * .46, zz + .012), .05, .010, lambda p: p[0] < .002, depth=-.011)
     if st.get('vestido'):  # guardabarros de plástico negro
-        ar = unary_union([Point(Zs(zc), s.R).buffer(s.Ra + .050, 48).difference(Point(Zs(zc), s.R).buffer(s.Ra + .002, 48)) for zc in (s.fz, s.rz)]).intersection(box(0, .24 + s.up, 99, 9)); patch(M('frame'), 'trim', s.B, ar, .04, .010, depth=-.009)
+        ar = unary_union([Point(Zs(zc), r).buffer(ra + .050, 48).difference(Point(Zs(zc), r).buffer(ra + .002, 48)) for zc, r, ra in ejes]).intersection(box(0, .24 + s.up, 99, 9)); patch(M('frame'), 'trim', s.B, ar, .04, .010, depth=-.009)
         patch(M('sill'), 'trim', s.B, region(saf1, sar0, None, sill_y - GAP).difference(arch), .06, .010, depth=-.009)
     for n_, m_ in (('grille', 'liner'), ('frame', 'liner'), ('head_l', 'reflector'), ('head_l', 'trimgloss')):  # nada asoma por encima del capot
         for V in (M(n_).d.get(m_) or [[]])[0]:
@@ -325,6 +380,7 @@ def build(id):
     if pick: cama(s, M, HB, S)
     for n in ('bumper_f', 'bumper_r', 'trunk', 'hood', 'roof', 'glass_f', 'glass_r', 'grille', 'sill'):
         if n in P: half(n)
+    detalles.aplicar(s, M, locals())
     if st.get('era') == 80 or st.get('negro'):  # molduras y paragolpes de plástico
         for n in P: P[n].recolor('chrome', 'trim')
     f = P['frame']; ff = Mesh(); 
@@ -403,6 +459,9 @@ def bajos(s, P):
     # escape
     mid = s.c.get('mid'); ex = -W * .30; zt = -L/2 + .05; r = .026; path = [(ex * .55, .20, s.fz - .18), (ex, .165, s.fz - .50), (ex, .160, .1), (ex, .160, s.rz + .55), (ex, .20, s.rz + .22), (ex * 1.2, .36, s.rz), (ex * 1.4, .27, s.rz - .30), (-W * .56, .245, zt + .18), (-W * .56, .245, zt)]
     if mid: path = [(ex, .22, s.rz + .30)] + path[-5:]
+    es = str(s.st.get('escape') or '')
+    if not mid and es in ('lateral', 'lateral_negro', 'cortos', 'costado_atras', 'chimeneas', 'alto'): path = path[:4]  # sale por otro lado
+    elif 'central' in es or es == 'tres': path = path[:-2] + [(0, .245, zt + .18), (0, .245, zt)]
     t = np.linspace(0, len(path) - 1, 70); cs = CubicSpline(np.arange(len(path)), np.array(path)); sweep(m, 'exhaust', cs(t), circ(r, 14))
     q = Mesh(); lathe(q, 'exhaust', [(.03, -.26), (.075, -.24), (.085, -.22), (.085, .22), (.075, .24), (.03, .26)], 28); P['muffler'] = q.moved(np.diag([1.25, .8, 1]) @ aim([0, 0, 1]), (ex, .165, .05))
     ztk = max(s.rz - s.Ra - .14 if -L/2 + .1 < s.rz - s.Ra - .4 else s.rz - .38, -L/2 + .34); rbox(m, 'tank', (W * .30, .255, ztk), (W * .85, .17, .36), .05, 5)

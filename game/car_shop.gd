@@ -296,7 +296,7 @@ func _empty() -> void:
 	var type := CarBuild.part_type(sel)
 	var have := g.career.inventory.filter(func(i): return i["type"] == type)
 	if not have.is_empty(): g._head("En el estante")
-	for it in have: _btn("Colocar: " + item_name(it) + ("  y llanta de chapa %s" % UI.money(Catalog.price("ri_chapa", "")) if type == "tires" and it.get("rim", "") == "" else ""), func(): put(sel, it), it["wear"] < 0.3)
+	for it in have: _btn("Colocar: " + item_name(it) + ("  y llanta de fábrica %s" % UI.money(Catalog.price("ri_chapa", "")) if type == "tires" and it.get("rim", "") == "" else ""), func(): put(sel, it), it["wear"] < 0.3)
 	var fresh := not have.any(func(i): return i["wear"] < 0.3)
 	if type == "tires":
 		var old: Dictionary = last.get(sel, {})
@@ -322,7 +322,7 @@ func _empty() -> void:
 	g._head("Comprar y poner")
 	for p in Catalog.parts()[type]:
 		var n: int = int(p["price"]) + (int(Catalog.part("ri_chapa")["price"]) if type == "tires" else 0)
-		_btn("%s%s  %s" % [p["name"], " con llanta de chapa" if type == "tires" else "", UI.money(n)], func():
+		_btn("%s%s  %s" % [p["name"], " con llanta de fábrica" if type == "tires" else "", UI.money(n)], func():
 			if not _reach(sel) or not pay(n): return
 			put(sel, CarBuild.item(p["id"], 0.0, "ri_chapa" if type == "tires" else "")), fresh and p == Catalog.parts()[type][0], g.career.money < n)
 

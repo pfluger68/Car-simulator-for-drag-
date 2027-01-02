@@ -358,7 +358,7 @@ func _update_cam(dt: float) -> void:
 			goal = p + Vector3(-0.9, 1.75, -5.6 - g * 0.7)
 			look = p + Vector3(-0.35, 0.95, 6)
 		1:
-			goal = p + Basis(Vector3.UP, car.yaw) * Vector3(0, 1.12, 0.55)
+			goal = p + Basis(Vector3.UP, car.yaw) * Vector3(0, views[0].eye_y(), 0.55)
 			look = goal + Basis(Vector3.UP, car.yaw) * Vector3(0, -0.03 + g * 0.02, 10)
 		2:
 			goal = p + Vector3(5.2, 0.8, 4.2)

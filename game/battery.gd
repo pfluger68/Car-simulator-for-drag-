@@ -16,11 +16,27 @@ static func hidden() -> ShaderMaterial:
 		_off.shader.code = "shader_type spatial; render_mode unshaded; void vertex() { VERTEX = vec3(0.0); }"
 	return _off
 
+static var _mats := [] # [nombre, cuánto la afecta el desgaste] de cada superficie
+
+## La malla se arma una sola vez: cada batería sólo cambia los materiales según su desgaste.
 static func make(wear: float) -> MeshInstance3D:
-	wear = snappedf(clampf(wear, 0.0, 1.0), 0.1)
-	if not _cache.has(wear): _cache[wear] = CarBake._merge(_items(wear))
+	if not _cache.has("caja"):
+		var keys := {} # material de paso -> lugar en _mats
+		_cache["caja"] = CarBake._merge(_items(func(n: String, k: float) -> Material:
+			var id := "%s %.1f" % [n, k]
+			if not keys.has(id):
+				keys[id] = StandardMaterial3D.new()
+				keys[id].resource_name = id
+			return keys[id]))
+		for s in _cache["caja"].get_surface_count():
+			var id: PackedStringArray = _cache["caja"].surface_get_material(s).resource_name.split(" ")
+			_mats.append([id[0], float(id[1])])
 	var mi := MeshInstance3D.new()
-	mi.mesh = _cache[wear]
+	mi.mesh = _cache["caja"]
+	for s in _mats.size():
+		var n: String = _mats[s][0]
+		if n == "batok" and wear >= 0.6: n = "trimgloss"
+		mi.set_surface_override_material(s, Battery.hidden() if n == "sulfato" and wear < 0.5 else CarMat.worn(n, wear * _mats[s][1]))
 	return mi
 
 ## Bandeja agarrada al guardabarros: queda puesta aunque se saque la batería.
@@ -57,14 +73,16 @@ static func _text(t: String, height: float) -> ArrayMesh:
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return out
 
-static func _items(wear: float) -> Array:
-	var box := CarMat.worn("battery", wear * 0.6)
-	var lid := CarMat.worn("batlid", wear * 0.6)
-	var label := CarMat.worn("batlabel", wear)
-	var red := CarMat.worn("redline", wear * 0.6)
-	var ink := CarMat.worn("trimgloss")
-	var white := CarMat.worn("whitewall", wear)
-	var lead := CarMat.worn("steel", wear * 0.7)
+static func _items(mat: Callable) -> Array: ## mat: nombre y cuánto la afecta el desgaste -> material
+	var box: Material = mat.call("battery", 0.6)
+	var lid: Material = mat.call("batlid", 0.6)
+	var label: Material = mat.call("batlabel", 1.0)
+	var red: Material = mat.call("redline", 0.6)
+	var ink: Material = mat.call("trimgloss", 0.0)
+	var white: Material = mat.call("whitewall", 1.0)
+	var lead: Material = mat.call("steel", 0.7)
+	var black: Material = mat.call("rubber", 0.0)
+	var crust: Material = mat.call("sulfato", 0.0)
 	var it := []
 	# Caja con nervaduras, y tapa con reborde
 	it.append([Geo.box(0.160, 0.128, 0.220, 0.006), box, Geo.at(0, -0.021, 0)])
@@ -82,7 +100,7 @@ static func _items(wear: float) -> Array:
 		it.append([Geo.box(0.017, 0.0016, 0.003, 0.0004), lid, Geo.at(-0.05, 0.0925, z, Vector3(0, 20 + i * 47, 0))])
 	# Ojo de carga: verde si está sana
 	it.append([Geo.cyl(0.006, 0.003, -1.0, 16), ink, Geo.at(-0.018, 0.086, 0.088)])
-	it.append([Geo.cyl(0.004, 0.0036, -1.0, 16), CarMat.worn("batok" if wear < 0.6 else "trimgloss"), Geo.at(-0.018, 0.0862, 0.088)])
+	it.append([Geo.cyl(0.004, 0.0036, -1.0, 16), mat.call("batok", 0.0), Geo.at(-0.018, 0.0862, 0.088)])
 	# Etiqueta de arriba, entre los bornes
 	var top := Vector3(-90, 0, 0)
 	it.append([Geo.box(0.084, 0.001, 0.066, 0.0002), label, Geo.at(0.028, 0.0853, 0)])
@@ -109,16 +127,15 @@ static func _items(wear: float) -> Array:
 	var pos := [Vector3(POST_X + 0.018, 0.096, POST_Z), Vector3(0.082, 0.095, POST_Z), Vector3(0.100, 0.070, POST_Z - 0.004), Vector3(0.102, 0.0, POST_Z - 0.02), Vector3(0.106, -0.10, 0.02), Vector3(0.13, -0.17, -0.03)]
 	var neg := [Vector3(POST_X, 0.096, -POST_Z - 0.018), Vector3(0.036, 0.095, -0.108), Vector3(0.012, 0.078, -0.128), Vector3(-0.05, 0.045, -0.131), Vector3(-0.078, 0.030, -0.130), Vector3(-0.092, 0.020, -0.126)]
 	it.append([Geo.tube(pos, 0.0062, 12, 6), red, Transform3D.IDENTITY])
-	it.append([Geo.tube(neg, 0.0062, 12, 6), CarMat.worn("rubber"), Transform3D.IDENTITY])
+	it.append([Geo.tube(neg, 0.0062, 12, 6), black, Transform3D.IDENTITY])
 	it.append([Geo.tube([pos[0], pos[0].lerp(pos[1], 0.5), pos[1]], 0.0088, 12, 4), red, Transform3D.IDENTITY]) # capuchón
-	it.append([Geo.tube([neg[0], neg[0].lerp(neg[1], 0.5), neg[1]], 0.0088, 12, 4), CarMat.worn("rubber"), Transform3D.IDENTITY])
+	it.append([Geo.tube([neg[0], neg[0].lerp(neg[1], 0.5), neg[1]], 0.0088, 12, 4), black, Transform3D.IDENTITY])
 	# Gastada: le sale sulfato en los bornes
-	if wear >= 0.5:
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 7
-		for i in int(wear * 22.0):
-			var s := 1.0 if i % 3 > 0 else -1.0
-			var a := rng.randf() * TAU
-			var r := rng.randf_range(0.003, 0.0058)
-			it.append([Geo.cyl(r, r * 1.2, r * 0.5, 8), CarMat.worn("sulfato"), Geo.at(POST_X + cos(a) * 0.0155, rng.randf_range(0.089, 0.1), s * POST_Z + sin(a) * 0.0155, Vector3(rng.randf() * 50, 0, rng.randf() * 50))])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 16:
+		var s := 1.0 if i % 3 > 0 else -1.0
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(0.003, 0.0058)
+		it.append([Geo.cyl(r, r * 1.2, r * 0.5, 8), crust, Geo.at(POST_X + cos(a) * 0.0155, rng.randf_range(0.089, 0.1), s * POST_Z + sin(a) * 0.0155, Vector3(rng.randf() * 50, 0, rng.randf() * 50))])
 	return it

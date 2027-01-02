@@ -189,8 +189,31 @@ static func name_body(text: String, shape: Shape3D, motor := false) -> StaticBod
 func _name(n: Node3D, text: String) -> void:
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		if mi.has_meta("bolt"): continue
-		if not mi.mesh.has_meta("tri"): mi.mesh.set_meta("tri", mi.mesh.create_trimesh_shape())
+		if not mi.mesh.has_meta("tri"): mi.mesh.set_meta("tri", _rough(mi.mesh))
 		mi.add_child(name_body(mi.get_meta("say", text), mi.mesh.get_meta("tri"), true))
+
+## Forma para el mouse, con la versión de lejos de cada malla (error de hasta 1 cm): con la entera
+## la entrada al taller tardaba medio segundo más.
+static func _rough(mesh: Mesh) -> Shape3D:
+	var out := PackedVector3Array()
+	for s in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var ix := PackedInt32Array()
+		if mesh is ArrayMesh:
+			var d := PackedByteArray()
+			for l in RenderingServer.mesh_get_surface(mesh.get_rid(), s).get("lods", []):
+				if l["edge_length"] <= 0.01: d = l["index_data"]
+			if v.size() > 65536: ix = d.to_int32_array()
+			else:
+				ix.resize(d.size() / 2)
+				for i in ix.size(): ix[i] = d.decode_u16(i * 2)
+		if ix.is_empty() and a[Mesh.ARRAY_INDEX] != null: ix = a[Mesh.ARRAY_INDEX]
+		if ix.is_empty(): out.append_array(v)
+		else: for i in ix: out.append(v[i])
+	var sh := ConcavePolygonShape3D.new()
+	sh.set_faces(out)
+	return sh
 
 ## Para el motor puesto en el auto, donde las piezas no se sacan.
 func name_parts() -> void:

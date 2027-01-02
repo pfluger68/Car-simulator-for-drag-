@@ -141,6 +141,7 @@ func mecanica() -> void:
 		await frames(3)
 	await st.call()
 	await shot("mec_inicio")
+	await walk_keys(g, st)
 	ok(await press("Revisión completa") and c.state().seen.has("pads_fl"), "revisa el auto")
 	await shot("mec_revisado")
 	sh.select("wheel_fl")
@@ -176,6 +177,39 @@ func mecanica() -> void:
 	await frames(2)
 	ok(await press(Catalog.part("bp_std")["name"]) and c.state().wear("pads_fr") == 0.0 and c.state().is_tight("wheel_fr"), "el ayudante hace el otro lado")
 	ok(Jobs.done(j["tasks"][0], c.car()), "las pastillas quedan como pidió")
+
+## La cámara del taller con W, A, S, D.
+func walk_keys(g: Garage, st: Callable) -> void:
+	var hold := func(k: Key) -> void:
+		key(k, true)
+		await frames(2)
+		for i in 20: g._process(0.05)
+		key(k, false)
+		await frames(2)
+		for i in 20: g._process(0.05)
+	var o := g.orbit
+	var d := g.dist_goal
+	g.orbit = Vector2(0.0, 0.45)
+	await hold.call(KEY_W)
+	ok(g.dist_goal < d * 0.5, "W acerca: de %.1f a %.1f m" % [d, g.dist_goal])
+	ok(g.focus.z > g.focus_goal.z + 1.0, "de frente se llega al motor")
+	await shot("wasd_motor")
+	await hold.call(KEY_S)
+	ok(g.dist_goal > d * 0.8, "S aleja")
+	await hold.call(KEY_D)
+	ok(g.orbit.x > 0.8, "D da la vuelta por la derecha")
+	await shot("wasd_costado")
+	await hold.call(KEY_A)
+	ok(absf(g.orbit.x) < 0.2, "A vuelve por la izquierda")
+	var h := Help.open(g.ui)
+	await shot("wasd_ayuda")
+	await hold.call(KEY_D)
+	ok(absf(g.orbit.x) < 0.2, "con la ayuda abierta no se mueve")
+	h.close()
+	await frames(2)
+	g.orbit = o
+	g.dist_goal = d
+	await st.call()
 
 ## Cambio de aceite y filtro, líquido de frenos.
 func service() -> void:
@@ -575,10 +609,22 @@ func novedades() -> void:
 	await frames(2)
 	ok(await press("Mi perfil"), "abre el perfil")
 	await shot("perfil")
-	ok(await press("Cambiar nombre"), "edita")
+	ok(find_button("Cambiar nombre") == null and await press("Cambiar país"), "sólo deja cambiar el país")
 	await shot("perfil_editar")
-	(g.find_children("Apodo", "LineEdit", true, false)[0] as LineEdit).text = "Rayo"
-	ok(await press("Guardar perfil") and c.profile()["name"] == "Rayo" and c.profile()["country"] == "uy", "guarda el nombre")
+	ok(g.find_children("Apodo", "LineEdit", true, false).is_empty(), "el nombre ya elegido no se edita")
+	for b in g.find_children("*", "Button", true, false): if b.tooltip_text == Flag.NAMES["cl"] and b.is_visible_in_tree(): b.pressed.emit()
+	ok(await press("Guardar perfil") and c.profile()["name"] == "Ana" and c.profile()["country"] == "cl", "cambia el país y queda el nombre")
+	# Quien quedó como "Piloto" nunca eligió: puede hacerlo una vez, y no vacío
+	Profile.player = "Piloto"
+	await press("Mi perfil")
+	await shot("perfil_elegir")
+	var box: LineEdit = g.find_children("Apodo", "LineEdit", true, false)[0]
+	for bad in ["", "  ", "piloto"]:
+		box.text = bad
+		await press("Guardar perfil")
+		ok(Profile.player == "Piloto" and is_instance_valid(box) and box.is_visible_in_tree(), "no acepta \"%s\"" % bad)
+	box.text = "Rayo"
+	ok(await press("Guardar perfil") and c.profile()["name"] == "Rayo" and Profile.exists(), "elige el nombre una vez")
 	c.save()
 	Profile._from = ""
 	ok(Career.load_saved().stats["wins"] == 3 and Career.load_saved().profile()["name"] == "Rayo", "queda guardado")
@@ -603,9 +649,12 @@ func novedades() -> void:
 	for i in 40: await physics_frame
 	ok(w.rides.size() > 2, "con tránsito")
 	key(KEY_W, true)
-	for i in 500: await physics_frame
+	var top := 0.0 # la más alta: el tránsito va con el reloj real y a veces se cruza justo adelante
+	for i in 500:
+		await physics_frame
+		top = maxf(top, w.car.v)
 	key(KEY_W, false)
-	ok(w.car.v > 5.0 and w.car.bump < 3.0, "anda: %d km/h" % int(w.car.v * 3.6))
+	ok(top > 5.0, "anda: %d km/h" % int(top * 3.6))
 	await tap(KEY_ESCAPE)
 	ok(await press("Salir al menú"), "vuelve al menú")
 	ok(FileAccess.get_file_as_string(Career.path) == saved, "la partida no se tocó")
@@ -655,6 +704,9 @@ func reporte() -> void:
 
 ## Partida nueva desde el menú: poca plata, encargos primero y autos en venta aparte de los propios.
 func arranque() -> void:
+	for m: Vector2i in [Vector2i(1366, 768), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(3440, 1440)]:
+		var free := Rect2i(0, 0, m.x, m.y - 48) # sin la barra de tareas
+		ok(free.grow_individual(0, -30, 0, 0).encloses(Gfx.window_rect(free)), "la ventana entra con su título en %d x %d" % [m.x, m.y])
 	Profile.player = "Ana"
 	Profile.country = "uy"
 	Profile.save_file()

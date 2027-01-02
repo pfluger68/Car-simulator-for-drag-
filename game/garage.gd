@@ -47,6 +47,7 @@ var nm_label: Label
 var flipped := false
 var dragged := 0.0
 var drag := false
+var walk := Vector2.ZERO # A/D y W/S, suavizado
 var dyno := {}
 var chart: DynoChart
 var busy := false
@@ -353,6 +354,7 @@ func refresh() -> void:
 		"Picadas": _panel_races()
 		"Encargos": _panel_jobs()
 		"En línea": _panel_online()
+	if tab in ["Motor", "Rectificadora"] or tab in ["Mecánica", "Chapa"] and shop.sel != "": shop.jobs_box() # el pedido queda a la vista mientras se trabaja
 	if tab in ["Mecánica", "Chapa"]: redo_list()
 	elif left_panel.visible: _fill_checklist()
 
@@ -914,7 +916,7 @@ func _panel_jobs() -> void:
 	_head("En el taller")
 	if career.world["jobs"].is_empty(): side.add_child(UI.label("Ningún auto de cliente.", 20, UI.DIM))
 	for j in career.world["jobs"]:
-		_job_text(j, today, career.state(j["car"]))
+		_job_text(j, today)
 		var left := Jobs.pending(j, career)
 		if career.car_id != j["car"]: side.add_child(UI.button("Trabajar en este auto", func():
 			_use_car(j["car"])
@@ -930,7 +932,8 @@ func _panel_jobs() -> void:
 			_use_car(career.car_id), left.is_empty())
 		bt.disabled = not left.is_empty()
 		side.add_child(bt)
-		if not left.is_empty(): side.add_child(UI.label("Falta: %s" % left[0] + (" Y %d cosas más." % (left.size() - 1) if left.size() > 1 else ""), 18, UI.DIM, "Medium", true))
+		var more := Jobs.extras(j, career)
+		if not more.is_empty(): side.add_child(UI.label("Además, antes de entregarlo: %s" % more[0] + (" Y %d cosas más." % (more.size() - 1) if more.size() > 1 else ""), 18, UI.YELLOW, "Medium", true))
 		side.add_child(UI.confirm("Devolverlo sin terminar", "¿Seguro? " + ("Devolvés el adelanto" if int(j.get("advance", 0)) > 0 else "No cobrás nada"), func():
 			Jobs.drop(j, career)
 			_use_car(career.car_id)))
@@ -957,11 +960,19 @@ func _panel_jobs() -> void:
 		say("Empieza otro día.")
 		refresh()))
 
-func _job_text(j: Dictionary, today: int, cb: CarBuild = null) -> void:
+## El pedido con casillas: tildado lo hecho, vacío lo pendiente.
+func job_steps(j: Dictionary) -> void:
+	var st := Jobs.steps(j, career.cars[j["car"]])
+	var n := st.filter(func(s): return s[1]).size()
+	side.add_child(UI.label("Todo lo que pidió está hecho" if n == st.size() else "Hecho: %d de %d" % [n, st.size()], 18, UI.GREEN if n == st.size() else UI.DIM))
+	for s in st: UI.tick(side, s[0], s[1])
+
+func _job_text(j: Dictionary, today: int) -> void:
 	var left := int(j["until"]) - today
 	UI.row(side, j["client"].left(1).to_upper() + j["client"].substr(1), UI.money(int(j["pay"])), UI.GREEN)
 	side.add_child(UI.label("%s %s" % [Catalog.car(j["model"])["name"], Jobs.COLOR_NAME[j["color"]]], 20, UI.INK, "SemiBold"))
-	side.add_child(UI.label(Jobs.text(j, cb), 20, UI.INK, "Medium", true))
+	if j.has("car"): job_steps(j)
+	else: side.add_child(UI.label(Jobs.text(j), 20, UI.INK, "Medium", true))
 	if int(j.get("advance", 0)) > 0: side.add_child(UI.label("Ya te adelantó %s." % UI.money(int(j["advance"])), 18, UI.DIM))
 	side.add_child(UI.label("Vence hoy" if left <= 0 else "Vence mañana" if left == 1 else "Quedan %d días" % left, 18, UI.RED if left <= 0 else UI.DIM))
 
@@ -1118,8 +1129,8 @@ func _net_changed() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
-		if e.button_index == MOUSE_BUTTON_WHEEL_UP: dist_goal = maxf(dist_goal * 0.9, 0.55 if stand.visible else 0.8)
-		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: dist_goal = minf(dist_goal * 1.1, 3.2 if stand.visible else 6.6)
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP: _zoom(0.9)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: _zoom(1.1)
 		elif e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
 			if e.pressed:
 				drag = true
@@ -1195,9 +1206,37 @@ func _hover_at(pos: Vector2) -> void:
 	hover.reset_size()
 	hover.position = pos + Vector2(18, 14)
 
+func _zoom(f: float) -> void:
+	dist_goal = clampf(dist_goal * f, 0.55 if stand.visible else 0.8, 3.2 if stand.visible else 6.6)
+
+## Hay una ventana abierta encima o se está escribiendo: las teclas no mueven la cámara.
+func _keys_taken() -> bool:
+	var f := get_viewport().gui_get_focus_owner()
+	if f is LineEdit or f is TextEdit: return true
+	return main.has_node("Reporte") or ui.get_children().any(func(o): return o is Help or o is Club)
+
+## W y S acercan y alejan, A y D dan la vuelta alrededor.
+func _walk(dt: float) -> void:
+	var to := Vector2.ZERO
+	for q in [[KEY_A, Vector2.LEFT], [KEY_D, Vector2.RIGHT], [KEY_W, Vector2.UP], [KEY_S, Vector2.DOWN]]:
+		if Input.is_physical_key_pressed(q[0]): to += q[1]
+	if to != Vector2.ZERO and _keys_taken(): to = Vector2.ZERO
+	walk = walk.lerp(to, 1.0 - exp(-dt * 9.0))
+	if walk.length() < 0.01: return
+	orbit.x += walk.x * 1.3 * dt
+	_zoom(exp(walk.y * 1.1 * dt))
+	hover.visible = false
+
+## Con el auto entero a la vista, al acercarse se mira la parte que está adelante y no el centro:
+## desde la trompa se llega al motor en vez de meterse en el habitáculo.
+func _near_side() -> Vector3:
+	if stand.visible or shop.sel != "": return Vector3.ZERO
+	return Vector3(sin(orbit.x) * 0.75, 0, cos(orbit.x) * 1.7) * cos(orbit.y) * clampf((5.6 - dist_goal) / 4.0, 0.0, 1.0)
+
 func _process(dt: float) -> void:
+	_walk(dt)
 	var k := 1.0 - exp(-dt * 6.0)
-	focus = focus.lerp(focus_goal, k)
+	focus = focus.lerp(focus_goal + _near_side(), k)
 	dist = lerpf(dist, dist_goal, k)
 	cam.position = focus + Vector3(sin(orbit.x) * cos(orbit.y), sin(orbit.y), cos(orbit.x) * cos(orbit.y)) * dist
 	cam.position = cam.position.clamp(Vector3(-7.7, 0.12, -6.1), Vector3(6.6, 3.85, 6.2))

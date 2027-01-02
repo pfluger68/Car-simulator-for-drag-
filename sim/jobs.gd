@@ -153,6 +153,41 @@ static func done(t: Dictionary, car: Dictionary) -> bool:
 		"engine": return e.items.has(t["type"]) and e.items[t["type"]]["wear"] < 0.1 and e.complete()
 	return false
 
+## El pedido renglón por renglón, para tildar: [texto, hecho]. Las tareas de varias piezas
+## van separadas, salvo que el cliente sólo haya contado el síntoma y falte revisar.
+static func steps(j: Dictionary, car: Dictionary) -> Array:
+	var cb: CarBuild = car["state"]
+	var e: EngineBuild = car["engine"]
+	var out := []
+	for t in j["tasks"]:
+		var all := done(t, car)
+		var text := task_text(t, cb)
+		match t["k"]:
+			"slot":
+				if t["hint"] and not t["slots"].all(func(s): return cb.seen.has(s)):
+					out.append([text, all])
+					continue
+				for s in t["slots"]:
+					var loose: bool = cb.parts.has(s) and cb.wear(s) < 0.2 and not cb.is_tight(s)
+					out.append(["Cambiar %s%s." % [cb.label(s).to_lower(), " (falta apretar)" if loose else ""], done({"k": "slot", "slots": [s]}, car)])
+			"panel":
+				for p in t["panels"]: out.append(["Chapa y pintura: %s." % CarBuild.PANEL_LABEL[p].to_lower(), done({"k": "panel", "panels": [p]}, car)])
+			"fit":
+				var n := 0
+				if t["type"] in CarBuild.BY_CORNER or t["type"] in ["tires", "rims"]:
+					for c in CarBuild.CORNERS: if _fitted(t, cb, c): n += 1
+				out.append([text + (" Van %d de 4." % n if n > 0 and not all else ""), all])
+			"engine":
+				var fresh: bool = e.items.has(t["type"]) and e.items[t["type"]]["wear"] < 0.1
+				out.append([text + (" Falta terminar de armar el motor." if fresh and not all else ""), all])
+			_: out.append([text, all])
+	return out
+
+static func _fitted(t: Dictionary, cb: CarBuild, corner: String) -> bool:
+	var s: String = ("wheel_" if t["type"] in ["tires", "rims"] else t["type"] + "_") + corner
+	if not cb.parts.has(s) or not cb.is_tight(s): return false
+	return cb.rim(corner) == t["id"] if t["type"] == "rims" else cb.parts[s]["id"] == t["id"] and cb.wear(s) < 0.2
+
 ## Lo que hay que gastar, más o menos, para hacerlo a mano.
 static func need(j: Dictionary) -> int:
 	var n := 0.0
@@ -227,7 +262,13 @@ static func penalty(j: Dictionary, career: Career) -> int:
 static func pending(j: Dictionary, career: Career) -> Array:
 	var c: Dictionary = career.cars[j["car"]]
 	var out: Array = j["tasks"].filter(func(t): return not done(t, c)).map(func(t): return task_text(t, c["state"]))
-	out.append_array(c["state"].problems())
+	out.append_array(extras(j, career))
+	return out
+
+## Lo que no pidió el cliente pero impide entregarlo: piezas afuera, sin aceite, motor roto.
+static func extras(j: Dictionary, career: Career) -> Array:
+	var c: Dictionary = career.cars[j["car"]]
+	var out: Array = c["state"].problems()
 	for d in c["engine"].diagnose(): if d["sev"] == 2: out.append(d["text"])
 	return out
 

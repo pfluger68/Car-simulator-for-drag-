@@ -24,9 +24,14 @@ func run() -> void:
 	main.show_garage("En línea")
 	await frames(2)
 	var net: Net = main.net
+	var mark := a[0] + "/b_adentro"
+	if role == "c": ok(await wait(func(): return FileAccess.file_exists(mark), 30), "espera a que entre el segundo") # si no, el orden depende de la carga de la PC
 	if role == "host": ok(net.host(c.profile(), port) == "", "crea la sala")
 	else: ok(net.join("127.0.0.1:%d" % port, c.profile()) == "", "se conecta")
-	ok(await wait(func(): return net.players.size() == 3, 15), "ven a los tres jugadores")
+	if role == "b":
+		ok(await wait(func(): return net.players.size() >= 2, 15), "entra segundo")
+		FileAccess.open(mark, FileAccess.WRITE).close()
+	ok(await wait(func(): return net.players.size() == 3, 30), "ven a los tres jugadores")
 	var ids := {}
 	for id in net.players: ids[net.players[id]["name"]] = id
 	ok(ids.has("Beto<b>"), "el nombre llega limpio")

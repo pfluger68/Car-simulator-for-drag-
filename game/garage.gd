@@ -1161,10 +1161,17 @@ func _unhandled_input(e: InputEvent) -> void:
 				else: refresh()
 			KEY_E: if tab == "Mecánica": shop.raise([Lift.MID, Lift.TOP, 0.0][shop.up()])
 
-func _pick(pos: Vector2, layer := 1) -> Dictionary:
+func _ray(pos: Vector2, layer: int) -> Dictionary:
 	var from := cam.project_ray_origin(pos)
-	var q := PhysicsRayQueryParameters3D.create(from, from + cam.project_ray_normal(pos) * 9.0, layer)
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + cam.project_ray_normal(pos) * 9.0, layer))
+
+func _pick(pos: Vector2, layer := 1) -> Dictionary:
+	var hit := _ray(pos, layer)
+	if layer == 1: # las piezas del motor sólo dicen su nombre; en el auto también las tapa la chapa
+		var n := _ray(pos, EngineView.NAMES | (2 if car_view.is_visible_in_tree() and tab != "Motor" else 0))
+		if not n.is_empty() and n["collider"].has_meta("name") and n["collider"].is_visible_in_tree():
+			var near := func(h: Dictionary) -> float: return cam.global_position.distance_to(h["position"])
+			if hit.is_empty() or tab != "Motor" and near.call(n) < near.call(hit) - 0.03: return {"panel": "", "slot": "", "bolt": -1, "name": n["collider"].get_meta("name"), "motor": n["collider"].get_meta("motor")}
 	if hit.is_empty(): return {}
 	return {"panel": hit["collider"].get_meta("panel", ""), "slot": hit["collider"].get_meta("slot", ""), "bolt": hit["collider"].get_meta("bolt", -1)}
 
@@ -1196,15 +1203,18 @@ func _click(pos: Vector2, right: bool) -> void:
 
 func _hover_at(pos: Vector2) -> void:
 	var h := _pick(pos)
-	hover.visible = not h.is_empty() and h["slot"] != ""
+	hover.visible = h.get("slot", "") != "" or h.has("name")
 	if not hover.visible: return
+	hover.reset_size.call_deferred()
+	hover.position = pos + Vector2(18, 14)
+	if h.has("name"):
+		hover.text = h["name"]
+		return
 	var s := b().slot(h["slot"])
 	hover.text = s["label"]
 	if h["bolt"] >= 0 and b().has_slot(h["slot"]): hover.text = "Tornillo: %d de %d Nm" % [int(b().installed[h["slot"]]["bolts"][h["bolt"]]), int(s["spec"])]
 	elif h["slot"] == view.ghost_slot: hover.text = "Falta: %s. Clic para colocar" % s["label"].to_lower()
 	else: hover.text += ". Clic derecho la saca"
-	hover.reset_size()
-	hover.position = pos + Vector2(18, 14)
 
 func _zoom(f: float) -> void:
 	dist_goal = clampf(dist_goal * f, 0.55 if stand.visible else 0.8, 3.2 if stand.visible else 6.6)
@@ -1239,8 +1249,9 @@ func _process(dt: float) -> void:
 	focus = focus.lerp(focus_goal + _near_side(), k)
 	dist = lerpf(dist, dist_goal, k)
 	cam.position = focus + Vector3(sin(orbit.x) * cos(orbit.y), sin(orbit.y), cos(orbit.x) * cos(orbit.y)) * dist
-	cam.position = cam.position.clamp(Vector3(-7.7, 0.12, -6.1), Vector3(6.6, 3.85, 6.2))
+	cam.v_offset = -dist * (0.06 if ui.visible and bottom.visible else 0.0)
+	# v_offset baja la cámara después de ubicarla: sin contarlo, desde abajo del auto quedaba debajo del piso.
+	cam.position = cam.position.clamp(Vector3(-7.7, 0.12 - cam.v_offset, -6.1), Vector3(6.6, 3.85, 6.2))
 	cam.look_at(focus)
 	cam.h_offset = 0.0 if not ui.visible else dist * (0.07 if left_panel.visible else 0.14)
-	cam.v_offset = -dist * (0.06 if ui.visible and bottom.visible else 0.0)
 	if tab not in ["Motor", "Mecánica", "Chapa"]: hover.visible = false

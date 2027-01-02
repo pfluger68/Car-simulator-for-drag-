@@ -178,6 +178,93 @@ func mecanica() -> void:
 	ok(await press(Catalog.part("bp_std")["name"]) and c.state().wear("pads_fr") == 0.0 and c.state().is_tight("wheel_fr"), "el ayudante hace el otro lado")
 	ok(Jobs.done(j["tasks"][0], c.car()), "las pastillas quedan como pidió")
 
+## Los nombres de las piezas al pasar el mouse por el motor puesto en el auto.
+func nombres() -> void:
+	main.career = Career.fresh()
+	var c: Career = main.career
+	c.money = 90000
+	var who := OS.get_environment("AUTO") if OS.has_environment("AUTO") else "vizcacha"
+	c.add_car(who, true)
+	c.car_id = who
+	c.machine("bore")
+	c.machine("crank")
+	finish_engine(c)
+	c.state().parts.erase("air_filter")
+	main.show_garage("Mecánica")
+	await frames(4)
+	var g: Garage = main.screen
+	var move := func(p: Vector2) -> String:
+		var e := InputEventMouseMotion.new()
+		e.position = root.get_final_transform() * p
+		e.global_position = e.position
+		Input.parse_input_event(e)
+		await frames(2)
+		return g.hover.text if g.hover.visible else ""
+	var look := func(yaw: float, pitch: float, d: float) -> void:
+		g.orbit = Vector2(yaw, pitch)
+		g.focus_goal = g.car_view.global_transform * (g.car_view.engine_view.position + g.car_view.hull.position + Vector3(0, 0.25, 0))
+		g.dist_goal = d
+		g.focus_goal -= g._near_side()
+		for i in 40: g._process(0.1)
+		await frames(3)
+	await create_timer(1.0).timeout
+	await look.call(-0.5 + (PI if g.car_view.mid() else 0.0), 0.8, 1.9)
+	await shot("nombres_vista_%s" % who)
+	var seen := {}
+	for y in range(200, 700, 14): for x in range(400, 1180, 14):
+		var h := g._pick(Vector2(x, y))
+		var t: String = g.shop.hover(h)
+		if t != "": seen[t] = seen.get(t, []) + [Vector2(x, y)]
+	print(seen.keys().map(func(k): return "%s %d" % [k, seen[k].size()]))
+	if who == "vizcacha":
+		for n in ["Tapa de válvulas izquierda", "Múltiple de admisión", "Distribuidor", "Cables de bujías", "Alternador", "Tapa para cargar el aceite", "Batería", "Radiador", "Depósito de refrigerante"]: ok(seen.has(n), "se ve el nombre: " + n)
+	var inj: String = "Carburador" if seen.has("Carburador") else "Múltiple de admisión"
+	for n in [inj, "Batería"]:
+		var l: Array = seen.get(n, [])
+		if l.is_empty(): continue
+		var p: Vector2 = l[l.size() / 2]
+		ok(await move.call(p) == n, "el cartel dice %s" % n)
+		await shot("nombres_%s_%s" % [who, n.to_lower().replace(" ", "_").replace("á", "a").replace("í", "i")])
+	var q: Vector2 = seen[inj][seen[inj].size() / 2]
+	await click(q)
+	ok(g.shop.sel == "" and g.toast.visible and g.toast.text.contains("Motor"), "el clic avisa dónde se saca: " + g.toast.text)
+	g.shop.select("battery")
+	if OS.has_environment("AUTO"):
+		await create_timer(1.0).timeout
+		for i in 40: g._process(0.1)
+		await shot("elegir_%s" % who)
+	await create_timer(1.0).timeout
+	g.orbit = Vector2(-0.3 + (PI if g.car_view.mid() else 0.0), 0.75)
+	g.dist_goal = 0.8
+	for i in 40: g._process(0.1)
+	await shot("bateria_%s" % who)
+	var nut: Node3D = g.car_view.bolts["battery"][1]
+	ok(g._pick(g.cam.unproject_position(nut.global_position)).get("bolt", -1) == 1, "se puede tocar el borne")
+	g.shop.take("battery")
+	g.shop.select("")
+	g.focus_goal = g.car_view.global_transform * g.car_view.battery_at()
+	g.dist_goal = 1.0
+	g.focus_goal -= g._near_side()
+	for i in 40: g._process(0.1)
+	await shot("sin_bateria_%s" % who)
+	ok(not seen.has("") and not c.state().parts.has("battery"), "la batería se saca")
+	if who == "vizcacha": # de un costado no se ven piezas a través de la chapa
+		await look.call(-1.5, 0.1, 3.0)
+		var side := {}
+		for y in range(200, 700, 20): for x in range(300, 1180, 20):
+			var h := g._pick(Vector2(x, y))
+			if h.has("name"): side[h["name"]] = 1
+		print(side.keys())
+		ok(not side.has("Carburador") and not side.has("Múltiple de admisión"), "la chapa tapa el motor")
+	g.set_tab("Motor")
+	await create_timer(1.0).timeout
+	for i in 40: g._process(0.1)
+	await frames(3)
+	var block := false
+	for y in range(200, 700, 20): for x in range(400, 1100, 20):
+		if not block and g._pick(Vector2(x, y)).get("name", "") == "Block": block = await move.call(Vector2(x, y)) == "Block"
+	ok(block, "en la pestaña Motor el block también tiene nombre")
+
 ## La cámara del taller con W, A, S, D.
 func walk_keys(g: Garage, st: Callable) -> void:
 	var hold := func(k: Key) -> void:
@@ -234,14 +321,52 @@ func service() -> void:
 	await shot("mec_aceite")
 	ok(await press("Sacar el tapón") and c.state().oil["level"] == 0.0, "vacía el aceite")
 	ok(await press(Catalog.part("oil_mineral")["name"]), "filtro nuevo")
-	ok(await press("Poner el tapón") and await press("Apretar el tapón"), "tapón")
+	sh.select("") # soltar la pieza con el auto arriba: la cámara no puede quedar debajo del piso
+	await st.call()
+	ok(g.cam.get_camera_transform().origin.y > 0.05, "la cámara queda sobre el piso")
+	ok(await press("Tapón del cárter") and sh.sel == "oil", "el aviso lleva al tapón")
+	await st.call()
+	await shot("mec_sin_tapon")
+	g._set_nm(110)
+	var hole := func() -> Vector2: return g.cam.unproject_position(g.car_view.slots["drain"].global_position)
+	await click(hole.call())
+	ok(c.state().oil["plug"] == 0.0, "clic en la marca pone el tapón")
+	await frames(3)
+	await click(hole.call())
+	ok(absf(c.state().oil["plug"] - 30.0) < 1.0, "otro clic lo aprieta a 30")
+	await shot("mec_con_tapon")
 	ok(await press("Agregar medio") and c.state().oil["level"] == 0.0, "arriba no se puede cargar")
+	sh.click({}, false)
+	ok(sh.sel == "oil", "un clic en el aire no suelta el cambio a medio hacer")
+	await shot("mec_cargar")
 	ok(await press("Al piso"), "baja el auto")
-	for i in 9: await press("Agregar medio")
+	await press("Agregar medio")
+	sh.select("oil")
+	ok(sh.up() == 0, "con aceite por cargar no vuelve a subir")
+	ok(await press("Cargar aceite"), "completa de una vez")
 	ok(absf(c.state().oil["level"] - 1.0) < 0.05, "carga 4,5 litros")
 	sh.select("brake")
 	await frames(2)
 	await press("Cambiar el líquido")
+	# filtro de aire: sacarlo y volver a poner uno con un clic en la silueta
+	sh.select("air_filter")
+	await st.call()
+	sh.take("air_filter")
+	sh._item(g.checklist, "air_filter", "x", UI.INK)
+	(g.checklist.get_child(-1) as Button).pressed.emit()
+	ok(sh.sel == "air_filter", "repetir el clic en la lista no lo suelta")
+	await st.call()
+	await shot("mec_sin_filtro")
+	c.inventory = c.inventory.filter(func(i): return i["type"] != "air_filter")
+	var gp := func() -> Vector2: return g.cam.unproject_position(g.car_view.to_global(g.car_view.center_of("air_filter")))
+	await click(gp.call())
+	ok(not c.state().parts.has("air_filter") and sh.sel == "air_filter", "sin repuesto, muestra cuáles comprar")
+	c.inventory.append(CarBuild.item("af_std"))
+	await click(gp.call())
+	ok(c.state().parts.has("air_filter") and c.state().wear("air_filter") == 0.0, "clic en la silueta lo coloca")
+	sh.take("air_filter")
+	await frames(2)
+	ok(await press(Catalog.part("af_std")["name"]) and c.state().parts.has("air_filter"), "comprar lo deja puesto")
 	ok(Jobs.pending(j, c).is_empty(), "todo listo: %s" % [Jobs.pending(j, c)])
 
 ## Chapa de una puerta, etapa por etapa, entregar el auto y ver los propios.
